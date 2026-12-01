@@ -1,4 +1,4 @@
-import {storeAllowed} from '@/lib/public/store-password'
+import {storeAllowed} from "@/lib/public/store-password"
 import {NextResponse} from "next/server"
 import {createAdminClient} from "@/lib/supabase/admin"
 import {getShopifyConfig,shopifyGraphQL,toShopifyGid} from "@/lib/shopify/admin"
