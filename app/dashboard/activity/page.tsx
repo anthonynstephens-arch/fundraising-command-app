@@ -1,20 +1,131 @@
 import { notFound } from 'next/navigation'
 import { canReadActivity } from '@/lib/activity/owner'
 import { createAdminClient } from '@/lib/supabase/admin'
-export const dynamic='force-dynamic'
-export default async function ActivityPage({searchParams}:{searchParams:Promise<Record<string,string|undefined>>}){
- if(!await canReadActivity())notFound()
- const p=await searchParams
- const page=Math.max(0,Math.min(100000,Number(p.page)||0))
- let q=createAdminClient().from('portal_activity_log').select('*',{count:'exact'}).order('created_at',{ascending:false}).order('id',{ascending:false})
- if(p.user)q=q.ilike('actor_name',`%${p.user.replace(/[%_]/g,'').slice(0,100)}%`)
- if(['page_view','download','request'].includes(p.kind||''))q=q.eq('kind',p.kind)
- if(p.from&&/^\d{4}-\d{2}-\d{2}$/.test(p.from))q=q.gte('created_at',p.from+'T00:00:00Z')
- if(p.to&&/^\d{4}-\d{2}-\d{2}$/.test(p.to))q=q.lte('created_at',p.to+'T23:59:59.999Z')
- const {data,error,count}=await q.range(page*100,page*100+99)
- const link=(n:number)=>'?'+new URLSearchParams(Object.fromEntries(Object.entries({...p,page:String(n)}).filter((entry):entry is [string,string]=>typeof entry[1]==='string')))
- return <section><h1>Activity Log</h1><p>Private to Anthony · Account and PIN users · Times shown in Detroit time</p><p>Page views and downloads are browser-reported. Request entries show HTTP outcomes, not proof of a completed data change. Shared PINs identify the PIN holder.</p>
- <form style={{display:'flex',gap:12,flexWrap:'wrap',marginBottom:24}}><label>User <input name="user" defaultValue={p.user} placeholder="Email or PIN name" /></label><label>Activity <select name="kind" defaultValue={p.kind||''}><option value="">All activity</option><option value="page_view">Page views</option><option value="download">Downloads</option><option value="request">Portal requests</option></select></label><label>From (UTC) <input type="date" name="from" defaultValue={p.from}/></label><label>To (UTC) <input type="date" name="to" defaultValue={p.to}/></label><button>Filter / Refresh</button></form>
- {error?<p role="alert">Unable to load activity. Please retry.</p>:<><p>{count||0} matching events</p><div style={{overflowX:'auto'}}><table style={{width:'100%',textAlign:'left'}}><thead><tr>{['When','User','Login','Activity','Page','Details / collection context'].map(h=><th key={h} style={{padding:10}}>{h}</th>)}</tr></thead><tbody>{data?.map(row=><tr key={row.id}>{[new Date(row.created_at).toLocaleString('en-US',{timeZone:'America/Detroit'}),row.actor_name,row.auth_type,row.kind.replaceAll('_',' '),row.path,[row.detail,row.context].filter(Boolean).join(' · ')].map((value,i)=><td key={i} style={{padding:10,borderTop:'1px solid #ddd',overflowWrap:'anywhere'}}>{value}</td>)}</tr>)}</tbody></table></div>{!data?.length&&<p>No activity recorded for these filters.</p>}<div style={{display:'flex',gap:20,marginTop:20}}>{page>0&&<a href={link(page-1)}>← Newer</a>}{(count||0)>(page+1)*100&&<a href={link(page+1)}>Older →</a>}</div></>}
- </section>
+
+export const dynamic = 'force-dynamic'
+
+const pageSize = 100
+const eventLabels: Record<string, string> = {
+  page_view: 'Page view',
+  download: 'Download',
+  request: 'Portal request',
+}
+const loginLabels: Record<string, string> = { account: 'Account', pin: 'PIN' }
+const detroitTime = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/Detroit',
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  second: '2-digit',
+  timeZoneName: 'short',
+})
+const cellStyle = { padding: 10, borderTop: '1px solid #ddd', overflowWrap: 'anywhere' } as const
+
+function searchPattern(value: string) {
+  return '%' + value.trim().slice(0, 100).replace(/[\\%_]/g, '\\$&') + '%'
+}
+
+function parseDate(value: string | undefined) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  const date = new Date(value + 'T00:00:00Z')
+  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(value) ? date : null
+}
+
+export default async function ActivityPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  if (!await canReadActivity()) notFound()
+
+  const params = Object.fromEntries(
+    Object.entries(await searchParams).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+  )
+  const page = /^\d+$/.test(params.page ?? '') ? Math.min(100000, Number(params.page)) : 0
+  const db = createAdminClient()
+  const { data: organizations, error: organizationError } = await db.from('organizations').select('id,name').order('name')
+  const organizationNames = new Map(organizations?.map(({ id, name }) => [id, name]))
+  const organization = organizationNames.has(params.organization) ? params.organization : ''
+  const kind = Object.hasOwn(eventLabels, params.kind) ? params.kind : ''
+  const login = Object.hasOwn(loginLabels, params.login) ? params.login : ''
+  let query = db.from('portal_activity_log')
+    .select('id,created_at,actor_name,auth_type,organization_id,kind,path,detail,context,source', { count: 'exact' })
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+
+  if (params.user?.trim()) query = query.ilike('actor_name', searchPattern(params.user))
+  if (params.path?.trim()) query = query.ilike('path', searchPattern(params.path))
+  if (params.detail?.trim()) query = query.ilike('detail', searchPattern(params.detail))
+  if (kind) query = query.eq('kind', kind)
+  if (login) query = query.eq('auth_type', login)
+  if (organization) query = query.eq('organization_id', organization)
+
+  const from = parseDate(params.from)
+  const to = parseDate(params.to)
+  if (from) query = query.gte('created_at', from.toISOString())
+  if (to) {
+    to.setUTCDate(to.getUTCDate() + 1)
+    query = query.lt('created_at', to.toISOString())
+  }
+
+  const { data, error, count } = await query.range(page * pageSize, (page + 1) * pageSize - 1)
+  const link = (nextPage: number) => '?' + new URLSearchParams({ ...params, page: String(nextPage) })
+
+  return (
+    <section>
+      <h1>Activity Log</h1>
+      <p>Private to Anthony. Event times are shown in Detroit time.</p>
+      <p>Page views and downloads are browser-reported. Request entries show HTTP outcomes. Shared PIN activity is attributed to the PIN name.</p>
+      <form style={{ display: 'flex', alignItems: 'end', gap: 12, flexWrap: 'wrap', marginBottom: 24 }}>
+        <label>User <input name="user" defaultValue={params.user} placeholder="Email or PIN name" /></label>
+        <label>Activity <select name="kind" defaultValue={kind}>
+          <option value="">All activity</option>
+          {Object.entries(eventLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select></label>
+        <label>Sign-in <select name="login" defaultValue={login}>
+          <option value="">All sign-ins</option>
+          {Object.entries(loginLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select></label>
+        {organizationError ? <span>Organization filter unavailable.</span> : <label>Organization <select name="organization" defaultValue={organization}>
+          <option value="">All organizations</option>
+          {organizations?.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+        </select></label>}
+        <label>Page path <input name="path" defaultValue={params.path} placeholder="/portal" /></label>
+        <label>Event details <input name="detail" defaultValue={params.detail} placeholder="Filename, API path, or HTTP status" /></label>
+        <label>From (UTC) <input type="date" name="from" defaultValue={params.from} /></label>
+        <label>To (UTC) <input type="date" name="to" defaultValue={params.to} /></label>
+        <button>Apply filters</button>
+        <a href="/dashboard/activity">Clear filters</a>
+      </form>
+      {error ? <p role="alert">Unable to load activity. Please retry.</p> : <>
+        <p>{data?.length ? `Showing ${page * pageSize + 1}–${page * pageSize + data.length} of ${count ?? 0} matching events` : 'No activity recorded for these filters.'}</p>
+        {!!data?.length && <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', minWidth: 920, textAlign: 'left' }}>
+            <thead><tr>
+              {['When', 'User', 'Organization', 'Activity', 'Page', 'Event details', 'Collection context'].map(heading =>
+                <th key={heading} scope="col" style={{ padding: 10 }}>{heading}</th>,
+              )}
+            </tr></thead>
+            <tbody>{data.map(row => (
+              <tr key={row.id} style={{ verticalAlign: 'top' }}>
+                <td style={cellStyle}><time dateTime={row.created_at}>{detroitTime.format(new Date(row.created_at))}</time></td>
+                <td style={cellStyle}>{row.actor_name}<br /><small>{loginLabels[row.auth_type] ?? row.auth_type}</small></td>
+                <td style={cellStyle}>{organizationNames.get(row.organization_id) ?? row.organization_id ?? '—'}</td>
+                <td style={cellStyle}>{eventLabels[row.kind] ?? row.kind}<br /><small>{row.source === 'browser' ? 'Browser' : row.source}</small></td>
+                <td style={cellStyle}><code>{row.path}</code></td>
+                <td style={cellStyle}>{row.detail || '—'}</td>
+                <td style={cellStyle}>{row.context || '—'}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>}
+        <nav aria-label="Activity log pages" style={{ display: 'flex', gap: 20, marginTop: 20 }}>
+          {page > 0 && <a href={link(page - 1)}>← Newer</a>}
+          {(count ?? 0) > (page + 1) * pageSize && <a href={link(page + 1)}>Older →</a>}
+        </nav>
+      </>}
+    </section>
+  )
 }
