@@ -11,7 +11,7 @@ function CatalogProductImage({product}:{product:any}){
   return sources[index]?<img src={sources[index]} alt={product.title} loading="lazy" decoding="async" onError={()=>setIndex(current=>current+1)}/>:<div className="mb-image-placeholder">Image unavailable</div>
 }
 
-export default function MacacProductBuilder({organizationId,campaignId}:{organizationId:string;campaignId:string}){
+export default function MacacProductBuilder({organizationId,campaignId,storeName}:{organizationId:string;campaignId:string;storeName:string}){
   const [query,setQuery]=useState(''),[catalog,setCatalog]=useState<any[]>([]),[cursor,setCursor]=useState<string|null>(null)
   const [activeQuery,setActiveQuery]=useState(''),[category,setCategory]=useState(''),[subcategory,setSubcategory]=useState(''),[vendor,setVendor]=useState('')
   const [categories,setCategories]=useState<CatalogCategory[]>([]),[vendors,setVendors]=useState<string[]>([]),[totalCount,setTotalCount]=useState<number|null>(null)
@@ -40,11 +40,11 @@ export default function MacacProductBuilder({organizationId,campaignId}:{organiz
         return
       }
       if(e.data?.type!=='fc:design-export')return
-      setPrices([]);setMarkupShare(0.75);setDesign(e.data.design);setTitle('MACAC '+(e.data.design.productTitle||'Custom apparel'));setDraftId(crypto.randomUUID());setSaved(false);setWaiting(false);setMessage('Design received. Review the proofs, get your base pricing, and set your selling prices.')
+      setPrices([]);setMarkupShare(0.75);setDesign(e.data.design);setTitle(storeName+' '+(e.data.design.productTitle||'Custom apparel'));setDraftId(crypto.randomUUID());setSaved(false);setWaiting(false);setMessage('Design received. Review the proofs, get your base pricing, and set your selling prices.')
       popup.current?.postMessage({type:'fc:design-received',nonce:nonce.current},STUDIO_ORIGIN)
     }
     window.addEventListener('message',receive);return()=>window.removeEventListener('message',receive)
-  },[organizationId,campaignId,context])
+  },[organizationId,campaignId,context,storeName])
   async function search(more=false){
     catalogRequest.current?.abort()
     const controller=new AbortController();catalogRequest.current=controller
@@ -66,9 +66,9 @@ export default function MacacProductBuilder({organizationId,campaignId}:{organiz
 
   function launch(product:any){
     nonce.current=crypto.randomUUID()
-    const url=new URL('/design',STUDIO_ORIGIN);url.searchParams.set('product',product.id);url.searchParams.set('fundraiserOrigin',window.location.origin);url.searchParams.set('fundraiserNonce',nonce.current)
+    const url=new URL('/design',STUDIO_ORIGIN);url.searchParams.set('product',product.id);url.searchParams.set('fundraiserOrigin',window.location.origin);url.searchParams.set('fundraiserNonce',nonce.current);url.searchParams.set('fundraiserStoreName',storeName)
     popup.current=window.open(url.href,'macac-product-designer','popup,width=1440,height=1000')
-    setWaiting(!!popup.current);setMessage(popup.current?'Use the customizer to choose a color, add artwork, and review your design. Then choose “Use in MACAC store.”':'Your browser blocked the customizer window. Allow pop-ups for this site and select Customize again.')
+    setWaiting(!!popup.current);setMessage(popup.current?'Use the customizer to choose a color, add artwork, and review your design. Then choose “Use in store.”':'Your browser blocked the customizer window. Allow pop-ups for this site and select Customize again.')
   }
   async function action(type:'save'|'publish'|'quote'|'update-pricing',id=draftId){
     setBusy(type);setMessage('')
@@ -77,8 +77,8 @@ export default function MacacProductBuilder({organizationId,campaignId}:{organiz
       if(type==='quote'){setMarkupShare(0.75);setPrices(data.prices);setMessage('Live retail prices calculated below.');return}
       if(type==='save')setSaved(true)
       if(type==='save'||type==='update-pricing'){setPricingDirty(false);if(data.prices)setPrices(data.prices)}
-      recordActivity('request',`MACAC product ${type}: ${data.productId}`)
-      setMessage(type==='update-pricing'?'Pricing saved. MACAC receives 75% of the markup on each size.':type==='save'?'Shopify draft saved. Review the product below, then publish when ready.':'Published to the MACAC store. Your per-item donation is connected to fundraising reports.')
+      recordActivity('request',`${storeName} product ${type}: ${data.productId}`)
+      setMessage(type==='update-pricing'?`Pricing saved. ${storeName} receives 75% of the markup on each size.`:type==='save'?'Shopify draft saved. Review the product below, then publish when ready.':`Published to the ${storeName} store. Your per-item donation is connected to fundraising reports.`)
       await refresh()
     }catch(e){setMessage((e as Error).message)}finally{setBusy('')}
   }
@@ -99,7 +99,7 @@ export default function MacacProductBuilder({organizationId,campaignId}:{organiz
   const starting=prices.length?prices.reduce((a,b)=>a.base<=b.base?a:b):null
   const proofs=Object.entries(design?.proofImages||{}) as [string,string][]
   return <div className="macac-builder">
-    <div className="agency-page-head"><div><h1>Create a product</h1><p>Use our Design Studio to build your artwork, then save and publish merchandise to MACAC’s store.</p></div></div>
+    <div className="agency-page-head"><div><h1>Create a product</h1><p>Use our Design Studio to build your artwork, then save and publish merchandise to the {storeName} store.</p></div></div>
     <ol className="mb-steps"><li>1. Choose a garment</li><li>2. Customize & review</li><li>3. Price & publish</li></ol>
     {!!missingScopes.length&&<div role="alert" className="mb-message"><strong>Shopify connection setup required</strong><p>Detroit Decal & Apparel needs to finish the store permissions for creating and publishing products. You can browse garments, customize designs, and calculate pricing while the connection is completed.</p><button type="button" disabled={!!busy} onClick={()=>void refresh(true).catch(e=>setMessage(e.message))}>Recheck store connection</button></div>}
     <p role="status" aria-live="polite" className="mb-message">{message}</p>
@@ -115,25 +115,25 @@ export default function MacacProductBuilder({organizationId,campaignId}:{organiz
       <div className="mb-catalog">{catalog.map(p=><article key={p.id}><CatalogProductImage product={p}/><small>{p.vendor}</small><strong>{p.title}</strong><button type="button" disabled={!!busy} onClick={()=>launch(p)}>Customize</button></article>)}</div>
       {cursor&&<button type="button" disabled={!!busy} onClick={()=>void search(true)}>Load more garments</button>}
     </section>}
-    {design&&<section className="agency-card mb-panel"><div className="mb-heading"><h2>Name and price your MACAC product</h2><button type="button" onClick={reset} disabled={!!busy}>Create another</button></div><p>{design.productTitle} · {design.garmentColor||'Selected garment color'} · {proofs.length} print placement{proofs.length===1?'':'s'}</p>
+    {design&&<section className="agency-card mb-panel"><div className="mb-heading"><h2>Name and price your {storeName} product</h2><button type="button" onClick={reset} disabled={!!busy}>Create another</button></div><p>{design.productTitle} · {design.garmentColor||'Selected garment color'} · {proofs.length} print placement{proofs.length===1?'':'s'}</p>
       <div className="mb-review"><div className="mb-proofs">{proofs.map(([side,url])=><figure key={side}><img src={url} alt={side+' proof'}/><figcaption>{side.replace(/([A-Z])/g,' $1')}</figcaption><a href={url} target="_blank" rel="noreferrer">View full-size proof</a></figure>)}</div><div className="mb-fields">
         <label>What should this item be called?<input value={title} maxLength={150} disabled={saved||!!busy} onChange={e=>setTitle(e.target.value)}/></label>
-        <label>MACAC collection<select value={collectionId} disabled={saved||!!busy} onChange={e=>setCollectionId(e.target.value)}>{collections.map(c=><option key={c.shopify_collection_id} value={c.shopify_collection_id}>{c.title||'MACAC collection'}</option>)}</select></label>
-        <p>The base price covers fulfillment, printing, and platform costs. Set your customer-facing selling price. Add your markup to the base price to set the selling price. MACAC keeps 75% of the added markup; Detroit Decal receives 25% of the markup.</p>
+        <label>{storeName} collection<select value={collectionId} disabled={saved||!!busy} onChange={e=>setCollectionId(e.target.value)}>{collections.map(c=><option key={c.shopify_collection_id} value={c.shopify_collection_id}>{c.title||storeName+' collection'}</option>)}</select></label>
+        <p>The base price covers fulfillment, printing, and platform costs. Set your customer-facing selling price. Add your markup to the base price to set the selling price. {storeName} keeps 75% of the added markup; Detroit Decal receives 25% of the markup.</p>
         {!saved&&<button disabled={!!busy||!title.trim()||!collectionId} onClick={()=>void action('quote')}>{busy==='quote'?'Calculating…':prices.length?'Refresh base pricing':'Get base pricing'}</button>}
         {starting&&<div className="mb-price-summary">
           <div><span>BASE PRICE</span><strong>{money(starting.base)}</strong></div>
           <label><span>Your starting selling price</span><input aria-label="Starting selling price" inputMode="decimal" type="number" min={starting.base} max="10000" step="0.01" value={starting.price} disabled={!!busy} onChange={e=>setStartingPrice(e.target.value)}/></label>
-          <div className="mb-proceeds"><span>MACAC receives per sale · {markupShare===0.75?'75% of markup':'saved pricing'}</span><strong>{validPrices?earningsLabel(prices):'Check your prices'}</strong></div>
+          <div className="mb-proceeds"><span>{storeName} receives per sale · {markupShare===0.75?'75% of markup':'saved pricing'}</span><strong>{validPrices?earningsLabel(prices):'Check your prices'}</strong></div>
           <p>Changing the starting price applies the same markup to every size and preserves size upcharges. You can also adjust individual size prices below.</p>
         </div>}
-        {!!prices.length&&<div className="mb-price-table"><table><caption>Customer pricing by size</caption><thead><tr><th>Variant</th><th>Our base</th><th>Your selling price</th><th>MACAC receives</th></tr></thead><tbody>{prices.map((p,i)=><tr key={p.sourceVariantId}><td>{p.title}</td><td>{money(p.base)}</td><td><input aria-label={p.title+' selling price'} inputMode="decimal" type="number" step="0.01" min={p.base} max="10000" value={p.price} disabled={!!busy} onChange={e=>{setPricingDirty(true);setPrices(current=>current.map((row,index)=>index===i?{...row,price:e.target.value}:row))}}/></td><td>{p.price!==''&&Number(p.price)>=p.base?money(Math.round((Math.round(Number(p.price)*100)-Math.round(p.base*100))*markupShare)/100):'Below base'}</td></tr>)}</tbody></table></div>}
+        {!!prices.length&&<div className="mb-price-table"><table><caption>Customer pricing by size</caption><thead><tr><th>Variant</th><th>Our base</th><th>Your selling price</th><th>{storeName} receives</th></tr></thead><tbody>{prices.map((p,i)=><tr key={p.sourceVariantId}><td>{p.title}</td><td>{money(p.base)}</td><td><input aria-label={p.title+' selling price'} inputMode="decimal" type="number" step="0.01" min={p.base} max="10000" value={p.price} disabled={!!busy} onChange={e=>{setPricingDirty(true);setPrices(current=>current.map((row,index)=>index===i?{...row,price:e.target.value}:row))}}/></td><td>{p.price!==''&&Number(p.price)>=p.base?money(Math.round((Math.round(Number(p.price)*100)-Math.round(p.base*100))*markupShare)/100):'Below base'}</td></tr>)}</tbody></table></div>}
         {!!prices.length&&!validPrices&&<p role="alert">Each selling price must be at least the Detroit Decal base price for that size.</p>}
         <p>Original artwork, placement details, and proofs are saved with the Shopify product for production. Self-service products use printing; contact us for embroidery.</p>
         <button disabled={!!busy||missingScopes.includes('write_products')||(saved&&!pricingDirty)||!validPrices||!title.trim()||!collectionId} onClick={()=>void action(saved?'update-pricing':'save')}>{busy==='save'||busy==='update-pricing'?'Saving…':saved?pricingDirty?'Save updated pricing':'Pricing saved':'Save Shopify draft'}</button>
-        {saved&&<button disabled={!!busy||!!missingScopes.length||pricingDirty} onClick={()=>void action('publish')}>{busy==='publish'?'Publishing…':'Publish to MACAC store'}</button>}
+        {saved&&<button disabled={!!busy||!!missingScopes.length||pricingDirty} onClick={()=>void action('publish')}>{busy==='publish'?'Publishing…':`Publish to ${storeName} store`}</button>}
       </div></div>
     </section>}
-    <section className="agency-card mb-panel"><h2>Your created products</h2><p>Drafts stay off the storefront until you publish. If publication or sync is interrupted, retry on the same product.</p><div className="mb-catalog">{products.map(p=><article key={p.id}>{p.image&&<img src={p.image} alt=""/>}<strong>{p.title}</strong><span>{p.status==='ACTIVE'?'Active in Shopify':'Shopify draft'} · {earningsLabel(p.record.pricing,p.record.markup||0,p.record.pricingVersion===3?0.75:1)} to MACAC per sale</span><button disabled={!!busy} onClick={()=>{setMarkupShare(0.75);setPricingDirty(p.record.pricingVersion!==3);setPrices((p.record.pricing||[]).map((row:any)=>({...row,base:p.record.pricingVersion===2?row.customizerPrice:row.base})));setDesign(p.record.design);setTitle(p.title);setCollectionId(collections.find(c=>c.shopify_collection_id.split('/').pop()===p.record.collectionId.split('/').pop())?.shopify_collection_id||'');setDraftId(p.record.draftId);setSaved(true);setMessage(p.record.pricingVersion===3?'Edit selling prices below, then save updated pricing before publishing.':'Pricing recalculated with the new formula. Review your selling prices and save updated pricing before publishing.')}}>Review product</button></article>)}</div>{!products.length&&<p>No products created yet.</p>}</section>
+    <section className="agency-card mb-panel"><h2>Your created products</h2><p>Drafts stay off the storefront until you publish. If publication or sync is interrupted, retry on the same product.</p><div className="mb-catalog">{products.map(p=><article key={p.id}>{p.image&&<img src={p.image} alt=""/>}<strong>{p.title}</strong><span>{p.status==='ACTIVE'?'Active in Shopify':'Shopify draft'} · {earningsLabel(p.record.pricing,p.record.markup||0,p.record.pricingVersion===3?0.75:1)} to {storeName} per sale</span><button disabled={!!busy} onClick={()=>{setMarkupShare(0.75);setPricingDirty(p.record.pricingVersion!==3);setPrices((p.record.pricing||[]).map((row:any)=>({...row,base:p.record.pricingVersion===2?row.customizerPrice:row.base})));setDesign(p.record.design);setTitle(p.title);setCollectionId(collections.find(c=>c.shopify_collection_id.split('/').pop()===p.record.collectionId.split('/').pop())?.shopify_collection_id||'');setDraftId(p.record.draftId);setSaved(true);setMessage(p.record.pricingVersion===3?'Edit selling prices below, then save updated pricing before publishing.':'Pricing recalculated with the new formula. Review your selling prices and save updated pricing before publishing.')}}>Review product</button></article>)}</div>{!products.length&&<p>No products created yet.</p>}</section>
   </div>
 }

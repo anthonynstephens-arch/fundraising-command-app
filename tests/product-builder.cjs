@@ -3,6 +3,7 @@ const fs=require('node:fs')
 const vm=require('node:vm')
 const {stripTypeScriptTypes}=require('node:module')
 function load(path,imports){const exports={};let source=stripTypeScriptTypes(fs.readFileSync(path,'utf8'));const names=[...source.matchAll(/export (?:async )?(?:function|const) (\w+)/g)].map(m=>m[1]);source=source.replace(/import \{([^}]+)\} from '([^']+)'/g,(_,names,path)=>'const {'+names+'}=require('+JSON.stringify(path)+')').replace(/export /g,'')+'\n'+names.map(n=>'exports.'+n+'='+n+';').join('\n');vm.runInNewContext(source,{exports,require:name=>imports[name],process,console:{...console,error:()=>{}},URL,Headers,AbortSignal,Buffer,Error,fetch:imports.fetch||fetch});return exports}
+const brands=load('lib/branding/product-builder.ts',{})
 const helpers=load('lib/portal/product-builder.ts',{})
 assert.equal(helpers.catalogImageUrl('/catalog-cutouts/test.webp'),'https://detroit-design-studio.vercel.app/catalog-cutouts/test.webp')
 assert.equal(helpers.catalogImageUrl('https://cdn.shopify.com/test.jpg'),'https://cdn.shopify.com/test.jpg')
@@ -45,6 +46,7 @@ const route=load('app/api/portal/product-builder/route.ts',{
   '@/lib/shopify/admin':{shopifyGraphQL:gql,stripShopifyGid:value=>value.split('/').pop(),clearShopifyAccessToken:()=>{clears++}},
   '@/lib/shopify/sync-collection':{collectionGid:value=>value.startsWith('gid:')?value:'gid://shopify/Collection/'+value,syncCollection:async()=>{syncs++}},
   '@/lib/portal/product-builder':helpers,
+  '@/lib/branding/product-builder':brands,
 })
 const draftId='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
 const design={designId:'saved-design',shopifyProductId:'gid://shopify/Product/1',shopifyVariantId:'gid://shopify/ProductVariant/1',garmentColor:'Black',proofImages:{front:'https://test.supabase.co/proof.png'},placements:{front:{decorationMethod:'Printing',objects:[{type:'image'}]}},artworkFiles:['https://test.supabase.co/original.png']}
@@ -88,5 +90,13 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
   const updated=await send({action:'update-pricing'});assert.equal(updated.status,200);assert.equal(updated.value.prices[0].base,15);assert.equal(updated.value.prices[0].donation,7.5);assert.equal(updated.value.prices[1].donation,8.25);assert.equal(savedInput.status,undefined,'Pricing updates preserve publication status');assert.equal(savedInput.files,undefined,'Pricing updates preserve artwork');assert.ok(savedInput.variants.every(v=>v.id),'Pricing updates keep Shopify variant identities')
   assert.equal((await send({action:'publish'})).status,200);assert.equal(syncs,1);assert.equal(ruleUpdate,null,'Publishing must preserve per-variant proceeds rather than overwrite all sizes with one amount')
   existing.metafield.value=JSON.stringify({...record,campaignId:'other'});assert.equal((await send({action:'publish'})).status,400,'Cross-campaign drafts must be rejected')
+  existing=null;slug=brands.EMMETT_SLUG
+  assert.equal((await send({action:'save',collectionId:'88'})).status,400)
+  assert.equal((await send({action:'save'})).status,200)
+  assert.match(savedInput.handle,/^emmett-dps-/)
+  assert.match(savedInput.variants[0].inventoryItem.sku,/^EMMETT-DPS-/)
+  const emmettPublish=await send({action:'publish'})
+  assert.equal(emmettPublish.status,200)
+  assert.equal(emmettPublish.value.url,'/fundraisers/'+brands.EMMETT_SLUG)
   console.log('PASS product builder: manager/tenant/origin gates, live quote pricing, selected color and size upcharges, draft isolation, production assets, idempotent saves, publication sync and donations.')
 })().catch(e=>{console.error(e);process.exitCode=1})

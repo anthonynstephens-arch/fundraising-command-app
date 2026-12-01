@@ -1,4 +1,5 @@
 "use client"
+import {EMMETT_SLUG,productBuilderBrand} from "@/lib/branding/product-builder"
 import { stationNavigation } from '@/lib/portal/context'
 import CollectionSwitcher from "@/components/portal/CollectionSwitcher"
 import Image from "next/image"
@@ -21,13 +22,15 @@ export default function PortalShell({children,org,campaign,campaigns,userEmail,o
   const dmd=isDmdOrganization(org)
   const plymouth=org?.slug === "plymouth-township-fire-department"
   const macac=org?.slug === "macac"
+  const emmett=org?.slug === EMMETT_SLUG
+  const builderBrand=productBuilderBrand(org?.slug)
   const path=usePathname()
   const router=useRouter()
   const [menuOpen,setMenuOpen]=useState(false)
   const stationMode = !collectionOnly && (org.organization_type === "detroit_fire_station" || path.startsWith("/station"))
   const stationHome = organizationId ? "/station/" + organizationId : "/station"
   const navigation = collectionOnly ? nav.filter(([,href])=>["/portal","/portal/sales","/portal/orders","/portal/products","/portal/progress","/portal/reports","/portal/help"].includes(href)) : stationMode ? (organizationId ? stationNavigation(organizationId) : []) : nav
-  const storefrontHref = macac ? "/stores/macac" : campaign?.slug ? "/fundraisers/" + encodeURIComponent(campaign.slug) : "/fundraisers"
+  const storefrontHref = builderBrand ? builderBrand.storefront : campaign?.slug ? "/fundraisers/" + encodeURIComponent(campaign.slug) : "/fundraisers"
   function destination(href: string) {
     if(!stationMode || !href.startsWith('/station')) return href + q
     if(href === '/station' || href === stationHome || href.includes('#')) return href
@@ -46,17 +49,17 @@ export default function PortalShell({children,org,campaign,campaigns,userEmail,o
   async function signOut(){
     await fetch("/api/pin-session",{method:"DELETE"})
     if(!pinAccess) await createClient().auth.signOut()
-    router.push(plymouth ? "/stores/plymouth/login" : macac ? "/stores/macac/login" : dmd ? DMD_LOGIN : stationMode ? "/station/login" : "/login")
+    router.push(plymouth ? "/stores/plymouth/login" : macac ? "/stores/macac/login" : emmett ? "/departments/" + EMMETT_SLUG + "/login" : dmd ? DMD_LOGIN : stationMode ? "/station/login" : "/login")
     router.refresh()
   }
 
-  return <DepartmentPortalGate organizationId={organizationId}><div className={"agency-shell"+(plymouth?" plymouth-theme":macac?" macac-theme":dmd?" dmd-theme":"")}>
+  return <DepartmentPortalGate organizationId={organizationId}><div className={"agency-shell"+(plymouth?" plymouth-theme":macac||emmett?" macac-theme":dmd?" dmd-theme":"")}>
     <aside className="agency-sidebar">
       <div className="agency-sidebar-head">
         <button className="agency-menu-toggle" type="button" aria-expanded={menuOpen} aria-controls="agency-navigation" onClick={()=>setMenuOpen(open=>!open)}><span aria-hidden="true">{menuOpen?"×":"☰"}</span> Menu</button>
         <div className="agency-wordmark">
-          <strong>{plymouth ? <span className="plymouth-wordmark">{org.logo_url&&<img src={org.logo_url} alt=""/>}<span>PLYMOUTH TOWNSHIP<small>FIRE DEPARTMENT</small></span></span> : macac ? <span className="macac-portal-wordmark"><img src="/brand/macac/logo-white.png" alt="MACAC — Michigan Association for College Admission Counseling" className="macac-official-logo" /><small>MEMBER PORTAL</small></span> : dmd ? <img className="dmd-portal-logo" src={DMD_LOGO} alt="Detroit Metropolitan Dance"/> : stationMode ? <img src="/brand/firestation-command.webp" alt="Firestation Command" style={{width:"100%",maxWidth:200,height:"auto",display:"block",marginBottom:10}} /> : <><span className="agency-desktop-wordmark"><span className="agency-brand-mark">F</span> Fundraiser Command</span><Image className="agency-mobile-wordmark" src="/brand/fundraiser-command-header.webp" alt="Fundraiser Command" width={678} height={203} priority /></>}</strong>
-          {!dmd && !macac && !plymouth && <span className="agency-wordmark-byline">DETROIT DECAL & APPAREL</span>}
+          <strong>{plymouth ? <span className="plymouth-wordmark">{org.logo_url&&<img src={org.logo_url} alt=""/>}<span>PLYMOUTH TOWNSHIP<small>FIRE DEPARTMENT</small></span></span> : macac ? <span className="macac-portal-wordmark"><img src="/brand/macac/logo-white.png" alt="MACAC — Michigan Association for College Admission Counseling" className="macac-official-logo" /><small>MEMBER PORTAL</small></span> : emmett ? <span className="plymouth-wordmark">{org.logo_url&&<img src={org.logo_url} alt=""/>}<span>EMMETT TOWNSHIP<small>DEPT. OF PUBLIC SAFETY</small></span></span> : dmd ? <img className="dmd-portal-logo" src={DMD_LOGO} alt="Detroit Metropolitan Dance"/> : stationMode ? <img src="/brand/firestation-command.webp" alt="Firestation Command" style={{width:"100%",maxWidth:200,height:"auto",display:"block",marginBottom:10}} /> : <><span className="agency-desktop-wordmark"><span className="agency-brand-mark">F</span> Fundraiser Command</span><Image className="agency-mobile-wordmark" src="/brand/fundraiser-command-header.webp" alt="Fundraiser Command" width={678} height={203} priority /></>}</strong>
+          {!dmd && !macac && !emmett && !plymouth && <span className="agency-wordmark-byline">DETROIT DECAL & APPAREL</span>}
         </div>
         <div className="agency-mobile-account"><div className="agency-avatar" title={userEmail}>{(userEmail||"U").slice(0,2).toUpperCase()}</div><button type="button" onClick={signOut}>Sign out</button></div>
       </div>
@@ -65,12 +68,12 @@ export default function PortalShell({children,org,campaign,campaigns,userEmail,o
           const active=href.startsWith("/station") ? path===href : href==="/portal"?path==="/portal":path.startsWith(href)
           return <Fragment key={href}><Link href={destination(href)} className={active?"active":""} onClick={()=>setMenuOpen(false)}><i>{icon}</i><span>{label}</span></Link>{!collectionOnly&&dmd&&href==='/portal'&&<><Link href="/stores/dmd/private" className={path==='/stores/dmd/private'?'active':''} onClick={()=>setMenuOpen(false)}><i aria-hidden="true">✦</i><span>Private Store</span></Link><Link href={destination('/portal/proofs')} className={path==='/portal/proofs'?'active':''} onClick={()=>setMenuOpen(false)}><i aria-hidden="true">▣</i><span>PROOFS</span><span className="dmd-proofs-new">NEW</span></Link></>}</Fragment>
         })}
-        {!collectionOnly&&macac&&<Link href={destination("/portal/product-builder")} onClick={()=>setMenuOpen(false)}><i aria-hidden="true">✎</i><span>Create a Product</span></Link>}
+        {!collectionOnly&&builderBrand&&<Link href={destination("/portal/product-builder")} onClick={()=>setMenuOpen(false)}><i aria-hidden="true">✎</i><span>Create a Product</span></Link>}
         {!collectionOnly&&<Link href={"/portal/members?org="+encodeURIComponent(organizationId)} onClick={()=>setMenuOpen(false)}><i aria-hidden="true">♙</i><span>Users & Access</span></Link>}
         <Link className="agency-storefront-link" href={storefrontHref} target="_blank" rel="noopener noreferrer" onClick={()=>setMenuOpen(false)}><i aria-hidden="true">↗</i><span>View Storefront</span></Link>
       </nav>
       <div className={"agency-side-bottom "+(menuOpen?"mobile-open":"")}>
-        <div className="agency-menu-org"><div className="agency-seal">{macac?<span className="macac-mini-mark">M</span>:dmd?<img src={DMD_MONOGRAM} alt=""/>:org.logo_url?<img src={org.logo_url} alt=""/>:<span>FC</span>}</div><div><strong>{org.name}</strong><span>{dmd || macac ? "Merchandise Portal" : stationMode ? "Station Portal" : "Agency Portal"}</span></div></div>
+        <div className="agency-menu-org"><div className="agency-seal">{macac?<span className="macac-mini-mark">M</span>:dmd?<img src={DMD_MONOGRAM} alt=""/>:org.logo_url?<img src={org.logo_url} alt=""/>:<span>FC</span>}</div><div><strong>{org.name}</strong><span>{dmd || macac || emmett ? "Merchandise Portal" : stationMode ? "Station Portal" : "Agency Portal"}</span></div></div>
         <div className="agency-menu-sync"><span>↻</span><div><small>LAST CAMPAIGN SYNC</small><strong>{lastSynced?new Date(lastSynced).toLocaleString("en-US",{timeZone:"America/Detroit",timeZoneName:"short"}):(stationMode ? "Not synced yet" : "No campaign sync recorded")}</strong></div></div>
         <div className="agency-live"><b>{!lastSynced?"Sync not verified":Date.now()-new Date(lastSynced).getTime()>86400000?"Sync may be out of date":"Recent campaign sync"}</b><span>{lastSynced?"Last recorded collection sync; not a live connection check":"Open Products to check the collection and sync"}</span></div>
         <button type="button" className="fc-replay-tour" onClick={()=>{setMenuOpen(false);window.dispatchEvent(new Event('fc-replay-tour'))}}>↻ Guided walkthrough</button>
@@ -83,7 +86,7 @@ export default function PortalShell({children,org,campaign,campaigns,userEmail,o
       <header className="agency-topbar">
         <div className="agency-org">
           <div className="agency-org-logo">{macac?<span className="macac-mini-mark">M</span>:dmd?<img src={DMD_MONOGRAM} alt=""/>:org.logo_url?<img src={org.logo_url} alt=""/>:<span>FC</span>}</div>
-          <div><strong>{org.name}</strong><span>{dmd || macac ? "Merchandise Portal" : stationMode ? "Station Portal" : "Agency Portal"}</span></div>
+          <div><strong>{org.name}</strong><span>{dmd || macac || emmett ? "Merchandise Portal" : stationMode ? "Station Portal" : "Agency Portal"}</span></div>
         </div>
         <div className="agency-top-actions">
           {!collectionOnly&&<NotificationInbox organizationId={organizationId}/>}

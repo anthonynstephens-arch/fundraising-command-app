@@ -1,3 +1,4 @@
+import {EMMETT_NAME,EMMETT_SLUG} from '@/lib/branding/product-builder'
 import {notFound} from "next/navigation"
 import {CampaignStorefront} from "@/components/storefront/CampaignStorefront"
 import {getCampaignStorefront} from "@/lib/public/storefront"
@@ -5,6 +6,7 @@ import {getCampaignStorefront} from "@/lib/public/storefront"
 export async function generateMetadata({params}:{params:Promise<{slug:string}>}){
   const {slug}=await params
   if(slug==="detroit-metropolitan-dance")return {title:"Official Store | Detroit Metropolitan Dance",description:"The official Detroit Metropolitan Dance merchandise collection. Rooted in Detroit. Made to move."}
+  if(slug===EMMETT_SLUG)return {title:EMMETT_NAME+" | Merchandise Store"}
   return {title:"Official Fundraiser Store | Fundraiser Command"}
 }
 

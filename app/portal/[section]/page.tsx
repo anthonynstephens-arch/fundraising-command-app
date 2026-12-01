@@ -1,3 +1,4 @@
+import {productBuilderBrand} from '@/lib/branding/product-builder'
 import MacacProductBuilder from '@/components/portal/MacacProductBuilder'
 import {redirect} from 'next/navigation'
 import { orderFulfillment } from '@/lib/orders/status'
@@ -68,7 +69,8 @@ export default async function PortalSection({params,searchParams}:{params:Promis
 
   let content:React.ReactNode
 
-  if(section==="product-builder" && d.org.slug==='macac' && d.canEditCampaign && d.campaign) content=<MacacProductBuilder organizationId={d.organizationId} campaignId={d.campaign.id}/>
+  const builderBrand=productBuilderBrand(d.org.slug)
+  if(section==="product-builder" && builderBrand && d.canEditCampaign && d.campaign) content=<MacacProductBuilder key={d.campaign.id} organizationId={d.organizationId} campaignId={d.campaign.id} storeName={builderBrand.name}/>
   else if(section==="proofs" && isDmdOrganization(d.org)) content=<DmdSignProofs organizationId={d.organizationId} adminView={d.platform}/>
   else if(section==="contacts") content=<AgencyContacts organizationId={d.organizationId}/>
   else if(section==="sales") content=<SalesExplorer orders={d.orders} items={d.items} products={d.products}/>

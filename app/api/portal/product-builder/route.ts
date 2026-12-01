@@ -1,3 +1,4 @@
+import {productBuilderBrand} from '@/lib/branding/product-builder'
 import {NextResponse} from 'next/server'
 import {authorizeCampaignManagement} from '@/lib/portal/authorize-campaign'
 import {shopifyGraphQL,clearShopifyAccessToken} from '@/lib/shopify/admin'
@@ -17,8 +18,9 @@ async function access(organizationId:string,campaignId:string){
   if(!a.ok)return a
   const {data:org,error}=await a.db.from('organizations').select('slug').eq('id',organizationId).eq('is_active',true).single()
   if(error)throw error
-  if(org?.slug!=='macac')return {ok:false as const,status:403,error:'Product builder is available to MACAC managers only.'}
-  return a
+  const brand=productBuilderBrand(org?.slug)
+  if(!brand)return {ok:false as const,status:403,error:'Product builder is unavailable for this organization.'}
+  return {...a,brand}
 }
 async function getDraft(handle:string,campaignId:string){
   const data=await shopifyGraphQL(queryDraft,{query:`handle:${handle}`})
@@ -67,7 +69,7 @@ export async function POST(request:Request){
     if(!a.ok)return NextResponse.json({error:a.error},{status:a.status})
     if(body.action==='save-graphic'){
       const url=assetUrl(body.url)
-      if(new URL(url).hostname!=='xdlgfhoirpcivtxlxmec.supabase.co'||!new URL(url).pathname.startsWith('/storage/v1/object/public/design-assets/artwork/'))throw new Error('Use artwork uploaded through the MACAC designer.')
+      if(new URL(url).hostname!=='xdlgfhoirpcivtxlxmec.supabase.co'||!new URL(url).pathname.startsWith('/storage/v1/object/public/design-assets/artwork/'))throw new Error('Use artwork uploaded through the apparel designer.')
       const name=typeof body.name==='string'?body.name.trim().slice(0,180):''
       if(!name)throw new Error('Give this artwork a name.')
       const {error}=await a.db.from('organization_graphics').upsert({organization_id:body.organizationId,name,url,created_by:a.actorId},{onConflict:'organization_id,url',ignoreDuplicates:true})
@@ -75,7 +77,7 @@ export async function POST(request:Request){
       return NextResponse.json({saved:true})
     }
     const id=requireBuilderId(body.draftId)
-    const handle=`macac-${a.campaign.id}-${id}`
+    const handle=`${a.brand.slug}-${a.campaign.id}-${id}`
     const existing=await getDraft(handle,a.campaign.id)
     if(body.action==='update-pricing'){
       if(!existing)throw new Error('Save this product before updating its pricing.')
@@ -105,7 +107,7 @@ export async function POST(request:Request){
       const {data:links,error}=await a.db.from('campaign_shopify_collections').select('shopify_collection_id').eq('campaign_id',a.campaign.id)
       if(error)throw error
       const collection=links?.find((l:any)=>collectionGid(l.shopify_collection_id)===existing.record.collectionId)
-      if(!collection)throw new Error('The saved collection is no longer assigned to MACAC.')
+      if(!collection)throw new Error('The saved collection is no longer assigned to this campaign.')
       const media=await shopifyGraphQL(`query BuilderMedia($id:ID!){product(id:$id){media(first:10){nodes{status}}}}`,{id:existing.id})
       if(!media.product?.media.nodes.length||media.product.media.nodes.some((m:any)=>m.status!=='READY'))throw new Error('Shopify is still processing the proof images. Wait a moment and publish again.')
       const channels=await shopifyGraphQL(`query BuilderChannels{publications(first:50){nodes{id name}}}`)
@@ -121,7 +123,7 @@ export async function POST(request:Request){
       if(!assignment.product?.inCollection)errors((await shopifyGraphQL(`mutation BuilderAssign($id:ID!,$products:[ID!]!){collectionAddProducts(id:$id,productIds:$products){userErrors{field message}}}`,{id:existing.record.collectionId,products:[existing.id]})).collectionAddProducts)
       // Sync is retryable. If it fails, the UI retains the existing Shopify product.
       await syncCollection(a.campaign.id,collection.shopify_collection_id,body.organizationId)
-      return NextResponse.json({ok:true,productId:existing.id,status:'ACTIVE',url:'/stores/macac'})
+      return NextResponse.json({ok:true,productId:existing.id,status:'ACTIVE',url:a.brand.storefront})
     }
     if(!['save','quote'].includes(body.action))throw new Error('Invalid product action.')
     if(existing&&body.action==='save')return NextResponse.json({ok:true,productId:existing.id,status:existing.status,existing:true})
@@ -130,7 +132,7 @@ export async function POST(request:Request){
     if(!title||title.length>150)throw new Error('Enter a product name of 1–150 characters.')
     const {data:links,error}=await a.db.from('campaign_shopify_collections').select('shopify_collection_id').eq('campaign_id',a.campaign.id)
     if(error)throw error
-    if(!links?.length)throw new Error('Assign a Shopify collection to MACAC before creating products.')
+    if(!links?.length)throw new Error('Assign a Shopify collection to this campaign before creating products.')
     const target=links.find((l:any)=>collectionGid(l.shopify_collection_id)===collectionGid(String(body.collectionId)))
     if(!target)throw new Error('Choose a collection assigned to this campaign.')
     const catalog=await shopifyGraphQL(`query BuilderCatalog($query:String!){collections(first:2,query:$query){nodes{id handle}}}`,{query:`handle:${process.env.SHOPIFY_CUSTOMIZABLE_COLLECTION_HANDLE||'customizable-apparel'}`})
@@ -157,11 +159,11 @@ export async function POST(request:Request){
     if(typeof retailPrices!=='object'||Array.isArray(retailPrices))throw new Error('Invalid selling prices.')
     const pricing=variants.map((v:any,i:number)=>{
       if(body.action==='save'&&!Object.prototype.hasOwnProperty.call(retailPrices,v.id))throw new Error('Set a selling price for every size before saving.')
-      return {sourceVariantId:v.id,title:v.selectedOptions.map((o:any)=>o.value).join(' / '),sku:`MACAC-${id.slice(0,8)}-${v.id.split('/').pop()}`,sourceSku:v.sku||null,...contributionPrice(v.price,locations,retailPrices[v.id],fee())}
+      return {sourceVariantId:v.id,title:v.selectedOptions.map((o:any)=>o.value).join(' / '),sku:`${a.brand.skuPrefix}-${id.slice(0,8)}-${v.id.split('/').pop()}`,sourceSku:v.sku||null,...contributionPrice(v.price,locations,retailPrices[v.id],fee())}
     })
     if(body.action==='quote')return NextResponse.json({prices:pricing,baseMultiplier:MACAC_BASE_MULTIPLIER})
     const record={campaignId:a.campaign.id,organizationId:body.organizationId,draftId:id,collectionId:collectionGid(target.shopify_collection_id),pricingVersion:3,markupShare:0.75,baseMultiplier:MACAC_BASE_MULTIPLIER,locationFee:fee(),pricing,design,createdBy:a.actorId,createdAt:new Date().toISOString()}
-    const input={title,handle,status:'DRAFT',vendor:'Detroit Decal & Apparel',tags:['fc-macac-builder',`fc-builder-${a.campaign.id}`],descriptionHtml:`<p>Made to order for MACAC.</p>`,
+    const input={title,handle,status:'DRAFT',vendor:'Detroit Decal & Apparel',tags:[`fc-${a.brand.slug}-builder`,`fc-builder-${a.campaign.id}`],descriptionHtml:`<p>Made to order for ${a.brand.name}.</p>`,
       productOptions:source.options.map((o:any)=>({name:o.name,values:[...new Set(variants.map((v:any)=>v.selectedOptions.find((s:any)=>s.name===o.name)?.value))].map(name=>({name}))})),
       variants:variants.map((v:any,i:number)=>({price:pricing[i].price.toFixed(2),inventoryPolicy:'CONTINUE',optionValues:v.selectedOptions.map((o:any)=>({optionName:o.name,name:o.value})),inventoryItem:{sku:pricing[i].sku,tracked:false,requiresShipping:true}})),
       files:Object.entries(design.proofImages).map(([placement,url])=>({originalSource:url,contentType:'IMAGE',alt:`${title} — ${placement}`})),

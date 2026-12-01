@@ -16,5 +16,16 @@
       "path": "/api/cron/auth-emails",
       "schedule": "* * * * *"
     }
+  ],
+  "headers": [
+    {
+      "source": "/brand/emmett/patch.webp",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "https://detroit-design-studio.vercel.app"
+        }
+      ]
+    }
   ]
 }
