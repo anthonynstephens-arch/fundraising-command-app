@@ -1,3 +1,5 @@
+import {campaignStoreLock} from '@/lib/public/store-password'
+import StorePasswordGate from '@/components/storefront/StorePasswordGate'
 import type {Metadata} from "next"
 import {notFound} from "next/navigation"
 import {StorefrontProductPage} from "@/components/storefront/CampaignStorefront"
@@ -14,6 +16,7 @@ export async function generateMetadata({params}:{params:Promise<{slug:string;han
 
 export default async function Page({params}:{params:Promise<{slug:string;handle:string}>}){
   const {slug,handle}=await params
+  const lock=await campaignStoreLock(slug);if(lock)return <StorePasswordGate {...lock}/>
   const campaign=await getCampaignStorefront(slug)
   if(!campaign)notFound()
   const product=campaign.products.find((item:any)=>item.handle===handle)

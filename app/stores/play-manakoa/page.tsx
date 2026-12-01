@@ -1,3 +1,5 @@
+import {campaignStoreLock} from '@/lib/public/store-password'
+import StorePasswordGate from '@/components/storefront/StorePasswordGate'
 import Image from 'next/image'
 import { getCampaignStorefront } from '@/lib/public/storefront'
 import './store.css'
@@ -6,6 +8,7 @@ export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Play Manakoa | Team Spirit Store', description: 'Shop official Play Manakoa spirit wear for volleyball and flag football athletes, families, and fans.' }
 
 export default async function Page() {
+  const lock=(await campaignStoreLock('manakoa-volleyball'))||(await campaignStoreLock('manakoa-flag-football'));if(lock)return <StorePasswordGate {...lock}/>
   const [volleyball, football] = await Promise.all([
     getCampaignStorefront('manakoa-volleyball').catch(() => null),
     getCampaignStorefront('manakoa-flag-football').catch(() => null),

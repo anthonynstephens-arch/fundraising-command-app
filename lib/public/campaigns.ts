@@ -1,3 +1,4 @@
+import {storeAllowed} from '@/lib/public/store-password'
 import { createAdminClient } from "@/lib/supabase/admin"
 
 const n = (v: unknown) => Number.isFinite(Number(v ?? 0)) ? Number(v ?? 0) : 0
@@ -13,7 +14,7 @@ export async function getPublicCampaign(slug: string) {
   `).eq("slug", slug).neq("campaign_type","designer").in("status", ["active","completed"]).maybeSingle()
 
   if (error) throw error
-  if (!campaign) return null
+  if (!campaign || !await storeAllowed(campaign.organization_id)) return null
 
   const { data: cps, error: cpError } = await db.from("campaign_products").select(`
     id,shopify_product_id,shopify_variant_id,title,variant_title,sku,image_url,

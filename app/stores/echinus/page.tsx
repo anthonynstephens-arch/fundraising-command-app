@@ -1,3 +1,5 @@
+import {campaignStoreLock} from '@/lib/public/store-password'
+import StorePasswordGate from '@/components/storefront/StorePasswordGate'
 import { EchinusStorefront } from '@/components/storefront/EchinusStorefront'
 import { getCampaignStorefront } from '@/lib/public/storefront'
 import './store.css'
@@ -9,6 +11,7 @@ export const metadata = {
 }
 
 export default async function Page() {
+  const lock=await campaignStoreLock('echinus');if(lock)return <StorePasswordGate {...lock}/>
   // The collection remains browsable before the agency's catalog is activated.
   // Only real campaign variants can enter the existing validated checkout.
   let campaign = null

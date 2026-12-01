@@ -1,3 +1,5 @@
+import {campaignStoreLock} from '@/lib/public/store-password'
+import StorePasswordGate from '@/components/storefront/StorePasswordGate'
 import {EMMETT_NAME,EMMETT_SLUG} from '@/lib/branding/product-builder'
 import {notFound} from "next/navigation"
 import {CampaignStorefront} from "@/components/storefront/CampaignStorefront"
@@ -14,6 +16,7 @@ export const dynamic="force-dynamic"
 
 export default async function Page({params}:{params:Promise<{slug:string}>}){
   const {slug}=await params
+  const lock=await campaignStoreLock(slug);if(lock)return <StorePasswordGate {...lock}/>
   const campaign=await getCampaignStorefront(slug)
   if(!campaign)notFound()
   return <CampaignStorefront campaign={campaign as any}/>
