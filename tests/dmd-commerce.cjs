@@ -24,6 +24,7 @@ function load(file){
  if(cache.has(file))return cache.get(file).exports
  const mod=new Module(file,module);mod.filename=file;mod.paths=Module._nodeModulePaths(path.dirname(file));cache.set(file,mod)
  mod.require=function(name){
+  if(name === "./EmmettStoreGate.module.css") return {}
   if(name==='next/link')return {default:({children,...props})=>React.createElement('a',props,children),__esModule:true}
   if(name==='next/image')return {default:({fill,priority,sizes,...props})=>React.createElement('img',props),__esModule:true}
   if(name.startsWith('@/')||name.startsWith('.')){
