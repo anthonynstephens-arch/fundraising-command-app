@@ -145,3 +145,14 @@
 }
 .presaleClock b { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
 .presaleClock small { color: #e1eaf3; }
+
+.productSection + .productSection { margin-top: clamp(28px, 5vw, 48px); }
+.productSection > h2 {
+  margin: 0 0 18px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #c5a267;
+  color: #142b49;
+  font-size: clamp(1.15rem, 3vw, 1.5rem);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}

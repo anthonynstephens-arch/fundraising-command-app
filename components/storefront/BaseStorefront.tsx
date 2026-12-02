@@ -1,5 +1,6 @@
 "use client"
 import styles from './EmmettStoreGate.module.css'
+import {EMMETT_SLUG} from "@/lib/branding/product-builder"
 
 import Link from "next/link"
 import { LegalNotice } from "@/components/legal/LegalLinks"
@@ -153,6 +154,27 @@ export function campaignIsOpen(campaign:Campaign){
   return campaign.status==="active"&&(!campaign.starts_at||new Date(campaign.starts_at).getTime()<=now)&&(!campaign.ends_at||new Date(campaign.ends_at).getTime()>=now)
 }
 
+function EmmettProductSections({campaign,products}:{campaign:Campaign;products:StoreProduct[]}){
+  const sections:Record<"Shirts"|"Sweatshirts"|"Youth",StoreProduct[]>={Shirts:[],Sweatshirts:[],Youth:[]}
+  for(const product of products){
+    const category=/\b(youth|kids?|junior)\b/i.test(product.title)
+      ?"Youth"
+      :/\b(hoodies?|hooded|sweatshirts?|crew[ -]?necks?|pullovers?|fleece)\b/i.test(product.title)
+        ?"Sweatshirts"
+        :"Shirts"
+    sections[category].push(product)
+  }
+
+  return Object.entries(sections).filter(([,items])=>items.length>0).map(([category,items])=>(
+    <section key={category} className={styles.productSection} aria-labelledby={`emmett-${category.toLowerCase()}`}>
+      <h2 id={`emmett-${category.toLowerCase()}`}>{category}</h2>
+      <div className="store-product-grid">
+        {items.map(product=><ProductCard key={product.id} campaign={campaign} product={product}/>)}
+      </div>
+    </section>
+  ))
+}
+
 export function CampaignStorefront({campaign,welcomeName}:{campaign:Campaign;welcomeName?:string}){
   const cart=useCampaignCart(campaign)
   const [cartOpen,setCartOpen]=useState(false)
@@ -167,7 +189,9 @@ export function CampaignStorefront({campaign,welcomeName}:{campaign:Campaign;wel
     <section className="store-products">{welcomeName&&<EmmettPresaleNotice/>}<div className="store-products-head"><div><small>SHOP THE COLLECTION</small><h2>{products.length} product{products.length===1?"":"s"}</h2></div>{products.length>5&&<label>Sort <select value={sort} onChange={event=>setSort(event.target.value)}><option value="featured">Featured</option><option value="price-low">Price: Low to High</option><option value="price-high">Price: High to Low</option></select></label>}</div>
       {!campaignIsOpen(campaign)&&<div className="store-notice">This fundraiser is not currently accepting orders. You can still browse its merchandise.</div>}
       {campaignIsOpen(campaign)&&!campaign.shopifyConnected&&<div className="store-notice">Current prices are shown. Availability will be confirmed when you check out.</div>}
-      <div className="store-product-grid">{products.map(product=><ProductCard key={product.id} campaign={campaign} product={product}/>)}</div>
+      {campaign.slug===EMMETT_SLUG
+        ? <EmmettProductSections campaign={campaign} products={products}/>
+        : <div className="store-product-grid">{products.map(product=><ProductCard key={product.id} campaign={campaign} product={product}/>)}</div>}
       {!products.length&&<div className="store-empty"><h2>Products are coming soon</h2><p>This fundraiser&apos;s merchandise is still being prepared. Please check back shortly.</p></div>}
     </section><StoreFooter campaign={campaign}/><CartDrawer campaign={campaign} cart={cart} open={cartOpen} onClose={()=>setCartOpen(false)}/></main>
 }
