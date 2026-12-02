@@ -15,7 +15,15 @@
   background: #101e30;
   box-shadow: 0 24px 80px #0006;
 }
-.patch { display: block; object-fit: contain; margin: 0 auto 20px; }
+.patch, .storeHero img {
+  display: block;
+  height: auto;
+  aspect-ratio: 165 / 178;
+  object-fit: contain;
+  clip-path: polygon(0.7% 13%, 9% 8.8%, 20% 4.8%, 32% 2%, 43% 0.7%, 50% 0.4%,
+    57% 0.7%, 68% 2%, 80% 4.8%, 91% 8.8%, 99.3% 13%, 88.3% 99.6%, 11.7% 99.6%);
+}
+.patch { margin: 0 auto 20px; }
 .department {
   color: #e7c880;
   text-align: center;
@@ -24,7 +32,8 @@
   line-height: 1.5;
   letter-spacing: 0.09em;
 }
-.panel h1 {
+.screen .panel h1 {
+  color: #fff;
   margin: 8px 0;
   text-align: center;
   font-size: clamp(2rem, 8vw, 2.7rem);
@@ -33,7 +42,7 @@
 .intro { margin: 12px 0 28px; color: #cbd5e1; text-align: center; }
 .form, .form label { display: grid; gap: 8px; }
 .form { gap: 18px; }
-.form label { font-weight: 600; }
+.screen .form label { color: #e7edf6; font-weight: 600; }
 .form input, .form button {
   box-sizing: border-box;
   width: 100%;
@@ -42,7 +51,7 @@
   font: inherit;
   font-size: 1rem;
 }
-.form input {
+.screen .form input {
   padding: 12px;
   border: 1px solid #64748b;
   background: #081321;
@@ -71,5 +80,20 @@
 }
 .storeHero img { object-fit: contain; }
 .storeHero small { color: #e7c880; text-transform: uppercase; letter-spacing: 0.08em; }
-.storeHero h1 { margin: 8px 0; font-size: clamp(2rem, 6vw, 4rem); }
+.storeHero h1 { color: #fff; margin: 8px 0; font-size: clamp(2rem, 6vw, 4rem); }
 .storeHero p { margin: 0; color: #dee6ef; }
+
+.helpButton {
+  width: 100%;
+  min-height: 46px;
+  margin: 12px 0;
+  border: 1px solid #b19a69;
+  border-radius: 9px;
+  background: transparent;
+  color: #f2d798;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.helpButton:focus-visible { outline: 2px solid #edcb80; outline-offset: 3px; }
+.helpMessage { color: #e7edf6; }
