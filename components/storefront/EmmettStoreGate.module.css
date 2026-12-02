@@ -33,7 +33,7 @@
   letter-spacing: 0.09em;
 }
 .screen .panel h1 {
-  color: #fff;
+  color: #fff !important;
   margin: 8px 0;
   text-align: center;
   font-size: clamp(2rem, 8vw, 2.7rem);
@@ -42,7 +42,7 @@
 .intro { margin: 12px 0 28px; color: #cbd5e1; text-align: center; }
 .form, .form label { display: grid; gap: 8px; }
 .form { gap: 18px; }
-.screen .form label { color: #e7edf6; font-weight: 600; }
+.screen .form label { color: #e7edf6 !important; font-weight: 600; }
 .form input, .form button {
   box-sizing: border-box;
   width: 100%;
@@ -53,11 +53,12 @@
 }
 .screen .form input {
   padding: 12px;
-  border: 1px solid #64748b;
-  background: #081321;
-  color: #fff;
+  border: 1px solid #64748b !important;
+  background: #081321 !important;
+  color: #fff !important;
+  font-size: 1rem !important;
 }
-.form :focus-visible { outline: 2px solid #edcb80; outline-offset: 3px; }
+.screen .form :focus-visible { outline: 2px solid #edcb80 !important; outline-offset: 3px; }
 .form button {
   margin-top: 4px;
   border: 0;
@@ -80,7 +81,7 @@
 }
 .storeHero img { object-fit: contain; }
 .storeHero small { color: #e7c880; text-transform: uppercase; letter-spacing: 0.08em; }
-.storeHero h1 { color: #fff; margin: 8px 0; font-size: clamp(2rem, 6vw, 4rem); }
+.storeHero h1 { color: #fff !important; margin: 8px 0; font-size: clamp(2rem, 6vw, 4rem); }
 .storeHero p { margin: 0; color: #dee6ef; }
 
 .helpButton {
