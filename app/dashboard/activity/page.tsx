@@ -9,8 +9,9 @@ const eventLabels: Record<string, string> = {
   page_view: 'Page view',
   download: 'Download',
   request: 'Portal request',
+  storefront_sign_in: 'Storefront sign-in',
 }
-const loginLabels: Record<string, string> = { account: 'Account', pin: 'PIN' }
+const loginLabels: Record<string, string> = { account: 'Account', pin: 'PIN', storefront_badge: 'Storefront badge' }
 const detroitTime = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/Detroit',
   year: 'numeric',
@@ -79,7 +80,7 @@ export default async function ActivityPage({
       <p>Private to Anthony. Event times are shown in Detroit time.</p>
       <p>Page views and downloads are browser-reported. Request entries show HTTP outcomes. Shared PIN activity is attributed to the PIN name.</p>
       <form style={{ display: 'flex', alignItems: 'end', gap: 12, flexWrap: 'wrap', marginBottom: 24 }}>
-        <label>User <input name="user" defaultValue={params.user} placeholder="Email or PIN name" /></label>
+        <label>User <input name="user" defaultValue={params.user} placeholder="Name, email, or PIN name" /></label>
         <label>Activity <select name="kind" defaultValue={kind}>
           <option value="">All activity</option>
           {Object.entries(eventLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -113,7 +114,7 @@ export default async function ActivityPage({
                 <td style={cellStyle}><time dateTime={row.created_at}>{detroitTime.format(new Date(row.created_at))}</time></td>
                 <td style={cellStyle}>{row.actor_name}<br /><small>{loginLabels[row.auth_type] ?? row.auth_type}</small></td>
                 <td style={cellStyle}>{organizationNames.get(row.organization_id) ?? row.organization_id ?? '—'}</td>
-                <td style={cellStyle}>{eventLabels[row.kind] ?? row.kind}<br /><small>{row.source === 'browser' ? 'Browser' : row.source}</small></td>
+                <td style={cellStyle}>{eventLabels[row.kind] ?? row.kind}<br /><small>{row.source === 'browser' ? 'Browser' : row.source === 'server' ? 'Server' : row.source}</small></td>
                 <td style={cellStyle}><code>{row.path}</code></td>
                 <td style={cellStyle}>{row.detail || '—'}</td>
                 <td style={cellStyle}>{row.context || '—'}</td>

@@ -30,10 +30,27 @@ export async function POST(request: Request) {
     if (rateError) throw rateError
     if (Number(count) > 10) return reply({error: 'Too many attempts. Try again in 15 minutes.'}, 429)
 
-    const token = authenticateEmmettMember(lastName, badge)
-    if (!token) return reply({error: 'That last name and badge number did not match.'}, 403)
+    const member = authenticateEmmettMember(lastName, badge)
+    if (!member) return reply({error: 'That last name and badge number did not match.'}, 403)
+    try {
+      const {error: activityError} = await db.from('portal_activity_log').insert({
+        actor_id: 'emmett-storefront:' + member.name,
+        actor_name: member.name,
+        auth_type: 'storefront_badge',
+        organization_id: campaign.organization_id,
+        kind: 'storefront_sign_in',
+        path: '/fundraisers/' + EMMETT_SLUG,
+        detail: 'Successful badge sign-in',
+        context: 'Emmett Personnel Store',
+        source: 'server',
+      })
+      if (activityError) console.error('Could not record Emmett storefront sign-in activity')
+    } catch {
+      console.error('Could not record Emmett storefront sign-in activity')
+    }
+
     const response = reply({ok: true})
-    response.cookies.set(emmettCookie, token, {
+    response.cookies.set(emmettCookie, member.token, {
       httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: emmettSessionSeconds,
     })
     return response

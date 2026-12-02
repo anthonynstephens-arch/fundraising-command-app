@@ -28,7 +28,10 @@ export function authenticateEmmettMember(lastName: string, badge: string) {
   if (index < 0) return null
   const expiration = Date.now() + emmettSessionSeconds * 1000
   const payload = index + '.' + expiration
-  return payload + '.' + sign(payload, settings)
+  return {
+    token: payload + '.' + sign(payload, settings),
+    name: settings.members[index].name,
+  }
 }
 
 function sign(payload: string, settings: {secret: string; revision: string}) {
