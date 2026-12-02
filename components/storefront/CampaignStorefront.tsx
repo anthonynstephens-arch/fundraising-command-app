@@ -8,11 +8,11 @@ import type { Campaign } from "./BaseStorefront";
 import type { StoreProduct } from "@/lib/public/storefront";
 import dynamic from "next/dynamic";
 const DmdStorefront = dynamic(() => import("./DmdStorefront").then(module => module.DmdStorefront));
-export function CampaignStorefront({ campaign }: { campaign: Campaign }) {
+export function CampaignStorefront({ campaign, welcomeName }: { campaign: Campaign; welcomeName?: string }) {
   return isDmdOrganization(campaign.organization) ? (
     <DmdStorefront key={campaign.id} campaign={campaign} />
   ) : (
-    <BaseStore campaign={campaign} />
+    <BaseStore campaign={campaign} welcomeName={welcomeName} />
   );
 }
 export function StorefrontProductPage({

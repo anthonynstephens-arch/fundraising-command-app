@@ -1,4 +1,5 @@
 "use client"
+import styles from './EmmettStoreGate.module.css'
 
 import Link from "next/link"
 import { LegalNotice } from "@/components/legal/LegalLinks"
@@ -90,7 +91,15 @@ function ProductCard({campaign,product}:{campaign:Campaign;product:StoreProduct}
   </Link>
 }
 
-function CampaignIntro({campaign}:{campaign:Campaign}){
+function CampaignIntro({campaign,welcomeName}:{campaign:Campaign;welcomeName?:string}){
+  if(welcomeName) return <section className={styles.storeHero}>
+    <img src="/brand/emmett/patch.webp" alt="" width={120} height={120}/>
+    <div>
+      <small>Emmett Township Department of Public Safety</small>
+      <h1>Welcome, {welcomeName}</h1>
+      <p>Official department apparel and merchandise</p>
+    </div>
+  </section>
   if(isDmdOrganization(campaign.organization)) return <section className="dmd-store-intro"><div><small>{campaign.storefront_eyebrow||"THE OFFICIAL DMD STORE"}</small><h1>Made for<br/><em>movement.</em></h1><p>{campaign.description||"Apparel for the Detroit Metropolitan Dance community."}</p></div><img src={DMD_LOGO} alt="Detroit Metropolitan Dance"/></section>
 
   const end=campaign.ends_at?new Date(campaign.ends_at):null
@@ -106,7 +115,7 @@ export function campaignIsOpen(campaign:Campaign){
   return campaign.status==="active"&&(!campaign.starts_at||new Date(campaign.starts_at).getTime()<=now)&&(!campaign.ends_at||new Date(campaign.ends_at).getTime()>=now)
 }
 
-export function CampaignStorefront({campaign}:{campaign:Campaign}){
+export function CampaignStorefront({campaign,welcomeName}:{campaign:Campaign;welcomeName?:string}){
   const cart=useCampaignCart(campaign)
   const [cartOpen,setCartOpen]=useState(false)
   const [sort,setSort]=useState("featured")
@@ -116,7 +125,7 @@ export function CampaignStorefront({campaign}:{campaign:Campaign}){
     if(sort==="price-high")copy.sort((a,b)=>b.minPrice-a.minPrice)
     return copy
   },[campaign.products,sort])
-  return <main className={"store-page"+(isDmdOrganization(campaign.organization)?" dmd-theme":" fundraiser-theme")}><StoreHeader campaign={campaign} count={cart.count} onCart={()=>setCartOpen(true)}/><CampaignIntro campaign={campaign}/>
+  return <main className={"store-page"+(isDmdOrganization(campaign.organization)?" dmd-theme":" fundraiser-theme")}><StoreHeader campaign={campaign} count={cart.count} onCart={()=>setCartOpen(true)}/><CampaignIntro campaign={campaign} welcomeName={welcomeName}/>
     <section className="store-products"><div className="store-products-head"><div><small>SHOP THE COLLECTION</small><h2>{products.length} product{products.length===1?"":"s"}</h2></div>{products.length>5&&<label>Sort <select value={sort} onChange={event=>setSort(event.target.value)}><option value="featured">Featured</option><option value="price-low">Price: Low to High</option><option value="price-high">Price: High to Low</option></select></label>}</div>
       {!campaignIsOpen(campaign)&&<div className="store-notice">This fundraiser is not currently accepting orders. You can still browse its merchandise.</div>}
       {campaignIsOpen(campaign)&&!campaign.shopifyConnected&&<div className="store-notice">Current prices are shown. Availability will be confirmed when you check out.</div>}

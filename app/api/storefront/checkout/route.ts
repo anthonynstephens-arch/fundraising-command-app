@@ -35,7 +35,7 @@ export async function POST(request:Request){
     if(campaignError)throw campaignError
     const now=Date.now()
     if(!campaign||campaign.status!=="active"||(campaign.starts_at&&new Date(campaign.starts_at).getTime()>now)||(campaign.ends_at&&new Date(campaign.ends_at).getTime()<now))return NextResponse.json({error:"This fundraiser is not currently accepting orders."},{status:409})
-    if(!await storeAllowed(campaign.organization_id))return NextResponse.json({error:'Store password required.'},{status:403})
+    if(!await storeAllowed(campaign.organization_id,campaignSlug))return NextResponse.json({error:'Store password required.'},{status:403})
     const variantIds=[...consolidated.keys()]
     const {data:assigned,error:assignedError}=await db.from("campaign_products").select("shopify_variant_id").eq("campaign_id",campaign.id).eq("is_active",true).in("shopify_variant_id",variantIds)
     if(assignedError)throw assignedError

@@ -1,3 +1,5 @@
+import EmmettStoreGate from '@/components/storefront/EmmettStoreGate'
+import {emmettStoreMember} from '@/lib/public/emmett-access'
 import {campaignStoreLock} from '@/lib/public/store-password'
 import StorePasswordGate from '@/components/storefront/StorePasswordGate'
 import {EMMETT_NAME,EMMETT_SLUG} from '@/lib/branding/product-builder'
@@ -16,8 +18,13 @@ export const dynamic="force-dynamic"
 
 export default async function Page({params}:{params:Promise<{slug:string}>}){
   const {slug}=await params
-  const lock=await campaignStoreLock(slug);if(lock)return <StorePasswordGate {...lock}/>
+  const member = slug === EMMETT_SLUG ? await emmettStoreMember() : null
+  if (slug === EMMETT_SLUG && !member) return <EmmettStoreGate/>
+  if (slug !== EMMETT_SLUG) {
+    const lock = await campaignStoreLock(slug)
+    if (lock) return <StorePasswordGate {...lock}/>
+  }
   const campaign=await getCampaignStorefront(slug)
   if(!campaign)notFound()
-  return <CampaignStorefront campaign={campaign as any}/>
+  return <CampaignStorefront campaign={campaign as any} welcomeName={member ?? undefined}/>
 }
