@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto'
 import {NextResponse} from 'next/server'
 import {EMMETT_SLUG} from '@/lib/branding/product-builder'
-import {emailSender, emailTransport} from '@/lib/portal/email-transport'
+import {emailSender, sendTrackedEmail} from '@/lib/portal/email-transport'
 import {createAdminClient} from '@/lib/supabase/admin'
 
 const reply = (body: object, status = 200) =>
@@ -33,14 +33,13 @@ export async function POST(request: Request) {
     if (Number(count) > 5) return reply({error: 'Too many requests. Try again in 15 minutes.'}, 429)
 
     const {from, bcc: recipient} = emailSender()
-    const result = await emailTransport().sendMail({
+    await sendTrackedEmail(db, 'storefront_help', {
       from,
       to: recipient,
       replyTo: email,
       subject: 'Emmett Personnel Store sign-in help',
       text: `A shopper requested help signing in to the Emmett Personnel Store.\n\nName: ${name}\nEmail: ${email}`,
     })
-    if (!result.accepted.length) throw Error('Email rejected')
     return reply({ok: true})
   } catch {
     return reply({error: 'Could not send your request. Please try again.'}, 503)
