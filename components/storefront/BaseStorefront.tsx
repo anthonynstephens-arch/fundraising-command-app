@@ -99,7 +99,7 @@ function ProductImage({image,title}:{image:StoreImage|undefined;title:string}){
 function ProductCard({campaign,product}:{campaign:Campaign;product:StoreProduct}){
   return <Link className="store-product-card" href={`/fundraisers/${campaign.slug}/products/${product.handle}`} onClick={()=>emitStoreEvent("product_view",{campaignId:campaign.id,productId:product.id})}>
     <div className="store-product-photo"><ProductImage image={product.images[0]} title={product.title}/>{!product.available&&<span className="store-sold-out">Sold out</span>}</div>
-    <div className="store-product-summary"><h2>{product.title}</h2><p>{product.minPrice===product.maxPrice?money(product.minPrice):`From ${money(product.minPrice)}`}</p>{product.options.length>0&&<small>Choose your options <span aria-hidden="true">→</span></small>}</div>
+    <div className="store-product-summary"><h2>{product.title}</h2>{campaign.slug===EMMETT_SLUG&&product.vendor&&<span className={styles.vendor}>{product.vendor}</span>}<p>{product.minPrice===product.maxPrice?money(product.minPrice):`From ${money(product.minPrice)}`}</p>{product.options.length>0&&<small>Choose your options <span aria-hidden="true">→</span></small>}</div>
   </Link>
 }
 
@@ -165,14 +165,21 @@ function EmmettProductSections({campaign,products}:{campaign:Campaign;products:S
     sections[category].push(product)
   }
 
-  return Object.entries(sections).filter(([,items])=>items.length>0).map(([category,items])=>(
+  const visible = Object.entries(sections).filter(([,items])=>items.length>0)
+  if(!visible.length)return null
+  return <>
+    <nav className={styles.sectionLinks} aria-label="Shop by category">
+      {visible.map(([category])=><a key={category} href={`#emmett-${category.toLowerCase()}`}>{category}</a>)}
+    </nav>
+    {visible.map(([category,items])=>(
     <section key={category} className={styles.productSection} aria-labelledby={`emmett-${category.toLowerCase()}`}>
       <h2 id={`emmett-${category.toLowerCase()}`}>{category}</h2>
       <div className="store-product-grid">
         {items.map(product=><ProductCard key={product.id} campaign={campaign} product={product}/>)}
       </div>
     </section>
-  ))
+    ))}
+  </>
 }
 
 export function CampaignStorefront({campaign,welcomeName}:{campaign:Campaign;welcomeName?:string}){
@@ -185,7 +192,7 @@ export function CampaignStorefront({campaign,welcomeName}:{campaign:Campaign;wel
     if(sort==="price-high")copy.sort((a,b)=>b.minPrice-a.minPrice)
     return copy
   },[campaign.products,sort])
-  return <main className={"store-page"+(isDmdOrganization(campaign.organization)?" dmd-theme":" fundraiser-theme")}><StoreHeader campaign={campaign} count={cart.count} onCart={()=>setCartOpen(true)} welcomeName={welcomeName}/>{!welcomeName&&<CampaignIntro campaign={campaign}/>}
+  return <main className={"store-page"+(isDmdOrganization(campaign.organization)?" dmd-theme":" fundraiser-theme")+(campaign.slug===EMMETT_SLUG?" "+styles.winterStore:"")}><StoreHeader campaign={campaign} count={cart.count} onCart={()=>setCartOpen(true)} welcomeName={welcomeName}/>{!welcomeName&&<CampaignIntro campaign={campaign}/>}
     <section className="store-products">{welcomeName&&<EmmettPresaleNotice/>}<div className="store-products-head"><div><small>SHOP THE COLLECTION</small><h2>{products.length} product{products.length===1?"":"s"}</h2></div>{products.length>5&&<label>Sort <select value={sort} onChange={event=>setSort(event.target.value)}><option value="featured">Featured</option><option value="price-low">Price: Low to High</option><option value="price-high">Price: High to Low</option></select></label>}</div>
       {!campaignIsOpen(campaign)&&<div className="store-notice">This fundraiser is not currently accepting orders. You can still browse its merchandise.</div>}
       {campaignIsOpen(campaign)&&!campaign.shopifyConnected&&<div className="store-notice">Current prices are shown. Availability will be confirmed when you check out.</div>}
@@ -224,9 +231,9 @@ export function StorefrontProductPage({campaign,product,welcomeName}:{campaign:C
     emitStoreEvent("add_to_cart",{campaignId:campaign.id,productId:product.id,variantId:variant.id,quantity,value:variant.price*quantity})
     setMessage(`${product.title} was added to your cart.`)
   }
-  return <main className={"store-page"+(isDmdOrganization(campaign.organization)?" dmd-theme":" fundraiser-theme")}><StoreHeader campaign={campaign} count={cart.count} onCart={()=>setCartOpen(true)} welcomeName={welcomeName}/><div className="store-product-page"><Link className="store-back" href={`/fundraisers/${campaign.slug}`}>← Back to all products</Link><div className="store-product-layout">
+  return <main className={"store-page"+(isDmdOrganization(campaign.organization)?" dmd-theme":" fundraiser-theme")+(campaign.slug===EMMETT_SLUG?" "+styles.winterStore:"")}><StoreHeader campaign={campaign} count={cart.count} onCart={()=>setCartOpen(true)} welcomeName={welcomeName}/><div className="store-product-page"><Link className="store-back" href={`/fundraisers/${campaign.slug}`}>← Back to all products</Link><div className="store-product-layout">
     <section className="store-gallery"><button className="store-main-image" onClick={()=>activeImage&&setZoomed(true)} aria-label="View larger product image"><ProductImage image={activeImage} title={product.title}/></button>{product.images.length>1&&<div className="store-thumbnails" aria-label="Product images">{product.images.map((image,index)=><button key={image.url} className={index===imageIndex?"active":""} onClick={()=>setImageIndex(index)} aria-label={`View image ${index+1}`}><ProductImage image={image} title={product.title}/></button>)}</div>}</section>
-    <section className="store-product-info"><small>SUPPORTING {campaign.organization.name.toUpperCase()}</small><h1>{product.title}</h1><div className="store-detail-price">{money(variant?.price??product.minPrice)}{!variant&&product.minPrice!==product.maxPrice&&<span> – {money(product.maxPrice)}</span>}</div>{product.description&&<p className="store-description">{product.description}</p>}
+    <section className="store-product-info">{campaign.slug!==EMMETT_SLUG&&<small>SUPPORTING {campaign.organization.name.toUpperCase()}</small>}<h1>{product.title}</h1>{campaign.slug===EMMETT_SLUG&&product.vendor&&<span className={styles.vendor}>{product.vendor}</span>}<div className="store-detail-price">{money(variant?.price??product.minPrice)}{!variant&&product.minPrice!==product.maxPrice&&<span> – {money(product.maxPrice)}</span>}</div>{product.description&&<p className="store-description">{product.description}</p>}
       {product.options.map(option=><fieldset className={message&& !selected[option.name]?"store-option missing":"store-option"} key={option.name}><legend>{option.name}{selected[option.name]&&<b>{selected[option.name]}</b>}</legend><div>{option.values.map(value=><button type="button" key={value} className={selected[option.name]===value?"selected":""} disabled={!valueAvailable(option.name,value)} aria-pressed={selected[option.name]===value} onClick={()=>{setSelected(current=>({...current,[option.name]:value}));setImageIndex(-1);setMessage("")}}>{value}</button>)}</div></fieldset>)}
       <label className="store-detail-quantity">Quantity <select value={quantity} onChange={event=>setQuantity(Number(event.target.value))}>{[1,2,3,4,5,6,7,8,9,10].map(value=><option key={value}>{value}</option>)}</select></label>
       <div className="store-add-area"><button className="store-add" disabled={!product.available||!campaignIsOpen(campaign)} onClick={add}>{!campaignIsOpen(campaign)?"Fundraiser unavailable":product.available?`Add to cart · ${money((variant?.price??product.minPrice)*quantity)}`:"Sold out"}</button></div><div className="store-product-message" ref={messageRef} tabIndex={-1} aria-live="polite">{message}{message.includes("added")&&<span><button onClick={()=>setCartOpen(true)}>View cart</button><Link href={`/fundraisers/${campaign.slug}`}>Continue shopping</Link></span>}</div><div className="store-secure">Secure payment, taxes, and shipping completed through Shopify.</div>

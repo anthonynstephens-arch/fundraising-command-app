@@ -156,3 +156,90 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
+
+/* Emmett's holiday storefront */
+.winterStore:global(.fundraiser-theme) {
+  --store-ink: #152f26;
+  --store-accent: #316127;
+  background: linear-gradient(180deg, #e0efe5, #f8fbf7 640px);
+}
+.winterStore .emmettHeader:global(.store-header) {
+  background: linear-gradient(115deg, #11291e, #214b2c);
+  border-bottom-color: #a0cc57;
+}
+.winterStore .emmettHeader .emmettCart {
+  background: #c4e773;
+  color: #152f26;
+}
+.winterStore .emmettCart b { background: #193c29; }
+.winterStore .presale {
+  background-color: #163e2c;
+  background-image:
+    radial-gradient(circle at 20px 22px, #edf8dc91 1.25px, transparent 2.5px),
+    radial-gradient(circle at 36px 53px, #fff8 1px, transparent 2px),
+    radial-gradient(circle at 69px 9px, #dff6d456 2px, transparent 3px),
+    radial-gradient(ellipse at top right, #39653b, transparent 66%);
+  background-size: 91px 77px, 113px 103px, 139px 87px, 100% 100%;
+  background-position: 0 0, 16px 10px, 8px 0, 0 0;
+  box-shadow: 0 12px 30px #17392a26;
+  color: #f6fbf1;
+  border: 1px solid #548157;
+  border-bottom: 4px solid #a82239;
+  padding: clamp(18px, 4vw, 38px);
+}
+.winterStore .presale h2 {
+  color: #d9f896;
+  font-size: clamp(1.65rem, 4.5vw, 2.65rem);
+  letter-spacing: -.04em;
+}
+.winterStore .presaleDates { color: #eff9e7; }
+.winterStore .presaleClock { color: #eaf5df; }
+.winterStore .presaleClock > div > div { background: #0d2c21; border: 1px solid #67926c; }
+.winterStore .presaleClock small { color: #eaf5df; }
+.sectionLinks { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+.sectionLinks a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #52764f;
+  border-radius: 999px;
+  background: #eff9e2;
+  color: #1d4228;
+  font-size: 14px;
+  font-weight: 800;
+}
+.sectionLinks a:hover { background: #daefbe; }
+.winterStore .productSection { scroll-margin-top: 100px; }
+.winterStore .productSection > h2 {
+  border-bottom-color: #8b2436;
+  color: #21482e;
+}
+.winterStore :global(.store-product-card) { border-color: #cbdccd; background: #fff; }
+.winterStore :global(.store-product-photo) {
+  background: radial-gradient(ellipse at 50% 25%, #fff 8%, #eef5ec 75%);
+}
+.winterStore :global(.store-product-summary) h2 { margin-bottom: 4px; }
+.vendor {
+  display: block;
+  margin: 0 0 9px;
+  color: #486350;
+  font-size: .875rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.winterStore :is(a, button, select):focus-visible { outline: 2px solid #a82239; outline-offset: 3px; }
+@media (max-width: 740px) {
+  .winterStore :global(.store-products) { padding-inline: 14px; }
+  .winterStore :global(.store-product-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .winterStore :global(.store-product-summary) { padding: 10px; }
+  .winterStore :global(.store-product-summary) h2 { font-size: .92rem; overflow-wrap: anywhere; }
+  .winterStore :global(.store-product-summary) p { font-size: 1rem; }
+  .winterStore :global(.store-product-summary) small { font-size: .75rem; }
+  .winterStore .presaleClock { width: 100%; }
+  .winterStore .presaleClock > div { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .winterStore .presaleClock > div > div { min-width: 0; }
+  .sectionLinks { gap: 6px; }
+  .sectionLinks a { flex: 1 1 auto; padding-inline: 10px; }
+}
