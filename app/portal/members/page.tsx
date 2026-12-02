@@ -1,4 +1,6 @@
 import Link from "next/link"
+import { departmentActivityPages } from "@/lib/activity/department"
+import { EMMETT_SLUG } from "@/lib/branding/product-builder"
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
@@ -7,6 +9,9 @@ import OrganizationMemberManager from "@/components/admin/OrganizationMemberMana
 import PinAccessManager from "@/components/admin/PinAccessManager"
 
 export const dynamic="force-dynamic"
+
+const activityLabels:Record<string,string>={page_view:"Viewed page",download:"Downloaded a file",request:"Portal action",storefront_sign_in:"Signed in to storefront"}
+const activityTime=new Intl.DateTimeFormat("en-US",{timeZone:"America/Detroit",dateStyle:"medium",timeStyle:"short"})
 
 export default async function PortalMembers({searchParams}:{searchParams:Promise<{org?:string}>}){
   const {org}=await searchParams
@@ -27,6 +32,7 @@ export default async function PortalMembers({searchParams}:{searchParams:Promise
   const pinRole=pinSession&&pinSession.organizationId===organizationId?pinSession.role:null
   const role=own?.role||pinRole
   const canManage=!!platform||role==="owner"||role==="admin"||role==="manager"
+  const canViewActivity=!!platform||role==="owner"||role==="admin"
   if(!canManage) redirect("/portal?org="+organizationId)
 
   const {data:organization}=await db.from("organizations").select("id,name,slug,organization_type").eq("id",organizationId).maybeSingle()
@@ -48,7 +54,7 @@ export default async function PortalMembers({searchParams}:{searchParams:Promise
 
   const rows=(members||[]).map((m:any)=>{const u=users.get(m.user_id);return {...m,email:u?.email||null,confirmed:!!u?.confirmed}})
   const pinIds=(pinCredentials||[]).map((credential:any)=>credential.id)
-  const {data:pinEvents}=pinIds.length
+  const {data:pinEvents}=canViewActivity&&pinIds.length
     ?await db.from("portal_pin_login_events").select("credential_id,logged_in_at").in("credential_id",pinIds).order("logged_in_at",{ascending:false})
     :{data:[] as any[]}
   const pinStats=new Map<string,{loginCount:number;lastLogin:string|null}>()
@@ -59,6 +65,14 @@ export default async function PortalMembers({searchParams}:{searchParams:Promise
     pinStats.set(event.credential_id,current)
   }
   const pins=(pinCredentials||[]).map((credential:any)=>({...credential,...(pinStats.get(credential.id)||{loginCount:0,lastLogin:null})}))
+
+  const pages=departmentActivityPages(organizationId)
+  if(organization.slug===EMMETT_SLUG)pages["/fundraisers/"+EMMETT_SLUG]="Personnel Storefront"
+  const {data:activity,error:activityError}=canViewActivity
+    ?await db.from("portal_activity_log").select("id,created_at,actor_name,auth_type,kind,path")
+      .eq("organization_id",organizationId).in("path",Object.keys(pages)).in("kind",Object.keys(activityLabels))
+      .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(50)
+    :{data:null,error:null}
 
   return <div className={"portal-page"+(organization.slug==="macac"?" macac-theme":"")}>
     <div className="portal-page-top">
@@ -83,7 +97,23 @@ export default async function PortalMembers({searchParams}:{searchParams:Promise
         <div><span>QUICK ACCESS</span><h2>PIN Members</h2><p>Approve requested access or create a department PIN.</p></div>
         <strong>{pins.length}</strong>
       </div>
-      <PinAccessManager organizationId={organizationId} credentials={pins} canAssignCollections={!!platform} canApprove={!!platform||role==="owner"||role==="admin"}/>
+      <PinAccessManager organizationId={organizationId} credentials={pins} canAssignCollections={!!platform} canApprove={canViewActivity} showLoginActivity={canViewActivity}/>
     </div>
+
+    {canViewActivity&&<section className="portal-card" aria-labelledby="department-member-activity">
+      <div className="portal-card-head">
+        <div><h2 id="department-member-activity">Member Activity</h2><p>Up to 50 recent events for this department. Times are shown in Detroit time.</p></div>
+      </div>
+      {activityError?<p role="alert">Unable to load member activity. Refresh to try again.</p>
+        :!activity?.length?<p>No department activity has been recorded yet.</p>
+        :<div className="fc-table-scroll"><table className="fc-table">
+          <thead><tr><th scope="col">When</th><th scope="col">Member</th><th scope="col">Activity</th><th scope="col">Area</th></tr></thead>
+          <tbody>{activity.map(event=><tr key={event.id}>
+            <td><time dateTime={event.created_at}>{activityTime.format(new Date(event.created_at))}</time></td>
+            <td><strong>{event.actor_name}</strong><small className="fc-member-id">{event.auth_type==="storefront_badge"?"Storefront badge":event.auth_type==="pin"?"PIN":"Account"}</small></td>
+            <td>{activityLabels[event.kind]}</td><td>{pages[event.path]}</td>
+          </tr>)}</tbody>
+        </table></div>}
+    </section>}
   </div>
 }

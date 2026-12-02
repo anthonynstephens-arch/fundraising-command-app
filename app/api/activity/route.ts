@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { departmentActivityOrganization } from '@/lib/activity/department'
 import { getPortalPinSession } from '@/lib/pin-auth'
 const kinds = ['page_view','download','request']
 export async function POST(req:NextRequest) {
@@ -13,10 +14,19 @@ export async function POST(req:NextRequest) {
     const {data:{user}}=await auth.auth.getUser()
     const pin=user?null:await getPortalPinSession({includeCollectionAccess:true})
     if(!user&&!pin) return new NextResponse(null,{status:401})
-    const {error}=await createAdminClient().from('portal_activity_log').insert({
+    const path=body.path.split('?')[0]
+    const db=createAdminClient()
+    const requested=departmentActivityOrganization(path,body.organizationId)
+    let organizationId=pin?.organizationId||null
+    if(user&&requested){
+      const {data:membership}=await db.from('organization_members').select('organization_id')
+        .eq('user_id',user.id).eq('organization_id',requested).maybeSingle()
+      organizationId=membership?.organization_id||null
+    }
+    const {error}=await db.from('portal_activity_log').insert({
       actor_id:user?.id||`pin:${pin!.credentialId}`,actor_name:user?.email||pin!.displayName,
-      auth_type:user?'account':'pin',organization_id:pin?.organizationId||null,
-      kind:body.kind,path:body.path.split('?')[0],
+      auth_type:user?'account':'pin',organization_id:organizationId,
+      kind:body.kind,path,
       detail:typeof body.detail==='string'?body.detail.slice(0,300):'',
       context:typeof body.context==='string'?body.context.slice(0,200):'',
       source:'browser',

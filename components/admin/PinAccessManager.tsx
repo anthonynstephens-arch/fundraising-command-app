@@ -21,11 +21,13 @@ export default function PinAccessManager({
   credentials,
   canApprove = true,
   canAssignCollections = false,
+  showLoginActivity = true,
 }: {
   organizationId: string
   credentials: Credential[]
   canApprove?: boolean
   canAssignCollections?: boolean
+  showLoginActivity?: boolean
 }) {
   const router = useRouter()
   const [displayName, setDisplayName] = useState("")
@@ -128,14 +130,13 @@ export default function PinAccessManager({
 
     <div className="fc-table-scroll">
       <table className="fc-table">
-        <thead><tr><th>Name</th><th>Role</th><th>Status</th><th>Last Login</th><th>Logins</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Role</th><th>Status</th>{showLoginActivity&&<><th>Last Login</th><th>Logins</th></>}<th></th></tr></thead>
         <tbody>{credentials.map(credential =>
           <tr key={credential.id}>
             <td><strong>{credential.display_name}</strong>{credential.email&&<small className="fc-member-id">{credential.email}</small>}<small className="fc-member-id">Created {new Date(credential.created_at).toLocaleDateString()}</small></td>
             <td><span className="fc-pill">{credential.role}</span>{canAssignCollections&&<PinCollectionAssignments credentialId={credential.id}/>}</td>
             <td><span className={"fc-member-status " + (credential.active ? "active" : "pending")}>{credential.access_status === "pending" ? "Pending approval" : credential.active ? "Active" : "Disabled"}</span></td>
-            <td>{credential.lastLogin ? new Date(credential.lastLogin).toLocaleString() : "Never"}</td>
-            <td>{credential.loginCount}</td>
+            {showLoginActivity&&<><td>{credential.lastLogin ? new Date(credential.lastLogin).toLocaleString() : "Never"}</td><td>{credential.loginCount}</td></>}
             <td className="fc-table-action">
               {credential.access_status === "pending" ? canApprove && <button className="fc-btn fc-btn-primary" disabled={busy === credential.id} onClick={() => approve(credential.id)}>{busy === credential.id ? "Approving…" : "Approve"}</button> : <button className="fc-link-secondary" disabled={busy === credential.id} onClick={() => setActive(credential.id, !credential.active)}>{credential.active ? "Disable" : "Enable"}</button>}
               <button className="fc-link-danger" disabled={busy === credential.id} onClick={() => remove(credential.id)}>Delete</button>
