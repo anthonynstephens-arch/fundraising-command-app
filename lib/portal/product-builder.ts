@@ -47,13 +47,15 @@ export function contributionPrice(blankPrice:unknown,locations:number,retailPric
   if(retailCents<baseCents)throw new Error('Your selling price cannot be below the Detroit Decal base price.')
   return {customizerPrice:customizerCents/100,base:baseCents/100,price:retailCents/100,donation:Math.round((retailCents-baseCents)*MACAC_MARKUP_SHARE)/100}
 }
-export function builderContribution(record:any,campaignId:string,variant:{sku?:string|null;title:string;price?:string|number}) {
+export function builderContribution(record:any,campaignId:string,variant:{sku?:string|null;title:string;price?:string|number},allowBelowBase=false) {
   if(record?.campaignId!==campaignId)return null
   if(record.pricingVersion===2||record.pricingVersion===3){
     const pricing=record.pricing?.find((p:any)=>p.sku&&p.sku===variant.sku)||record.pricing?.find((p:any)=>p.title===variant.title)
     const price=variant.price===undefined?pricing?.price:Number(variant.price)
-    if(!pricing||!Number.isFinite(pricing.base)||!Number.isFinite(price)||pricing.base<0||price<pricing.base)throw new Error('MACAC product is missing its saved size pricing. Review it before syncing.')
-    return Math.round((Math.round(price*100)-Math.round(pricing.base*100))*(record.pricingVersion===3?MACAC_MARKUP_SHARE:1))/100
+    if(!pricing||!Number.isFinite(pricing.base)||!Number.isFinite(price)||pricing.base<0||price<0)throw new Error('MACAC product is missing its saved size pricing. Review it before syncing.')
+    const markupCents=Math.round(price*100)-Math.round(pricing.base*100)
+    if(markupCents<0&&!allowBelowBase)throw new Error('Shopify selling price is below the saved base price.')
+    return Math.round(Math.max(0,markupCents)*(record.pricingVersion===3?MACAC_MARKUP_SHARE:1))/100
   }
   return Number.isFinite(record.markup)&&record.markup>=0?record.markup:null
 }
