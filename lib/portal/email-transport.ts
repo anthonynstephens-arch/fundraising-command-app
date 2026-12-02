@@ -11,7 +11,7 @@ export function emailSender(){return {bcc:'anthony@detroitdecalandapparel.com',f
 export async function sendTrackedEmail(
   db: ReturnType<typeof createAdminClient>,
   category: string,
-  message: nodemailer.SendMailOptions & {to: string; subject: string},
+  message: Parameters<ReturnType<typeof emailTransport>['sendMail']>[0] & {to: string; subject: string},
 ) {
   const created_at = new Date().toISOString()
   const entry = {source: 'direct', category, recipient: message.to, subject: message.subject, created_at}
