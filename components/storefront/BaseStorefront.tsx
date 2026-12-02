@@ -126,7 +126,10 @@ function EmmettPresaleNotice(){
   ] as const
 
   return <section className={styles.presale} aria-labelledby="emmett-presale-title">
-    <div>
+    <div className={styles.fallingSnow} aria-hidden="true">
+      {Array.from({length:8},(_,index)=><span key={index}>{index%2===0?"❄":"✦"}</span>)}
+    </div>
+    <div className={styles.presaleCopy}>
       <h2 id="emmett-presale-title">{ended?"Home delivery is now available":"Five-day pre-sale"}</h2>
       {!ended&&<p className={styles.presaleDates}>December 2 at 12:00 a.m. through December 7 at 12:00 a.m. ET</p>}
       <p>{ended?"New orders ship to private residences and shipping fees apply. Pre-sale orders will be produced and shipped together in one bulk shipment to the station.":"We’ll produce all pre-sale orders after the pre-sale closes and ship them together in one bulk shipment to the station. Orders placed after the pre-sale will ship to private residences and shipping fees will apply."}</p>
