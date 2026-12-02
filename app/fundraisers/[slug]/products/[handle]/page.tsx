@@ -20,8 +20,9 @@ export async function generateMetadata({params}:{params:Promise<{slug:string;han
 
 export default async function Page({params}:{params:Promise<{slug:string;handle:string}>}){
   const {slug,handle}=await params
+  const member = slug === EMMETT_SLUG ? await emmettStoreMember() : null
   if (slug === EMMETT_SLUG) {
-    if (!await emmettStoreMember()) return <EmmettStoreGate/>
+    if (!member) return <EmmettStoreGate/>
   } else {
     const lock = await campaignStoreLock(slug)
     if (lock) return <StorePasswordGate {...lock}/>
@@ -30,5 +31,5 @@ export default async function Page({params}:{params:Promise<{slug:string;handle:
   if(!campaign)notFound()
   const product=campaign.products.find((item:any)=>item.handle===handle)
   if(!product)notFound()
-  return <StorefrontProductPage campaign={campaign as any} product={product}/>
+  return <StorefrontProductPage campaign={campaign as any} product={product} welcomeName={member ?? undefined}/>
 }

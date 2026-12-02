@@ -15,15 +15,16 @@
   background: #101e30;
   box-shadow: 0 24px 80px #0006;
 }
-.patch, .storeHero img {
+.patch {
   display: block;
+  margin: 0 auto 20px;
   height: auto;
   aspect-ratio: 165 / 178;
   object-fit: contain;
   clip-path: polygon(0.7% 13%, 9% 8.8%, 20% 4.8%, 32% 2%, 43% 0.7%, 50% 0.4%,
     57% 0.7%, 68% 2%, 80% 4.8%, 91% 8.8%, 99.3% 13%, 88.3% 99.6%, 11.7% 99.6%);
 }
-.patch { margin: 0 auto 20px; }
+
 .department {
   color: #e7c880;
   text-align: center;
@@ -69,21 +70,6 @@
 }
 .form button:disabled { opacity: 0.75; cursor: wait; }
 .error { margin: 0; color: #ffb4a7; }
-.storeHero {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: clamp(16px, 4vw, 42px);
-  padding: clamp(24px, 6vw, 64px);
-  border-bottom: 3px solid #d4ad61;
-  background: linear-gradient(125deg, #091421, #1d3550);
-  color: #f7f6f1;
-}
-.storeHero img { object-fit: contain; }
-.storeHero small { color: #e7c880; text-transform: uppercase; letter-spacing: 0.08em; }
-.storeHero h1 { color: #fff !important; margin: 8px 0; font-size: clamp(2rem, 6vw, 4rem); }
-.storeHero p { margin: 0; color: #dee6ef; }
-
 .helpButton {
   width: 100%;
   min-height: 46px;
@@ -98,3 +84,64 @@
 }
 .helpButton:focus-visible { outline: 2px solid #edcb80; outline-offset: 3px; }
 .helpMessage { color: #e7edf6; }
+
+.emmettHeader:global(.store-header) {
+  background: linear-gradient(115deg, #091421, #1d4067);
+  color: #fff;
+  border-bottom-color: #bca05f;
+}
+.emmettIdentity {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 12px;
+  color: #fff;
+}
+.emmettIdentity .patch { flex: 0 0 auto; margin: 0; }
+.emmettIdentity strong { font-size: clamp(1rem, 3.6vw, 1.25rem); line-height: 1.2; }
+.emmettHeader .emmettCart {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: #f0cc81;
+  color: #101e30;
+  font-weight: 800;
+  cursor: pointer;
+}
+.emmettCart b { padding: 3px 7px; border-radius: 16px; background: #101e30; color: #fff; }
+.emmettHeader :focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+.presale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 28px;
+  margin-bottom: 24px;
+  padding: clamp(16px, 4vw, 26px);
+  border: 1px solid #cad7e5;
+  border-radius: 13px;
+  background: #edf4fb;
+  color: #182b43;
+}
+.presale > div:first-child { flex: 1 1 300px; }
+.presale h2 { margin: 0 0 6px; color: #142b49; font-size: 1.35rem; }
+.presale p { margin: 8px 0 0; line-height: 1.5; }
+.presaleDates { font-weight: 700; }
+.presaleClock { color: #142b49; font-size: 0.875rem; font-weight: 700; }
+.presaleClock > div { display: flex; gap: 6px; margin-top: 7px; }
+.presaleClock > div > div {
+  display: grid;
+  min-width: 44px;
+  padding: 7px 6px;
+  border-radius: 7px;
+  background: #16314f;
+  color: #fff;
+  text-align: center;
+}
+.presaleClock b { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.presaleClock small { color: #e1eaf3; }

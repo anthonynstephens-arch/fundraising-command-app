@@ -37,7 +37,18 @@ export function useCampaignCart(campaign:Campaign){
   return {items,add,update,replacePrices:(prices:Array<{variantId:string;price:number}>)=>setItems(current=>current.map(item=>{const fresh=prices.find(p=>p.variantId===item.variantId);return fresh?{...item,price:fresh.price}:item})),clear:()=>setItems([]),count:items.reduce((sum,item)=>sum+item.quantity,0),subtotal:items.reduce((sum,item)=>sum+item.price*item.quantity,0)}
 }
 
-function StoreHeader({campaign,count,onCart}:{campaign:Campaign;count:number;onCart:()=>void}){
+function StoreHeader({campaign,count,onCart,welcomeName}:{campaign:Campaign;count:number;onCart:()=>void;welcomeName?:string}){
+  if(welcomeName) return <header className={`store-header ${styles.emmettHeader}`}>
+    <div className="store-header-inner">
+      <Link href={`/fundraisers/${campaign.slug}`} className={styles.emmettIdentity}>
+        <img className={styles.patch} src="/brand/emmett/patch.webp" alt="Emmett Township Department of Public Safety" width={42} height={45}/>
+        <strong>Welcome, {welcomeName}</strong>
+      </Link>
+      <button type="button" className={styles.emmettCart} onClick={onCart} aria-label={`Open cart with ${count} items`}>
+        Cart <b aria-hidden="true">{count}</b>
+      </button>
+    </div>
+  </header>
   const dmd=isDmdOrganization(campaign.organization)
   const supporting=campaign.storefront_supporting_text||`Supporting ${campaign.organization.name}`
   return <header className="store-header"><div className="store-header-inner"><Link href={`/fundraisers/${campaign.slug}`} className="store-identity">
@@ -91,15 +102,42 @@ function ProductCard({campaign,product}:{campaign:Campaign;product:StoreProduct}
   </Link>
 }
 
-function CampaignIntro({campaign,welcomeName}:{campaign:Campaign;welcomeName?:string}){
-  if(welcomeName) return <section className={styles.storeHero}>
-    <img src="/brand/emmett/patch.webp" alt="" width={120} height={120}/>
+const emmettPresaleStart = Date.parse("2026-12-02T00:00:00-05:00")
+const emmettPresaleEnd = Date.parse("2026-12-07T00:00:00-05:00")
+
+function EmmettPresaleNotice(){
+  const [now,setNow]=useState<number|null>(null)
+  useEffect(()=>{
+    const tick=()=>setNow(Date.now())
+    tick()
+    const interval=window.setInterval(tick,1000)
+    return ()=>window.clearInterval(interval)
+  },[])
+
+  const upcoming=now!==null&&now<emmettPresaleStart
+  const ended=now!==null&&now>=emmettPresaleEnd
+  const seconds=now===null?null:Math.max(0,Math.ceil(((upcoming?emmettPresaleStart:emmettPresaleEnd)-now)/1000))
+  const countdown=seconds===null?[]:[
+    [Math.floor(seconds/86400),"days"],
+    [Math.floor(seconds/3600)%24,"hours"],
+    [Math.floor(seconds/60)%60,"min"],
+    [seconds%60,"sec"],
+  ] as const
+
+  return <section className={styles.presale} aria-labelledby="emmett-presale-title">
     <div>
-      <small>Emmett Township Department of Public Safety</small>
-      <h1>Welcome, {welcomeName}</h1>
-      <p>Official department apparel and merchandise</p>
+      <h2 id="emmett-presale-title">{ended?"Home delivery is now available":"Five-day pre-sale"}</h2>
+      {!ended&&<p className={styles.presaleDates}>December 2 at 12:00 a.m. through December 7 at 12:00 a.m. ET</p>}
+      <p>{ended?"New orders ship to private residences and shipping fees apply. Pre-sale orders will be produced and shipped together in one bulk shipment to the station.":"We’ll produce all pre-sale orders after the pre-sale closes and ship them together in one bulk shipment to the station. Orders placed after the pre-sale will ship to private residences and shipping fees will apply."}</p>
     </div>
+    {!ended&&countdown.length>0&&<div className={styles.presaleClock} role="timer" aria-label={upcoming?"Time until the pre-sale opens":"Time until the pre-sale closes"}>
+      <span>{upcoming?"Pre-sale opens in":"Pre-sale closes in"}</span>
+      <div>{countdown.map(([value,label])=><div key={label}><b>{String(value).padStart(2,"0")}</b><small>{label}</small></div>)}</div>
+    </div>}
   </section>
+}
+
+function CampaignIntro({campaign}:{campaign:Campaign}){
   if(isDmdOrganization(campaign.organization)) return <section className="dmd-store-intro"><div><small>{campaign.storefront_eyebrow||"THE OFFICIAL DMD STORE"}</small><h1>Made for<br/><em>movement.</em></h1><p>{campaign.description||"Apparel for the Detroit Metropolitan Dance community."}</p></div><img src={DMD_LOGO} alt="Detroit Metropolitan Dance"/></section>
 
   const end=campaign.ends_at?new Date(campaign.ends_at):null
@@ -125,8 +163,8 @@ export function CampaignStorefront({campaign,welcomeName}:{campaign:Campaign;wel
     if(sort==="price-high")copy.sort((a,b)=>b.minPrice-a.minPrice)
     return copy
   },[campaign.products,sort])
-  return <main className={"store-page"+(isDmdOrganization(campaign.organization)?" dmd-theme":" fundraiser-theme")}><StoreHeader campaign={campaign} count={cart.count} onCart={()=>setCartOpen(true)}/><CampaignIntro campaign={campaign} welcomeName={welcomeName}/>
-    <section className="store-products"><div className="store-products-head"><div><small>SHOP THE COLLECTION</small><h2>{products.length} product{products.length===1?"":"s"}</h2></div>{products.length>5&&<label>Sort <select value={sort} onChange={event=>setSort(event.target.value)}><option value="featured">Featured</option><option value="price-low">Price: Low to High</option><option value="price-high">Price: High to Low</option></select></label>}</div>
+  return <main className={"store-page"+(isDmdOrganization(campaign.organization)?" dmd-theme":" fundraiser-theme")}><StoreHeader campaign={campaign} count={cart.count} onCart={()=>setCartOpen(true)} welcomeName={welcomeName}/>{!welcomeName&&<CampaignIntro campaign={campaign}/>}
+    <section className="store-products">{welcomeName&&<EmmettPresaleNotice/>}<div className="store-products-head"><div><small>SHOP THE COLLECTION</small><h2>{products.length} product{products.length===1?"":"s"}</h2></div>{products.length>5&&<label>Sort <select value={sort} onChange={event=>setSort(event.target.value)}><option value="featured">Featured</option><option value="price-low">Price: Low to High</option><option value="price-high">Price: High to Low</option></select></label>}</div>
       {!campaignIsOpen(campaign)&&<div className="store-notice">This fundraiser is not currently accepting orders. You can still browse its merchandise.</div>}
       {campaignIsOpen(campaign)&&!campaign.shopifyConnected&&<div className="store-notice">Current prices are shown. Availability will be confirmed when you check out.</div>}
       <div className="store-product-grid">{products.map(product=><ProductCard key={product.id} campaign={campaign} product={product}/>)}</div>
@@ -139,7 +177,7 @@ export function findVariant(product:StoreProduct,selected:Record<string,string>)
   return product.variants.find(variant=>product.options.every(option=>variant.selectedOptions.some(selectedOption=>selectedOption.name===option.name&&selected[option.name]===selectedOption.value)))
 }
 
-export function StorefrontProductPage({campaign,product}:{campaign:Campaign;product:StoreProduct}){
+export function StorefrontProductPage({campaign,product,welcomeName}:{campaign:Campaign;product:StoreProduct;welcomeName?:string}){
   const cart=useCampaignCart(campaign)
   const [cartOpen,setCartOpen]=useState(false)
   const [selected,setSelected]=useState<Record<string,string>>(()=>Object.fromEntries(product.options.filter(option=>option.values.length===1).map(option=>[option.name,option.values[0]])))
@@ -162,7 +200,7 @@ export function StorefrontProductPage({campaign,product}:{campaign:Campaign;prod
     emitStoreEvent("add_to_cart",{campaignId:campaign.id,productId:product.id,variantId:variant.id,quantity,value:variant.price*quantity})
     setMessage(`${product.title} was added to your cart.`)
   }
-  return <main className={"store-page"+(isDmdOrganization(campaign.organization)?" dmd-theme":" fundraiser-theme")}><StoreHeader campaign={campaign} count={cart.count} onCart={()=>setCartOpen(true)}/><div className="store-product-page"><Link className="store-back" href={`/fundraisers/${campaign.slug}`}>← Back to all products</Link><div className="store-product-layout">
+  return <main className={"store-page"+(isDmdOrganization(campaign.organization)?" dmd-theme":" fundraiser-theme")}><StoreHeader campaign={campaign} count={cart.count} onCart={()=>setCartOpen(true)} welcomeName={welcomeName}/><div className="store-product-page"><Link className="store-back" href={`/fundraisers/${campaign.slug}`}>← Back to all products</Link><div className="store-product-layout">
     <section className="store-gallery"><button className="store-main-image" onClick={()=>activeImage&&setZoomed(true)} aria-label="View larger product image"><ProductImage image={activeImage} title={product.title}/></button>{product.images.length>1&&<div className="store-thumbnails" aria-label="Product images">{product.images.map((image,index)=><button key={image.url} className={index===imageIndex?"active":""} onClick={()=>setImageIndex(index)} aria-label={`View image ${index+1}`}><ProductImage image={image} title={product.title}/></button>)}</div>}</section>
     <section className="store-product-info"><small>SUPPORTING {campaign.organization.name.toUpperCase()}</small><h1>{product.title}</h1><div className="store-detail-price">{money(variant?.price??product.minPrice)}{!variant&&product.minPrice!==product.maxPrice&&<span> – {money(product.maxPrice)}</span>}</div>{product.description&&<p className="store-description">{product.description}</p>}
       {product.options.map(option=><fieldset className={message&& !selected[option.name]?"store-option missing":"store-option"} key={option.name}><legend>{option.name}{selected[option.name]&&<b>{selected[option.name]}</b>}</legend><div>{option.values.map(value=><button type="button" key={value} className={selected[option.name]===value?"selected":""} disabled={!valueAvailable(option.name,value)} aria-pressed={selected[option.name]===value} onClick={()=>{setSelected(current=>({...current,[option.name]:value}));setImageIndex(-1);setMessage("")}}>{value}</button>)}</div></fieldset>)}

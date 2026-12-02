@@ -18,13 +18,15 @@ export function CampaignStorefront({ campaign, welcomeName }: { campaign: Campai
 export function StorefrontProductPage({
   campaign,
   product,
+  welcomeName,
 }: {
   campaign: Campaign;
   product: StoreProduct;
+  welcomeName?: string;
 }) {
   return isDmdOrganization(campaign.organization) ? (
     <DmdStorefront key={campaign.id} campaign={campaign} product={product} />
   ) : (
-    <BaseProduct campaign={campaign} product={product} />
+    <BaseProduct campaign={campaign} product={product} welcomeName={welcomeName} />
   );
 }
