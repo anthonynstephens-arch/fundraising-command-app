@@ -78,6 +78,28 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
     }
   }
 
+  async function editAndUpload(file:File,name:string,collectionName:string,graphicId?:string){
+    if(file.size>50*1024*1024)throw Error('Choose a file up to 50 MB.')
+    const {rasterArtworkToPng}=await import('@/lib/artwork/artwork-cleanup')
+    const edited=await rasterArtworkToPng(file)
+    if(!edited)return false
+    if(edited.size>50*1024*1024)throw Error('The edited PNG exceeds 50 MB. Reduce its dimensions and try again.')
+    const endpoint='/api/portal/design-artwork?'+new URLSearchParams({organizationId,campaignId})
+    async function request(body:Record<string,unknown>){
+      const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+      const data=await response.json()
+      if(!response.ok)throw Error(data.error||'Upload failed.')
+      return data
+    }
+    setMessage('Uploading artwork…')
+    const {key,url}=await request({action:'prepare'})
+    const uploaded=await fetch(url,{method:'PUT',headers:{'Content-Type':'image/png'},body:edited})
+    if(!uploaded.ok)throw Error('Artwork upload failed. Try again.')
+    await request({action:'save',key,name,collectionName,graphicId})
+    setUploadVersion(v=>v+1)
+    return true
+  }
+
   async function organize(action:string,collectionName:string,graphicId?:string){
     setSaving('collection')
     try{
@@ -101,22 +123,31 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
       const form=event.currentTarget,body=new FormData(form)
       setSaving('upload')
       try{
-        const response=await fetch('/api/portal/design-artwork?'+new URLSearchParams({organizationId,campaignId}),{method:'POST',body})
-        const data=await response.json()
-        if(!response.ok)throw Error(data.error||'Upload failed.')
-        form.reset();setUploadVersion(v=>v+1);setMessage('Uploaded. Set the size and placement below.')
+        if(await editAndUpload(body.get('file') as File,String(body.get('name')),String(body.get('collectionName')||''))){
+          form.reset();setMessage('Uploaded. Set the size and placement below.')
+        }else setMessage('')
+
       }catch(error){setMessage((error as Error).message)}finally{setSaving(null)}
     }}>
       <label>Artwork name<input required name="name" maxLength={180}/></label>
       <label>Upload to collection<select name="collectionName"><option value="">Unfiled</option>{options}</select></label>
-      <label>Artwork file (PNG, JPEG or WebP, up to 4 MB)<input required name="file" type="file" accept="image/png,image/jpeg,image/webp"/></label>
-      <button disabled={saving!==null}>Upload artwork</button>
+      <label>Artwork file (PNG, JPEG, WebP, SVG, AVIF, GIF or BMP · up to 50 MB)<input required name="file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/avif,image/gif,image/bmp"/></label>
+      <button disabled={saving!==null}>Edit and upload artwork</button>
     </form>
     {!graphics.length && <p>No artwork uploaded yet.</p>}
     {collections.length>0&&<div className="portal-collection-buttons" role="group" aria-label="Filter artwork collections">{[null,...collections.map(c=>c.name)].map(name=><button key={name??'all-collections'} aria-pressed={name===filter} onClick={()=>setFilter(name)}>{name??'All artwork'}</button>)}</div>}
     {filter&&!graphics.some(g=>g.collection_name===filter)&&<p>No artwork in this collection yet.</p>}
     {graphics.filter(g=>filter===null||g.collection_name===filter).map(graphic => <form key={graphic.id} className="mb-fields" onSubmit={event => void save(event, graphic)}>
       <b>{graphic.name}</b>
+      <button type="button" disabled={saving!==null} onClick={async()=>{
+        setSaving(graphic.id);setMessage('')
+        try{
+          const response=await fetch(graphic.url)
+          if(!response.ok)throw Error('Could not load artwork.')
+          const blob=await response.blob()
+          if(await editAndUpload(new File([blob],graphic.name,{type:blob.type}),graphic.name,graphic.collection_name||'',graphic.id))setMessage('Artwork updated.')
+        }catch(error){setMessage((error as Error).message)}finally{setSaving(null)}
+      }}>Advanced artwork editor</button>
       <label>Artwork collection<select disabled={saving!==null} value={graphic.collection_name||''} onChange={e=>void organize('move-artwork',e.target.value,graphic.id)}><option value="">Unfiled</option>{options}</select></label>
       <img src={graphic.url} alt={graphic.name} width={80} height={80} style={{objectFit:'contain'}} loading="lazy"/>
       <label>Print width (inches)
