@@ -8,5 +8,8 @@ export function productBuilderBrand(slug: string) {
   if (slug === EMMETT_SLUG) {
     return { name: 'Emmett Township DPS', slug: 'emmett-dps', skuPrefix: 'EMMETT-DPS', storefront: '/fundraisers/' + EMMETT_SLUG }
   }
+  if (slug === 'play-manakoa') {
+    return { name: 'Play Manakoa', slug, skuPrefix: 'MANAKOA', storefront: '/stores/play-manakoa' }
+  }
   return null
 }

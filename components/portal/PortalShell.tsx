@@ -18,7 +18,7 @@ const nav=[
   ["Agency Contacts","/portal/contacts","♙"],["Notifications","/portal/notifications","◉"],["Help","/portal/help","?"],["Account Settings","/portal/settings","⚙"],
 ]
 
-export default function PortalShell({children,org,campaign,campaigns,userEmail,organizationId,platform,lastSynced,pinAccess=false,collectionOnly=false}:{children:React.ReactNode;org:any;campaign:any;campaigns:any[];userEmail:string;organizationId:string;platform:boolean;lastSynced?:string|null;pinAccess?:boolean;collectionOnly?:boolean}){
+export default function PortalShell({children,org,campaign,campaigns,userEmail,organizationId,platform,lastSynced,pinAccess=false,collectionOnly=false,canEditCampaign=false}:{children:React.ReactNode;org:any;campaign:any;campaigns:any[];userEmail:string;organizationId:string;platform:boolean;lastSynced?:string|null;pinAccess?:boolean;collectionOnly?:boolean;canEditCampaign?:boolean}){
   const dmd=isDmdOrganization(org)
   const plymouth=org?.slug === "plymouth-township-fire-department"
   const macac=org?.slug === "macac"
@@ -68,7 +68,7 @@ export default function PortalShell({children,org,campaign,campaigns,userEmail,o
           const active=href.startsWith("/station") ? path===href : href==="/portal"?path==="/portal":path.startsWith(href)
           return <Fragment key={href}><Link href={destination(href)} className={active?"active":""} onClick={()=>setMenuOpen(false)}><i>{icon}</i><span>{label}</span></Link>{!collectionOnly&&dmd&&href==='/portal'&&<><Link href="/stores/dmd/private" className={path==='/stores/dmd/private'?'active':''} onClick={()=>setMenuOpen(false)}><i aria-hidden="true">✦</i><span>Private Store</span></Link><Link href={destination('/portal/proofs')} className={path==='/portal/proofs'?'active':''} onClick={()=>setMenuOpen(false)}><i aria-hidden="true">▣</i><span>PROOFS</span><span className="dmd-proofs-new">NEW</span></Link></>}</Fragment>
         })}
-        {!collectionOnly&&builderBrand&&<Link href={destination("/portal/product-builder")} onClick={()=>setMenuOpen(false)}><i aria-hidden="true">✎</i><span>Create a Product</span></Link>}
+        {!collectionOnly&&builderBrand&&canEditCampaign&&campaign&&<Link href={destination("/portal/product-builder")} className={path==="/portal/product-builder"?"active":""} onClick={()=>setMenuOpen(false)}><i aria-hidden="true">✎</i><span>{org.slug==="play-manakoa"?"Apparel Designer":"Create a Product"}</span></Link>}
         {!collectionOnly&&<Link href={"/portal/members?org="+encodeURIComponent(organizationId)} onClick={()=>setMenuOpen(false)}><i aria-hidden="true">♙</i><span>Users & Access</span></Link>}
         <Link className="agency-storefront-link" href={storefrontHref} target="_blank" rel="noopener noreferrer" onClick={()=>setMenuOpen(false)}><i aria-hidden="true">↗</i><span>View Storefront</span></Link>
       </nav>
