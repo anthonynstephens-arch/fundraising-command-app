@@ -79,9 +79,12 @@ export async function getPortalData(requestedOrg?:string, requestedCampaign?:str
   const items:any[]=[]
   if(campaignId){
     for(let from=0;;from+=500){
-      const {data,error}=await db.from("order_items")
+      const query=db.from("order_items")
         .select(org.organization_type==='designer'?"*,campaign_products!inner(campaign_id),orders!inner(id,placed_at,status,customer_first_name,shipping_city,shipping_province)":"*,campaign_products!inner(campaign_id),orders!inner(*)")
-        .eq("campaign_products.campaign_id",campaignId).order("id").range(from,from+499)
+        .eq("campaign_products.campaign_id",campaignId)
+      // Hide order #4922 from Play Manakoa portal reporting.
+      if(org.slug === "play-manakoa") query.neq("order_id","54919bce-bb96-40ee-9635-8ccf48c5c238")
+      const {data,error}=await query.order("id").range(from,from+499)
       if(error)throw error
       items.push(...(data||[]))
       if((data||[]).length<500)break
