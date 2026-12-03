@@ -121,5 +121,5 @@ export default async function PortalSection({params,searchParams}:{params:Promis
   </>
   else content=<><div className="agency-page-head"><div><h1>Help Center</h1><p>Support for your fundraiser</p></div></div><section className="agency-card"><header><div><h2>Campaign Support</h2></div></header><div className="agency-detail-list"><div><span>Fundraising calculation</span><b>Based on contribution rules stored with each campaign product</b></div><div><span>Customer checkout</span><b>Shopify</b></div><div><span>Order synchronization</span><b>Shopify webhooks</b></div></div></section></>
 
-  return <PortalShell org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||""} organizationId={d.organizationId} platform={d.platform} lastSynced={lastSynced} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign}>{content}</PortalShell>
+  return <PortalShell departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||""} organizationId={d.organizationId} platform={d.platform} lastSynced={lastSynced} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign}>{content}</PortalShell>
 }

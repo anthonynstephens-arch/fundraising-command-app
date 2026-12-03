@@ -15,7 +15,7 @@ export default async function Page(){
   const d=await getPortalData(DMD_ORGANIZATION_ID)
   if(d.org.slug!=='detroit-metropolitan-dance')redirect(DMD_LOGIN)
   const products=await getDmdPrivateProducts()
-  return <PortalShell org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||''} organizationId={d.organizationId} platform={d.platform} pinAccess={!!d.pinSession}>
+  return <PortalShell departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||''} organizationId={d.organizationId} platform={d.platform} pinAccess={!!d.pinSession}>
     <DmdPrivateStore products={products}/>
   </PortalShell>
 }
