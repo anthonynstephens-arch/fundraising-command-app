@@ -7,23 +7,16 @@ type Graphic = {
   name: string
   url: string
   print_width_inches: number | null
+  placement_note: string | null
   garment_placement: string | null
   collection_name: string | null
   storefront_enabled: boolean
 }
 
-const placements = {
-  'left-chest': 'Left chest',
-  'right-chest': 'Right chest',
-  'full-front': 'Full front',
-  'full-back': 'Full back',
-  'left-sleeve': 'Left sleeve',
-  'right-sleeve': 'Right sleeve',
-}
-
-export default function StoreDesignerArtwork({organizationId, campaignId, refreshVersion}: {
+export default function StoreDesignerArtwork({organizationId, campaignId, refreshVersion,autoPublish}: {
   organizationId: string
   campaignId: string
+  autoPublish:boolean
   refreshVersion: number
 }) {
   const [uploadVersion,setUploadVersion]=useState(0)
@@ -64,7 +57,7 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
           campaignId,
           graphicId: graphic.id,
           printWidth: Number(fields.get('width')),
-          placement: fields.get('placement'),
+          placementNote: fields.get('placementNote'),
           storefrontEnabled: fields.has('storefront'),
         }),
       })
@@ -78,7 +71,7 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
     }
   }
 
-  async function editAndUpload(file:File,name:string,collectionName:string,graphicId?:string){
+  async function editAndUpload(file:File,name:string,collectionName:string,graphicId?:string, placementNote="",printWidth=10){
     if(file.size>50*1024*1024)throw Error('Choose a file up to 50 MB.')
     const {rasterArtworkToPng}=await import('@/lib/artwork/artwork-cleanup')
     const edited=await rasterArtworkToPng(file)
@@ -95,7 +88,7 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
     const {key,url}=await request({action:'prepare'})
     const uploaded=await fetch(url,{method:'PUT',headers:{'Content-Type':'image/png'},body:edited})
     if(!uploaded.ok)throw Error('Artwork upload failed. Try again.')
-    await request({action:'save',key,name,collectionName,graphicId})
+    await request({action:'save',key,name,collectionName,graphicId,placementNote,printWidth})
     setUploadVersion(v=>v+1)
     return true
   }
@@ -123,14 +116,17 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
       const form=event.currentTarget,body=new FormData(form)
       setSaving('upload')
       try{
-        if(await editAndUpload(body.get('file') as File,String(body.get('name')),String(body.get('collectionName')||''))){
-          form.reset();setMessage('Uploaded. Set the size and placement below.')
+        if(await editAndUpload(body.get('file') as File,String(body.get('name')),String(body.get('collectionName')||''),undefined,String(body.get('placementNote')||''),Number(body.get('width')||10))){
+          form.reset();setMessage(autoPublish?'Uploaded. Customers can use this artwork on any garment in your store designer.':'Uploaded to your store artwork library.')
         }else setMessage('')
 
       }catch(error){setMessage((error as Error).message)}finally{setSaving(null)}
     }}>
       <label>Artwork name<input required name="name" maxLength={180}/></label>
       <label>Upload to collection<select name="collectionName"><option value="">Unfiled</option>{options}</select></label>
+      <label>Suggested placement (optional)<input name="placementNote" maxLength={300} placeholder="For example, this logo looks best on the left chest"/></label>
+      <label>Suggested print width (inches)<input name="width" type="number" min="0.25" max="24" step="0.01" defaultValue="10"/></label>
+      {autoPublish&&<p>Uploading makes this artwork available on every garment in your customer designer. Customers choose the final placement.</p>}
       <label>Artwork file (PNG, JPEG, WebP, SVG, AVIF, GIF or BMP · up to 50 MB)<input required name="file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/avif,image/gif,image/bmp"/></label>
       <button disabled={saving!==null}>Edit and upload artwork</button>
     </form>
@@ -153,12 +149,7 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
       <label>Print width (inches)
         <input name="width" type="number" required min="0.25" max="24" step="0.01" defaultValue={graphic.print_width_inches ?? ''}/>
       </label>
-      <label>Garment placement
-        <select name="placement" required defaultValue={graphic.garment_placement ?? ''}>
-          <option value="">Choose a placement</option>
-          {Object.entries(placements).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </label>
+      <label>Suggested placement (optional)<input name="placementNote" maxLength={300} defaultValue={graphic.placement_note??graphic.garment_placement?.replaceAll('-',' ')??''}/></label>
       <label><span><input type="checkbox" name="storefront" defaultChecked={graphic.storefront_enabled}/> Allow in the storefront designer</span></label>
       <button disabled={saving !== null}>{saving === graphic.id ? 'Saving…' : 'Save artwork settings'}</button>
     </form>)}
