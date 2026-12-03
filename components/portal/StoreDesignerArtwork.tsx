@@ -8,6 +8,7 @@ type Graphic = {
   url: string
   print_width_inches: number | null
   garment_placement: string | null
+  collection_name: string | null
   storefront_enabled: boolean
 }
 
@@ -26,6 +27,8 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
   refreshVersion: number
 }) {
   const [uploadVersion,setUploadVersion]=useState(0)
+  const [collections,setCollections]=useState<{name:string}[]>([])
+  const [filter,setFilter]=useState<string|null>(null)
   const [graphics, setGraphics] = useState<Graphic[]>([])
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState<string | null>(null)
@@ -38,7 +41,7 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
         const response = await fetch('/api/portal/product-builder?' + params, {signal: controller.signal})
         const data = await response.json()
         if (!response.ok) throw new Error(data.error || 'Unable to load store artwork.')
-        if (!controller.signal.aborted) setGraphics(data.graphics)
+        if (!controller.signal.aborted) {setGraphics(data.graphics);setCollections(data.collections)}
       } catch (error) {
         if (!controller.signal.aborted) setMessage((error as Error).message)
       }
@@ -75,8 +78,24 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
     }
   }
 
+  async function organize(action:string,collectionName:string,graphicId?:string){
+    setSaving('collection')
+    try{
+      const response=await fetch('/api/portal/product-builder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({organizationId,campaignId,action,collectionName,graphicId})})
+      const data=await response.json()
+      if(!response.ok)throw Error(data.error||'Unable to update collection.')
+      setUploadVersion(v=>v+1)
+      setMessage(action==='create-artwork-collection'?'Collection created.':'Artwork moved.')
+      return true
+    }catch(error){setMessage((error as Error).message);return false}finally{setSaving(null)}
+  }
+  const options=collections.map(c=><option key={c.name} value={c.name}>{c.name}</option>)
   return <section className="agency-card mb-panel">
     <h2>Approved artwork</h2>
+    <form className="mb-fields" onSubmit={async e=>{e.preventDefault();const form=e.currentTarget;const name=String(new FormData(form).get('collection')||'').trim();if(await organize('create-artwork-collection',name))form.reset()}}>
+      <label>New artwork collection<input name="collection" required maxLength={80} placeholder="Collection name"/></label>
+      <button disabled={saving!==null}>Create collection</button>
+    </form>
     <form className="mb-fields" onSubmit={async event=>{
       event.preventDefault()
       const form=event.currentTarget,body=new FormData(form)
@@ -89,12 +108,16 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
       }catch(error){setMessage((error as Error).message)}finally{setSaving(null)}
     }}>
       <label>Artwork name<input required name="name" maxLength={180}/></label>
+      <label>Upload to collection<select name="collectionName"><option value="">Unfiled</option>{options}</select></label>
       <label>Artwork file (PNG, JPEG or WebP, up to 4 MB)<input required name="file" type="file" accept="image/png,image/jpeg,image/webp"/></label>
       <button disabled={saving!==null}>Upload artwork</button>
     </form>
     {!graphics.length && <p>No artwork uploaded yet.</p>}
-    {graphics.map(graphic => <form key={graphic.id} className="mb-fields" onSubmit={event => void save(event, graphic)}>
+    {collections.length>0&&<div className="portal-collection-buttons" role="group" aria-label="Filter artwork collections">{[null,...collections.map(c=>c.name)].map(name=><button key={name??'all-collections'} aria-pressed={name===filter} onClick={()=>setFilter(name)}>{name??'All artwork'}</button>)}</div>}
+    {filter&&!graphics.some(g=>g.collection_name===filter)&&<p>No artwork in this collection yet.</p>}
+    {graphics.filter(g=>filter===null||g.collection_name===filter).map(graphic => <form key={graphic.id} className="mb-fields" onSubmit={event => void save(event, graphic)}>
       <b>{graphic.name}</b>
+      <label>Artwork collection<select disabled={saving!==null} value={graphic.collection_name||''} onChange={e=>void organize('move-artwork',e.target.value,graphic.id)}><option value="">Unfiled</option>{options}</select></label>
       <img src={graphic.url} alt={graphic.name} width={80} height={80} style={{objectFit:'contain'}} loading="lazy"/>
       <label>Print width (inches)
         <input name="width" type="number" required min="0.25" max="24" step="0.01" defaultValue={graphic.print_width_inches ?? ''}/>

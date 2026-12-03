@@ -6,5 +6,15 @@ export default function CollectionSwitcher({campaignId}:{campaignId?:string}) {
  useEffect(()=>{let alive=true;fetch('/api/portal/collections',{cache:'no-store'}).then(async r=>{if(!r.ok)throw new Error('Unable to load your collections.');return r.json()}).then(d=>{if(alive)setCollections(d.collections||[])}).catch(e=>{if(alive)setError(e.message)});return()=>{alive=false}},[])
  async function change(id:string){setBusy(true);setError('');try{const r=await fetch('/api/portal/collections',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({campaignId:id})});const d=await r.json();if(!r.ok)throw new Error(d.error);window.location.assign(d.url)}catch(e){setError(e instanceof Error?e.message:'Unable to switch.');setBusy(false)}}
  if(collections.length<2)return error?<p role="alert">{error}</p>:null
- return <div style={{padding:'12px 0',maxWidth:440}}><label style={{display:'grid',gap:6,fontSize:13,fontWeight:700}}>My collections<select aria-label="Switch assigned collection" value={campaignId||''} disabled={busy} onChange={e=>change(e.target.value)} style={{padding:10,borderRadius:8,border:'1px solid #aeb8c5',width:'100%',background:'#fff',color:'#172132'}}><option value="" disabled>Select a collection</option>{collections.map(c=><option key={c.id} value={c.id}>{c.organizationName} · {c.name}</option>)}</select></label>{error&&<p role="alert">{error}</p>}</div>
+ const multipleOrganizations=new Set(collections.map(c=>c.organizationId)).size>1
+ return <section className="portal-collection-picker" aria-label="My collections">
+   <h2>My collections</h2>
+   <div className="portal-collection-buttons" role="group" aria-label="Switch assigned collection" aria-busy={busy}>
+     {collections.map(c=><button key={c.id} type="button" aria-pressed={campaignId===c.id} disabled={busy} onClick={()=>{if(campaignId!==c.id)void change(c.id)}}>
+       {multipleOrganizations&&<small>{c.organizationName}</small>}
+       <span>{c.name}</span>
+     </button>)}
+   </div>
+   {error&&<p role="alert">{error}</p>}
+ </section>
 }

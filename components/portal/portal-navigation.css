@@ -1,0 +1,13 @@
+.portal-collection-picker{display:flex;align-items:center;flex-wrap:wrap;gap:12px 20px;padding:16px 20px;background:white;border:1px solid #d8e2ea;border-radius:14px}
+.portal-collection-picker h2{margin:0;font-size:1rem;font-weight:700;color:#26394b}
+.portal-collection-buttons{display:flex;gap:8px;flex-wrap:wrap;max-height:15rem;overflow:auto}
+.portal-collection-buttons button{display:grid;align-content:center;gap:2px;min-height:44px;padding:8px 16px;border:1px solid #bdcad6;border-radius:9px;background:white;color:#243d54;font:inherit;font-weight:650;text-align:left;cursor:pointer}
+.portal-collection-buttons button[aria-pressed=true]{background:#123752;border-color:#123752;color:white;box-shadow:inset 0 -3px 0 #77d4cf}
+.portal-collection-buttons button:focus-visible,.portal-reviews button:focus-visible{outline:3px solid #008dad;outline-offset:2px}
+.portal-collection-buttons button small{font-size:.8rem}
+.portal-menu-section{display:block;margin:14px 0 2px;padding:0 12px;color:#b6cbd9;font-size:.75rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase}
+.agency-content>.fc-note{margin:0;padding:0 2px;background:transparent;border:0;color:#506174;font-size:.88rem}
+.portal-reviews>p,.portal-reviews>details{margin:0;padding:16px 20px}
+.portal-reviews button{padding:7px 12px;border-radius:7px;border:1px solid #bccbd5;background:white;color:#173950;font:inherit;font-size:.9rem;cursor:pointer}
+.portal-reviews summary{cursor:pointer;font-weight:650}
+@media(max-width:600px){.portal-collection-picker{display:grid;padding:14px}.portal-collection-buttons{align-items:stretch}.portal-collection-buttons button{flex:1 1 130px}}
