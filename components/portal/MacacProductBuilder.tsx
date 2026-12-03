@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {STUDIO_ORIGIN,catalogImageUrl} from '@/lib/portal/product-builder'
 import {recordActivity} from '@/lib/activity/client'
+import StoreDesignerArtwork from './StoreDesignerArtwork'
 import './product-builder.css'
 
 type CatalogCategory={id:string;name:string;count:number;children:{id:string;name:string;count:number}[]}
@@ -12,6 +13,7 @@ function CatalogProductImage({product}:{product:any}){
 }
 
 export default function MacacProductBuilder({organizationId,campaignId,storeName}:{organizationId:string;campaignId:string;storeName:string}){
+  const [artworkVersion,setArtworkVersion]=useState(0)
   const [query,setQuery]=useState(''),[catalog,setCatalog]=useState<any[]>([]),[cursor,setCursor]=useState<string|null>(null)
   const [activeQuery,setActiveQuery]=useState(''),[category,setCategory]=useState(''),[subcategory,setSubcategory]=useState(''),[vendor,setVendor]=useState('')
   const [categories,setCategories]=useState<CatalogCategory[]>([]),[vendors,setVendors]=useState<string[]>([]),[totalCount,setTotalCount]=useState<number|null>(null)
@@ -33,7 +35,10 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
       if(e.origin!==STUDIO_ORIGIN||e.source!==popup.current||e.data?.nonce!==nonce.current)return
       if(e.data?.type==='fc:graphics-request'||e.data?.type==='fc:graphic-upload'){
         try{
-          if(e.data.type==='fc:graphic-upload')await json('/api/portal/product-builder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({organizationId,campaignId,action:'save-graphic',url:e.data.url,name:e.data.name})})
+          if(e.data.type==='fc:graphic-upload'){
+            await json('/api/portal/product-builder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({organizationId,campaignId,action:'save-graphic',url:e.data.url,name:e.data.name})})
+            setArtworkVersion(version=>version+1)
+          }
           const data=await json('/api/portal/product-builder?'+context+'&graphics=1')
           popup.current?.postMessage({type:'fc:graphics',nonce:nonce.current,graphics:data.graphics},STUDIO_ORIGIN)
         }catch(error){popup.current?.postMessage({type:'fc:graphics-error',nonce:nonce.current,error:(error as Error).message},STUDIO_ORIGIN)}
@@ -103,6 +108,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
     <ol className="mb-steps"><li>1. Choose a garment</li><li>2. Customize & review</li><li>3. Price & publish</li></ol>
     {!!missingScopes.length&&<div role="alert" className="mb-message"><strong>Shopify connection setup required</strong><p>Detroit Decal & Apparel needs to finish the store permissions for creating and publishing products. You can browse garments, customize designs, and calculate pricing while the connection is completed.</p><button type="button" disabled={!!busy} onClick={()=>void refresh(true).catch(e=>setMessage(e.message))}>Recheck store connection</button></div>}
     <p role="status" aria-live="polite" className="mb-message">{message}</p>
+    <StoreDesignerArtwork organizationId={organizationId} campaignId={campaignId} refreshVersion={artworkVersion}/>
     {!design&&<section className="agency-card mb-panel"><h2>Start with a blank garment</h2><p>Browse by category and subcategory, choose a brand, or search by garment name and style number.</p>
       <div className="mb-filters">
         <label>Category<select value={category} onChange={e=>{setCategory(e.target.value);setSubcategory('')}}><option value="">All categories</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name} ({c.count})</option>)}</select></label>
