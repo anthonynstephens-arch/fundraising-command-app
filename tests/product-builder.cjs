@@ -101,5 +101,13 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
   const emmettPublish=await send({action:'publish'})
   assert.equal(emmettPublish.status,200)
   assert.equal(emmettPublish.value.url,'/fundraisers/'+brands.EMMETT_SLUG)
+  existing=null;slug='play-manakoa'
+  assert.equal((await send({action:'save',collectionId:'88'})).status,400)
+  assert.equal((await send({action:'save',title:'Play Manakoa Tee'})).status,200)
+  assert.match(savedInput.handle,/^play-manakoa-/)
+  assert.match(savedInput.variants[0].inventoryItem.sku,/^MANAKOA-/)
+  const manakoaPublish=await send({action:'publish'})
+  assert.equal(manakoaPublish.status,200)
+  assert.equal(manakoaPublish.value.url,'/stores/play-manakoa')
   console.log('PASS product builder: manager/tenant/origin gates, live quote pricing, selected color and size upcharges, draft isolation, production assets, idempotent saves, publication sync and donations.')
 })().catch(e=>{console.error(e);process.exitCode=1})
