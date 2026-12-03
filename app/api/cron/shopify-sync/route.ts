@@ -1,3 +1,4 @@
+import {retryDesignOrders} from '@/lib/customer-design/fulfillment'
 import { syncOrderStatuses } from '@/lib/shopify/sync-order-status'
 import { revalidatePath } from 'next/cache'
 import { NextResponse } from 'next/server'
@@ -22,6 +23,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
+  await retryDesignOrders().catch(error=>console.error('Design review reconciliation failed',error))
   let orderSync: {synced?: number; error?: string}
   try { orderSync = await syncOrderStatuses() } catch (error) {
     console.error('Shopify order status reconciliation failed', error)

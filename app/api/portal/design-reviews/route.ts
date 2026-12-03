@@ -1,0 +1,54 @@
+import {shopifyGraphQL} from '@/lib/shopify/admin'
+import {reconcileDesign} from '@/lib/customer-design/fulfillment'
+import {NextResponse} from 'next/server'
+import {authorizeCampaignManagement} from '@/lib/portal/authorize-campaign'
+
+export async function GET(request: Request) {
+  const query = new URL(request.url).searchParams
+  const access = await authorizeCampaignManagement(query.get('campaignId') || '', query.get('organizationId') || '')
+  if (!access.ok) return NextResponse.json({error:access.error}, {status:access.status})
+  const {data,error} = await access.db.from('customer_design_reviews')
+    .select('id,order_name,hold_released,shopify_order_id,quantity,variant_id,proof,status,revision,revision_note,updated_at')
+    .eq('campaign_id', access.campaign.id)
+    .in('status',['pending_review','revision_requested','approved'])
+    .order('updated_at',{ascending:false})
+  if (error) return NextResponse.json({error:'Unable to load design reviews.'},{status:500})
+  const scopes=await shopifyGraphQL('query{currentAppInstallation{accessScopes{handle}}}')
+  const granted=new Set(scopes.currentAppInstallation.accessScopes.map((s:any)=>s.handle))
+  const missingScopes=['write_draft_orders','write_merchant_managed_fulfillment_orders'].filter(s=>!granted.has(s))
+  return NextResponse.json({reviews:data,missingScopes},{headers:{'Cache-Control':'no-store'}})
+}
+
+export async function PATCH(request: Request) {
+  if (request.headers.get('origin') !== new URL(request.url).origin) {
+    return NextResponse.json({error:'Invalid request origin.'},{status:403})
+  }
+  const body = await request.json()
+  const access = await authorizeCampaignManagement(body.campaignId,body.organizationId)
+  if (!access.ok) return NextResponse.json({error:access.error},{status:access.status})
+  if (body.action === 'approve') {
+    const {data,error}=await access.db.from('customer_design_reviews').update({status:'approved',reviewed_by:access.actorId,updated_at:new Date().toISOString()})
+      .eq('id',body.id).eq('campaign_id',access.campaign.id).eq('status','pending_review').eq('revision',body.revision).select('*').maybeSingle()
+    if(error)return NextResponse.json({error:'Unable to save approval.'},{status:500})
+    let row=data
+    if(!row){
+      const retry=await access.db.from('customer_design_reviews').select('*').eq('id',body.id).eq('campaign_id',access.campaign.id).eq('status','approved').eq('revision',body.revision).maybeSingle()
+      row=retry.data
+    }
+    if(!row)return NextResponse.json({error:'Refresh to see the current proof.'},{status:409})
+    try{if(!row.hold_released)await reconcileDesign(row)}
+    catch{return NextResponse.json({error:'Approval saved. Retry release after Shopify finishes routing.'},{status:503})}
+    return NextResponse.json({ok:true})
+  }
+  const note = typeof body.note === 'string' ? body.note.trim() : ''
+  if (body.action !== 'request_revision' || !note || note.length > 2000 || !Number.isInteger(body.revision)) {
+    return NextResponse.json({error:'Describe the changes needed for this proof.'},{status:400})
+  }
+  const {data,error} = await access.db.from('customer_design_reviews').update({
+    status:'revision_requested',revision_note:note,reviewed_by:access.actorId,updated_at:new Date().toISOString()
+  }).eq('id',body.id).eq('campaign_id',access.campaign.id).eq('status','pending_review')
+    .eq('revision',body.revision).select('id').maybeSingle()
+  if (error) return NextResponse.json({error:'Unable to request a revision.'},{status:500})
+  if (!data) return NextResponse.json({error:'Refresh the queue to review the latest proof.'},{status:409})
+  return NextResponse.json({ok:true})
+}

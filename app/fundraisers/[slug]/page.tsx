@@ -26,5 +26,5 @@ export default async function Page({params}:{params:Promise<{slug:string}>}){
   }
   const campaign=await getCampaignStorefront(slug)
   if(!campaign)notFound()
-  return <CampaignStorefront campaign={campaign as any} welcomeName={member ?? undefined}/>
+  return <>{slug===EMMETT_SLUG&&<a className="agency-storefront-link" href={'/customize/'+slug}>Design your apparel</a>}<CampaignStorefront campaign={campaign as any} welcomeName={member ?? undefined}/></>
 }

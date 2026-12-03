@@ -25,6 +25,7 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
   campaignId: string
   refreshVersion: number
 }) {
+  const [uploadVersion,setUploadVersion]=useState(0)
   const [graphics, setGraphics] = useState<Graphic[]>([])
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState<string | null>(null)
@@ -44,7 +45,7 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
     }
     void load()
     return () => controller.abort()
-  }, [organizationId, campaignId, refreshVersion])
+  }, [organizationId, campaignId, refreshVersion, uploadVersion])
 
   async function save(event: FormEvent<HTMLFormElement>, graphic: Graphic) {
     event.preventDefault()
@@ -76,7 +77,21 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
 
   return <section className="agency-card mb-panel">
     <h2>Approved artwork</h2>
-    <p>Choose a garment below and upload artwork in the customizer to add it here. Set the print width and placement for each graphic.</p>
+    <form className="mb-fields" onSubmit={async event=>{
+      event.preventDefault()
+      const form=event.currentTarget,body=new FormData(form)
+      setSaving('upload')
+      try{
+        const response=await fetch('/api/portal/design-artwork?'+new URLSearchParams({organizationId,campaignId}),{method:'POST',body})
+        const data=await response.json()
+        if(!response.ok)throw Error(data.error||'Upload failed.')
+        form.reset();setUploadVersion(v=>v+1);setMessage('Uploaded. Set the size and placement below.')
+      }catch(error){setMessage((error as Error).message)}finally{setSaving(null)}
+    }}>
+      <label>Artwork name<input required name="name" maxLength={180}/></label>
+      <label>Artwork file (PNG, JPEG or WebP, up to 4 MB)<input required name="file" type="file" accept="image/png,image/jpeg,image/webp"/></label>
+      <button disabled={saving!==null}>Upload artwork</button>
+    </form>
     {!graphics.length && <p>No artwork uploaded yet.</p>}
     {graphics.map(graphic => <form key={graphic.id} className="mb-fields" onSubmit={event => void save(event, graphic)}>
       <b>{graphic.name}</b>

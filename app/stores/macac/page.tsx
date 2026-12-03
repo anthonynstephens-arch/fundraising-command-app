@@ -17,5 +17,5 @@ export default async function Page() {
   let campaign = null
   try { campaign = await getCampaignStorefront('macac') }
   catch (error) { console.error('Unable to load MACAC catalog', error) }
-  return <MacacStorefront campaign={campaign as any} />
+  return <><a className="agency-storefront-link" href="/customize/macac">Design your apparel</a><MacacStorefront campaign={campaign as any} /></>
 }

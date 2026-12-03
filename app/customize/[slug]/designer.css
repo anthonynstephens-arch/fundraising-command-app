@@ -1,0 +1,9 @@
+.custom-apparel {max-width:850px;margin:0 auto;padding:clamp(20px,4vw,55px);font:1rem/1.5 system-ui;color:#172126;background:#fff;min-height:100vh}
+.custom-apparel h1 {font-size:clamp(2rem,6vw,3.7rem);line-height:1.05;letter-spacing:-.045em;margin:1rem 0 2rem}
+.custom-apparel select,.custom-apparel input,.custom-apparel button,.custom-apparel a {font:inherit;padding:.75rem;border-radius:.5rem}
+.custom-apparel label {display:grid;gap:.35rem;font-weight:650}
+.custom-apparel select,.custom-apparel input {max-width:100%;width:100%;color:#172126;background:white;border:1px solid #829399}
+.custom-apparel button,.custom-apparel a {background:#133e43;color:white;border:0;text-align:center;font-weight:700;cursor:pointer}
+.custom-apparel button:disabled {opacity:.5;cursor:default}
+.custom-apparel figure {display:grid;gap:.7rem}
+.custom-apparel figcaption {font-size:.95rem}
