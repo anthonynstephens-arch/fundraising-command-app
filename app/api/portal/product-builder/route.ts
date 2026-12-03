@@ -35,6 +35,13 @@ export async function GET(request:Request){
     const q=new URL(request.url).searchParams
     const a=await access(q.get('organizationId')||'',q.get('campaignId')||'')
     if(!a.ok)return NextResponse.json({error:a.error},{status:a.status})
+    if(q.get('artwork-settings')==='1'){
+      const {data,error}=await a.db.from('organization_graphics')
+        .select('id,name,url,print_width_inches,garment_placement,storefront_enabled')
+        .eq('organization_id',q.get('organizationId')!).order('created_at',{ascending:false}).limit(500)
+      if(error)throw error
+      return NextResponse.json({graphics:data||[]},{headers:{'Cache-Control':'no-store'}})
+    }
     if(q.get('graphics')==='1'){
       const {data,error}=await a.db.from('organization_graphics').select('id,name,url').eq('organization_id',q.get('organizationId')!).order('created_at',{ascending:false}).limit(500)
       if(error)throw error
@@ -176,5 +183,31 @@ export async function POST(request:Request){
     const message=e instanceof Error?e.message:'Unable to save this product.'
     if(/ACCESS_DENIED|access scope|Access denied/i.test(message)){clearShopifyAccessToken();return NextResponse.json({error:'The Shopify connection needs permission to create and publish products. Please contact Detroit Decal & Apparel to complete the store connection.'},{status:403})}
     return NextResponse.json({error:message},{status:400})
+  }
+}
+
+const garmentPlacements = new Set(['left-chest', 'right-chest', 'full-front', 'full-back', 'left-sleeve', 'right-sleeve'])
+
+export async function PATCH(request: Request) {
+  try {
+    if (request.headers.get('origin') !== new URL(request.url).origin) {
+      return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 })
+    }
+    const {organizationId, campaignId, graphicId, printWidth, placement, storefrontEnabled} = await request.json()
+    const a = await access(organizationId || '', campaignId || '')
+    if (!a.ok) return NextResponse.json({error:a.error},{status:a.status})
+    if (typeof printWidth !== 'number' || !Number.isFinite(printWidth) || printWidth < 0.25 || printWidth > 24 ||
+        !garmentPlacements.has(placement) || typeof storefrontEnabled !== 'boolean') {
+      return NextResponse.json({error:'Set a width between 0.25 and 24 inches and choose a garment placement.'},{status:400})
+    }
+    const {data,error} = await a.db.from('organization_graphics')
+      .update({print_width_inches:printWidth,garment_placement:placement,storefront_enabled:storefrontEnabled})
+      .eq('organization_id',organizationId).eq('id',requireBuilderId(graphicId)).select('id').maybeSingle()
+    if (error) throw error
+    if (!data) return NextResponse.json({error:'Artwork was not found in this store.'},{status:404})
+    return NextResponse.json({ok:true})
+  } catch (error) {
+    console.error('Store designer artwork settings failed', error)
+    return NextResponse.json({error:'Unable to save artwork settings.'},{status:400})
   }
 }
