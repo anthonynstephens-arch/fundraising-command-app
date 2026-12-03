@@ -40,6 +40,7 @@ async function gql(query,variables){
   throw new Error('Unexpected query: '+query)
 }
 const route=load('app/api/portal/product-builder/route.ts',{
+  '@/lib/artwork/placement':load('lib/artwork/placement.ts',{}),
   fetch:async url=>{catalogUrl=new URL(url);return {ok:true,json:async()=>({products:[{id:'p',title:'Jacket',cardImage:{url:'/catalog-cutouts/jacket.webp'},featuredImage:{url:'https://cdn.shopify.com/jacket.jpg'}}],categories:[{id:'outerwear'}],vendors:['Nike'],totalCount:1})}},
   'next/server':{NextResponse:{json:(value,init)=>({value,status:init?.status||200})}},
   '@/lib/portal/authorize-campaign':{authorizeCampaignManagement:async()=>denied?{ok:false,status:403,error:'Denied'}:{ok:true,db,campaign:{id:'campaign'},actorId:'manager'}},

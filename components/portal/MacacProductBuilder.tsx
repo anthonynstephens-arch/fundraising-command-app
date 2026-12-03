@@ -108,7 +108,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
     <ol className="mb-steps"><li>1. Choose a garment</li><li>2. Customize & review</li><li>3. Price & publish</li></ol>
     {!!missingScopes.length&&<div role="alert" className="mb-message"><strong>Shopify connection setup required</strong><p>Detroit Decal & Apparel needs to finish the store permissions for creating and publishing products. You can browse garments, customize designs, and calculate pricing while the connection is completed.</p><button type="button" disabled={!!busy} onClick={()=>void refresh(true).catch(e=>setMessage(e.message))}>Recheck store connection</button></div>}
     <p role="status" aria-live="polite" className="mb-message">{message}</p>
-    <StoreDesignerArtwork organizationId={organizationId} campaignId={campaignId} refreshVersion={artworkVersion}/>
+    <StoreDesignerArtwork autoPublish={storeName==="Play Manakoa"} organizationId={organizationId} campaignId={campaignId} refreshVersion={artworkVersion}/>
     {!design&&<section className="agency-card mb-panel"><h2>Start with a blank garment</h2><p>Browse by category and subcategory, choose a brand, or search by garment name and style number.</p>
       <div className="mb-filters">
         <label>Category<select value={category} onChange={e=>{setCategory(e.target.value);setSubcategory('')}}><option value="">All categories</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name} ({c.count})</option>)}</select></label>

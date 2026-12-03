@@ -1,4 +1,5 @@
 import {NextResponse} from 'next/server'
+import {suggestedPlacement} from '@/lib/artwork/placement'
 import {randomUUID} from 'node:crypto'
 import {authorizeCampaignManagement} from '@/lib/portal/authorize-campaign'
 import {productBuilderBrand} from '@/lib/branding/product-builder'
@@ -22,6 +23,9 @@ export async function POST(request:Request){
   const key=String(body.key||'')
   const name=String(body.name||'').trim()
   if(body.action!=='save'||!name||name.length>180||!key.startsWith(org+'/')||!/^([0-9a-f-]{36})\/([0-9a-f-]{36})\.png$/.test(key))return fail('Invalid artwork.',400)
+  const note=String(body.placementNote||'').trim().slice(0,300)
+  const width=Number(body.printWidth||10)
+  if(!Number.isFinite(width)||width<0.25||width>24)return fail('Print width must be between 0.25 and 24 inches.',400)
   const result=await staging.download(key)
   if(!result.data)return fail('Upload missing. Try again.',400)
   const storage=access.db.storage.from('store-designer-artwork')
@@ -35,7 +39,7 @@ export async function POST(request:Request){
     const graphics=access.db.from('organization_graphics')
     const saved=body.graphicId
       ? await graphics.update({url}).eq('organization_id',org).eq('id',body.graphicId).select('id').single()
-      : await graphics.insert({organization_id:org,name,collection_name:body.collectionName||null,url,created_by:access.actorId})
+      : await graphics.insert({organization_id:org,name,collection_name:body.collectionName||null,placement_note:note,garment_placement:suggestedPlacement(note),print_width_inches:width,storefront_enabled:organization.slug==='play-manakoa',url,created_by:access.actorId})
     if(saved.error){await storage.remove([finalKey]);return fail('Unable to save artwork.',400)}
     return NextResponse.json({ok:true})
   }finally{await staging.remove([key])}
