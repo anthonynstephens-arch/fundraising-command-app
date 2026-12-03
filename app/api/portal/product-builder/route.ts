@@ -37,13 +37,15 @@ export async function GET(request:Request){
     if(!a.ok)return NextResponse.json({error:a.error},{status:a.status})
     if(q.get('artwork-settings')==='1'){
       const {data,error}=await a.db.from('organization_graphics')
-        .select('id,name,url,print_width_inches,garment_placement,storefront_enabled')
+        .select('id,name,url,collection_name,print_width_inches,garment_placement,storefront_enabled')
         .eq('organization_id',q.get('organizationId')!).order('created_at',{ascending:false}).limit(500)
       if(error)throw error
-      return NextResponse.json({graphics:data||[]},{headers:{'Cache-Control':'no-store'}})
+      const groups=await a.db.from('store_artwork_collections').select('name').eq('organization_id',q.get('organizationId')!).order('name')
+      if(groups.error)throw groups.error
+      return NextResponse.json({graphics:data||[],collections:groups.data||[]},{headers:{'Cache-Control':'no-store'}})
     }
     if(q.get('graphics')==='1'){
-      const {data,error}=await a.db.from('organization_graphics').select('id,name,url').eq('organization_id',q.get('organizationId')!).order('created_at',{ascending:false}).limit(500)
+      const {data,error}=await a.db.from('organization_graphics').select('id,name,url,collection_name').eq('organization_id',q.get('organizationId')!).order('created_at',{ascending:false}).limit(500)
       if(error)throw error
       return NextResponse.json({graphics:data||[]},{headers:{'Cache-Control':'no-store'}})
     }
@@ -74,6 +76,19 @@ export async function POST(request:Request){
     const body=await request.json()
     const a=await access(body.organizationId||'',body.campaignId||'')
     if(!a.ok)return NextResponse.json({error:a.error},{status:a.status})
+    if(body.action==='create-artwork-collection'||body.action==='move-artwork'){
+      const name=typeof body.collectionName==='string'?body.collectionName.trim():''
+      if(name.length>80||(!name&&body.action==='create-artwork-collection'))return NextResponse.json({error:'Enter a collection name of 1 to 80 characters.'},{status:400})
+      if(body.action==='create-artwork-collection'){
+        const result=await a.db.from('store_artwork_collections').insert({organization_id:body.organizationId,name})
+        if(result.error?.code==='23505')return NextResponse.json({error:'A collection with that name already exists.'},{status:409})
+        if(result.error)throw result.error
+      }else{
+        const result=await a.db.from('organization_graphics').update({collection_name:name||null}).eq('organization_id',body.organizationId).eq('id',requireBuilderId(body.graphicId)).select('id').maybeSingle()
+        if(result.error||!result.data)return NextResponse.json({error:'Unable to move artwork into that collection.'},{status:400})
+      }
+      return NextResponse.json({ok:true})
+    }
     if(body.action==='save-graphic'){
       const url=assetUrl(body.url)
       if(new URL(url).hostname!=='xdlgfhoirpcivtxlxmec.supabase.co'||!new URL(url).pathname.startsWith('/storage/v1/object/public/design-assets/artwork/'))throw new Error('Use artwork uploaded through the apparel designer.')

@@ -14,8 +14,8 @@ export default function CustomerDesignReviews({organizationId,campaignId}:{organ
    catch(e){setMessage((e as Error).message)}
    finally{await refresh().catch(e=>setMessage(e.message));setBusy(false)}
  }
- return <section className="agency-card"><header><h2>Custom design reviews</h2><button onClick={()=>void refresh().catch(e=>setMessage(e.message))}>Refresh</button></header>
- <p aria-live="polite">{message}</p>{!rows.length&&<p>No paid custom designs to review.</p>}
+ return <section className="agency-card portal-reviews"><header><h2>Custom design reviews</h2><button onClick={()=>void refresh().catch(e=>setMessage(e.message))}>Refresh</button></header>
+ {message&&<p aria-live="polite">{message}</p>}{!rows.length&&<p>No paid custom designs to review.</p>}
  {rows.map(row=><details key={row.id}><summary>{row.order_name} · {row.proof.garment} · {row.status.replaceAll('_',' ')} · version {row.revision}</summary>
  <p>{row.proof.variant} · Quantity {row.quantity}</p><Proof proof={row.proof}/><a href={row.proof.graphic.url} target="_blank" rel="noreferrer">Open original artwork</a>
  {row.revision_note&&<p>Revision notes: {row.revision_note}</p>}

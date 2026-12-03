@@ -84,9 +84,7 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
     </PortalShell>
   }
 
-  return <PortalShell departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||""} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign}>
-    {!d.collectionOnly&&d.canEditCampaign&&d.campaign&&productBuilderBrand(d.org.slug)&&<CustomerDesignReviews key={d.campaign.id} organizationId={d.organizationId} campaignId={d.campaign.id}/>}
-    <section className="agency-hero">
+  return <PortalShell welcome={<section className="agency-hero">
       <span>Welcome back,</span><h1>{firstName}</h1>
       <div className="agency-hero-tags">
         <b>◎ Viewing Campaign: {d.campaign?.name||"No active campaign"}</b>
@@ -94,7 +92,9 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
         <em>{d.campaign?.status||"No campaign"}</em>
         <em>◉ Shopify data · last sync {d.lastWebhook?.created_at?new Date(d.lastWebhook.created_at).toLocaleString("en-US",{timeZone:"America/Detroit",timeZoneName:"short"}):"not yet received"}</em>
       </div>
-    </section>
+    </section>} departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||""} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign}>
+
+
 
     {isDmdOrganization(d.org)&&<DmdOrdersOverview orders={dmdOrders} error={dmdOrderError}/>}
 
@@ -108,6 +108,7 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
       <div><span>AVAILABLE FOR PAYOUT</span><strong className="green">{money(Number(d.balance.available||0))}</strong><small>collected proceeds after the 35-day campaign hold</small></div>
       <div><span>AWAITING FULFILLMENT</span><strong className="orange">{s.awaiting}</strong><small>Shopify fulfillment status</small></div>
     </section>
+    {!d.collectionOnly&&d.canEditCampaign&&d.campaign&&productBuilderBrand(d.org.slug)&&<CustomerDesignReviews key={d.campaign.id} organizationId={d.organizationId} campaignId={d.campaign.id}/>}
 
     {d.canEditCampaign&&d.campaign&&<CampaignGoalEditor campaignId={d.campaign.id} organizationId={d.organizationId} goalAmount={goal} salesGoalAmount={salesGoal}/>}
 

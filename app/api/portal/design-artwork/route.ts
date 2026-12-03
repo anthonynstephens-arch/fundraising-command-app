@@ -25,7 +25,7 @@ export async function POST(request:Request){
   const key=org+'/'+randomUUID()+'.'+ext
   const upload=await storage.upload(key,bytes,{contentType:'image/'+ext,upsert:false})
   if(upload.error)return fail('Artwork upload failed.',503)
-  const saved=await access.db.from('organization_graphics').insert({organization_id:org,name,url:storage.getPublicUrl(key).data.publicUrl,created_by:access.actorId})
+  const saved=await access.db.from('organization_graphics').insert({organization_id:org,name,collection_name:String(form.get('collectionName')||'').trim()||null,url:storage.getPublicUrl(key).data.publicUrl,created_by:access.actorId})
   if(saved.error){await storage.remove([key]);return fail('Unable to save artwork.',503)}
   return NextResponse.json({ok:true})
 }
