@@ -42,6 +42,8 @@ export async function getPortalData(requestedOrg?:string, requestedCampaign?:str
   if(accessError)throw accessError
   if(accessOrg?.require_details&&accessOrg.details_status!=='approved')redirect('/department-details?org='+organizationId)
 
+  const departmentCheckedAt=Date.now()
+
   const [{data:org},{data:campaigns},{data:payouts},{data:members},{data:pinMembers},{data:allOrgs},{data:lastWebhook}]=await Promise.all([
     db.from("organizations").select("*").eq("id",organizationId).maybeSingle(),
     db.from("campaigns").select("*").eq("organization_id",organizationId).order("created_at",{ascending:false}),
@@ -128,7 +130,7 @@ export async function getPortalData(requestedOrg?:string, requestedCampaign?:str
   }
 
   return {
-    db,user:portalUser,pinSession,collectionOnly,platform:!!platform,organizationId,org,campaigns:allCampaigns,campaign:selectedCampaign,
+    departmentCheckedAt:org.is_active ? departmentCheckedAt : undefined,db,user:portalUser,pinSession,collectionOnly,platform:!!platform,organizationId,org,campaigns:allCampaigns,campaign:selectedCampaign,
     orders:campaignOrders,items:campaignItems,products,payouts:campaignPayouts,payoutRequests:payoutRequests||[],members:members||[],pinMembers:pinMembers||[],allOrgs:allOrgs||[],
     balance,memberRole,canManage,canEditCampaign,canEditStorefront,canEditContributions,userMap,lastWebhook:collectionSync?.last_synced_at ? {created_at:collectionSync.last_synced_at} : null
   }

@@ -3,7 +3,7 @@ import {useEffect,useState} from 'react'
 import {usePathname,useRouter} from 'next/navigation'
 
 // Recheck existing tabs as well as fresh navigation; do not render cached sales while checking.
-export default function DepartmentPortalGate({organizationId,children}:{organizationId:string;children:React.ReactNode}){
+export default function DepartmentPortalGate({organizationId,checkedAt,children}:{organizationId:string;checkedAt?:number;children:React.ReactNode}){
  const router=useRouter(),path=usePathname()
  const [state,setState]=useState<{org:string;path:string;status:'checking'|'open'|'locked'|'error'}>({org:organizationId,path,status:'checking'})
  const [retry,setRetry]=useState(0)
@@ -34,8 +34,14 @@ export default function DepartmentPortalGate({organizationId,children}:{organiza
  if(!organizationId)return <>{children}</>
  const status=state.org===organizationId&&state.path===path?state.status:'checking'
  if(status==='open')return <>{children}</>
+ if(status==='checking'){
+   // A dynamic portal response has already checked this department on the server.
+   // Older route payloads wait for the uncached check before showing private data.
+   const age=checkedAt===undefined?Infinity:Date.now()-checkedAt
+   return age>=0&&age<10000?<>{children}</>:null
+ }
  return <main style={{maxWidth:800,margin:'40px auto',padding:24}}><section className="agency-card pe-card" role="status">
- <h1>{status==='locked'?'Department details required':status==='error'?'Unable to verify department access':'Checking department access…'}</h1>
- {status==='locked'?<><p>Complete your payment details and contacts. Sales, orders, reports and payouts remain locked until Detroit Decal &amp; Apparel accepts your submission.</p><a className="pe-button" href={'/department-details?org='+encodeURIComponent(organizationId)}>Complete required details</a></>:status==='error'?<><p>Please reconnect and try again to open the department portal.</p><button className="pe-button" onClick={()=>setRetry(v=>v+1)}>Try again</button></>:<p>Please wait while we check your department’s requirements.</p>}
+ <h1>{status==='locked'?'Department details required':'Unable to verify department access'}</h1>
+ {status==='locked'?<><p>Complete your payment details and contacts. Sales, orders, reports and payouts remain locked until Detroit Decal &amp; Apparel accepts your submission.</p><a className="pe-button" href={'/department-details?org='+encodeURIComponent(organizationId)}>Complete required details</a></>:<><p>Please reconnect and try again to open the department portal.</p><button className="pe-button" onClick={()=>setRetry(v=>v+1)}>Try again</button></>}
  </section></main>
 }

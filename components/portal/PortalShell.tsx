@@ -18,7 +18,7 @@ const nav=[
   ["Agency Contacts","/portal/contacts","♙"],["Notifications","/portal/notifications","◉"],["Help","/portal/help","?"],["Account Settings","/portal/settings","⚙"],
 ]
 
-export default function PortalShell({children,org,campaign,campaigns,userEmail,organizationId,platform,lastSynced,pinAccess=false,collectionOnly=false,canEditCampaign=false}:{children:React.ReactNode;org:any;campaign:any;campaigns:any[];userEmail:string;organizationId:string;platform:boolean;lastSynced?:string|null;pinAccess?:boolean;collectionOnly?:boolean;canEditCampaign?:boolean}){
+export default function PortalShell({children,departmentCheckedAt,org,campaign,campaigns,userEmail,organizationId,platform,lastSynced,pinAccess=false,collectionOnly=false,canEditCampaign=false}:{children:React.ReactNode;departmentCheckedAt?:number;org:any;campaign:any;campaigns:any[];userEmail:string;organizationId:string;platform:boolean;lastSynced?:string|null;pinAccess?:boolean;collectionOnly?:boolean;canEditCampaign?:boolean}){
   const dmd=isDmdOrganization(org)
   const plymouth=org?.slug === "plymouth-township-fire-department"
   const macac=org?.slug === "macac"
@@ -53,7 +53,7 @@ export default function PortalShell({children,org,campaign,campaigns,userEmail,o
     router.refresh()
   }
 
-  return <DepartmentPortalGate organizationId={organizationId}><div className={"agency-shell"+(plymouth?" plymouth-theme":macac||emmett?" macac-theme":dmd?" dmd-theme":"")}>
+  return <DepartmentPortalGate organizationId={organizationId} checkedAt={departmentCheckedAt}><div className={"agency-shell"+(plymouth?" plymouth-theme":macac||emmett?" macac-theme":dmd?" dmd-theme":"")}>
     <aside className="agency-sidebar">
       <div className="agency-sidebar-head">
         <button className="agency-menu-toggle" type="button" aria-expanded={menuOpen} aria-controls="agency-navigation" onClick={()=>setMenuOpen(open=>!open)}><span aria-hidden="true">{menuOpen?"×":"☰"}</span> Menu</button>
