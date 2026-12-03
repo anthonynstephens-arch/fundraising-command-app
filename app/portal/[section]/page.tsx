@@ -28,7 +28,7 @@ export const dynamic="force-dynamic"
 export default async function PortalSection({params,searchParams}:{params:Promise<{section:string}>;searchParams:Promise<{org?:string;campaign?:string}>}){
   const {section}=await params
   const {org,campaign}=await searchParams
-  const d=await getPortalData(org,campaign)
+  const d=await getPortalData(org,campaign,section)
   if(!d.collectionOnly&&d.org.slug==='britton-mane')redirect('/designers/britton-mane'+(section==='notifications'?'#notifications':section==='payouts'?'#payments':section==='orders'||section==='sales'?'#sales':''))
   if(d.collectionOnly&&!['sales','orders','products','progress','reports','help'].includes(section))redirect('/portal?org='+d.organizationId+'&campaign='+d.campaign?.id)
   const s=portalStats(d)

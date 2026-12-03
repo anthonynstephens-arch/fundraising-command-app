@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getPortalPinSession } from "@/lib/pin-auth"
 
-export async function getPortalData(requestedOrg?:string, requestedCampaign?:string){
+export async function getPortalData(requestedOrg?:string, requestedCampaign?:string, section="overview"){
   const auth=await createClient()
   const [{data:{user}},savedPinSession]=await Promise.all([
     auth.auth.getUser(),
@@ -66,9 +66,11 @@ export async function getPortalData(requestedOrg?:string, requestedCampaign?:str
     null
 
   const campaignId=selectedCampaign?.id||null
-  const {data:collectionSync}=campaignId ? await db.from('campaign_shopify_collections').select('last_synced_at').eq('campaign_id',campaignId).order('last_synced_at',{ascending:false}).limit(1).maybeSingle() : {data:null}
-  let products:any[]=[]
-  if(campaignId){
+  const needsReports=!["product-builder","proofs","contacts","marketing","notifications","settings","help"].includes(section)
+  const syncQuery=campaignId ? db.from('campaign_shopify_collections').select('last_synced_at').eq('campaign_id',campaignId).order('last_synced_at',{ascending:false}).limit(1).maybeSingle() : {data:null}
+  async function loadProducts(){
+  const products:any[]=[]
+  if(campaignId && needsReports){
     for(let from=0;;from+=1000){
       const {data,error}=await db.from("campaign_products").select("*").eq("campaign_id",campaignId).order("id").range(from,from+999)
       if(error)throw error
@@ -77,9 +79,12 @@ export async function getPortalData(requestedOrg?:string, requestedCampaign?:str
     }
   }
 
+  return products
+  }
+  async function loadItems(){
   // Scope in the database and paginate: historical imports can exceed the default row cap.
   const items:any[]=[]
-  if(campaignId){
+  if(campaignId && needsReports){
     for(let from=0;;from+=500){
       const query=db.from("order_items")
         .select(org.organization_type==='designer'?"*,campaign_products!inner(campaign_id),orders!inner(id,placed_at,status,customer_first_name,shipping_city,shipping_province)":"*,campaign_products!inner(campaign_id),orders!inner(*)")
@@ -92,7 +97,14 @@ export async function getPortalData(requestedOrg?:string, requestedCampaign?:str
       if((data||[]).length<500)break
     }
   }
-  products=products.filter((p:any)=>p.is_active)
+  return items
+  }
+  const [{data:collectionSync}, productRows, items, {data:payoutRequests}, balanceResult]=await Promise.all([
+    syncQuery,loadProducts(),loadItems(),
+    campaignId && (section==='overview'||section==='payouts')?db.from("payout_requests").select("*").eq("campaign_id",campaignId).order("requested_at",{ascending:false}):{data:[]},
+    campaignId && (section==='overview'||section==='payouts')?db.rpc('station_collection_balance',{target_campaign:campaignId}):{data:[],error:null}
+  ])
+  const products=productRows.filter((p:any)=>p.is_active)
   const visibleItems=items.filter((i:any)=>inReportingPeriod(i.orders.placed_at,org.reporting_start_date)&&!isDmdSampleOrder(organizationId,i.orders.shopify_order_number))
   const orderMap=new Map<string,any>()
   for(const item of visibleItems)orderMap.set(item.orders.id,item.orders)
@@ -101,9 +113,6 @@ export async function getPortalData(requestedOrg?:string, requestedCampaign?:str
   const campaignItems=visibleItems.filter((i:any)=>i.orders.status!=="cancelled").map(({orders,campaign_products,...item}:any)=>item)
 
   const campaignPayouts=(payouts||[]).filter((p:any)=>!campaignId||p.campaign_id===campaignId)
-  const {data:payoutRequests}=campaignId?await db.from("payout_requests").select("*").eq("campaign_id",campaignId).order("requested_at",{ascending:false}):{data:[] as any[]}
-
-  const balanceResult=campaignId?await db.rpc('station_collection_balance',{target_campaign:campaignId}):{data:[],error:null}
   if(balanceResult.error)throw balanceResult.error
   const balance=balanceResult.data?.[0]||{earned:0,available:0,pending:0,paid:0}
   const memberRole=context.role
@@ -113,7 +122,7 @@ export async function getPortalData(requestedOrg?:string, requestedCampaign?:str
   const canEditStorefront=!collectionOnly&&(!!platform||!!memberRole)
   const canEditContributions=!!platform||memberRole==="owner"
   const userMap=new Map<string,string>()
-  if(canManage){
+  if(canManage && section==="overview" && members?.length){
     let page=1
     for(let i=0;i<10;i++){
       const {data}=await db.auth.admin.listUsers({page,perPage:1000})

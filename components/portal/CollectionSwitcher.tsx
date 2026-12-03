@@ -1,16 +1,19 @@
 'use client'
-import {useEffect,useState} from 'react'
+import {useRouter} from 'next/navigation'
+import {useEffect,useState,useTransition} from 'react'
 type Collection={id:string;name:string;organizationId:string;organizationName:string}
 export default function CollectionSwitcher({campaignId}:{campaignId?:string}) {
+ const router=useRouter()
+ const [pending,startTransition]=useTransition()
  const [collections,setCollections]=useState<Collection[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState('')
  useEffect(()=>{let alive=true;fetch('/api/portal/collections',{cache:'no-store'}).then(async r=>{if(!r.ok)throw new Error('Unable to load your collections.');return r.json()}).then(d=>{if(alive)setCollections(d.collections||[])}).catch(e=>{if(alive)setError(e.message)});return()=>{alive=false}},[])
- async function change(id:string){setBusy(true);setError('');try{const r=await fetch('/api/portal/collections',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({campaignId:id})});const d=await r.json();if(!r.ok)throw new Error(d.error);window.location.assign(d.url)}catch(e){setError(e instanceof Error?e.message:'Unable to switch.');setBusy(false)}}
+ async function change(id:string){setBusy(true);setError('');try{const r=await fetch('/api/portal/collections',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({campaignId:id})});const d=await r.json();if(!r.ok)throw new Error(d.error);startTransition(()=>router.push(d.url));setBusy(false)}catch(e){setError(e instanceof Error?e.message:'Unable to switch.');setBusy(false)}}
  if(collections.length<2)return error?<p role="alert">{error}</p>:null
  const multipleOrganizations=new Set(collections.map(c=>c.organizationId)).size>1
  return <section className="portal-collection-picker" aria-label="My collections">
    <h2>My collections</h2>
-   <div className="portal-collection-buttons" role="group" aria-label="Switch assigned collection" aria-busy={busy}>
-     {collections.map(c=><button key={c.id} type="button" aria-pressed={campaignId===c.id} disabled={busy} onClick={()=>{if(campaignId!==c.id)void change(c.id)}}>
+   <div className="portal-collection-buttons" role="group" aria-label="Switch assigned collection" aria-busy={busy||pending}>
+     {collections.map(c=><button key={c.id} type="button" aria-pressed={campaignId===c.id} disabled={busy||pending} onClick={()=>{if(campaignId!==c.id)void change(c.id)}}>
        {multipleOrganizations&&<small>{c.organizationName}</small>}
        <span>{c.name}</span>
      </button>)}
