@@ -1,3 +1,4 @@
+import {processDesignOrder} from '@/lib/customer-design/fulfillment'
 import { saveOrderStatus } from '@/lib/shopify/sync-order-status'
 import crypto from 'crypto'
 import { NextResponse } from 'next/server'
@@ -153,6 +154,15 @@ export async function POST(
       { error: 'Invalid JSON' },
       { status: 400 }
     )
+  }
+
+  // Run before event deduplication so Shopify can retry while routing is pending.
+  if (topic === 'orders/create' || topic === 'orders/updated' || topic === 'orders/paid') {
+    try { await processDesignOrder(payload) }
+    catch (error) {
+      console.error('Custom design fulfillment hold pending',error)
+      return NextResponse.json({error:'Design hold pending.'},{status:503})
+    }
   }
 
   const supabase =

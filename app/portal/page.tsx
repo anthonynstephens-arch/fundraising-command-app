@@ -1,3 +1,5 @@
+import CustomerDesignReviews from '@/components/portal/CustomerDesignReviews'
+import {productBuilderBrand} from '@/lib/branding/product-builder'
 import ReportsTool from "@/components/portal/ReportsTool"
 import OrdersExplorer from "@/components/portal/OrdersExplorer"
 import { redirect } from 'next/navigation'
@@ -83,6 +85,7 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
   }
 
   return <PortalShell org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||""} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign}>
+    {!d.collectionOnly&&d.canEditCampaign&&d.campaign&&productBuilderBrand(d.org.slug)&&<CustomerDesignReviews key={d.campaign.id} organizationId={d.organizationId} campaignId={d.campaign.id}/>}
     <section className="agency-hero">
       <span>Welcome back,</span><h1>{firstName}</h1>
       <div className="agency-hero-tags">
