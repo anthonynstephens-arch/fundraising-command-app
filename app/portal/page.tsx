@@ -92,10 +92,10 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
     const cards=[
       {label:'Awaiting fulfillment',value:String(s.awaiting),detail:'View orders awaiting production or shipment',href:'/portal/orders',tone:'blue',icon:'◇'},
       {label:'Total orders',value:String(d.orders.length),detail:'View collection orders',href:'/portal/orders',tone:'teal',icon:'▦'},
-      {label:'Gross sales',value:money(s.gross),detail:'View sales activity',href:'/portal/sales',tone:'purple',icon:'↗'},
+      {label:'Gross sales',value:money(s.gross),detail:'View sales activity',href:'/portal/sales',tone:'purple',icon:'$'},
       {label:'Net eligible sales',value:money(s.eligible),detail:'Sales after item refunds',href:'/portal/reports',tone:'blue',icon:'▥'},
       {label:'Fundraising proceeds',value:money(s.raised),detail:'Estimated collection earnings',href:'/portal/payouts',tone:'teal',icon:'◎'},
-      {label:'Available for payout',value:money(Number(d.balance.available||0)),detail:'View balance and payout requests',href:'/portal/payouts',tone:'green',icon:'↗'},
+      {label:'Available for payout',value:money(Number(d.balance.available||0)),detail:'View balance and payout requests',href:'/portal/payouts',tone:'green',icon:'$'},
       {label:'Items sold',value:String(s.units),detail:'View products in this collection',href:'/portal/products',tone:'purple',icon:'◈'},
       {label:'Average order value',value:money(s.avg),detail:'View sales reporting',href:'/portal/reports',tone:'blue',icon:'▥'},
     ]
@@ -107,7 +107,7 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
         {!d.collectionOnly&&d.canEditCampaign&&d.campaign&&<OverviewApprovalCard organizationId={d.organizationId} campaignId={d.campaign.id}/>}
         {cards.map(card=><Link key={card.label} href={destination(card.href)} className={'overview-card tone-'+card.tone}>
           <div className="overview-card-top"><span>{card.label}</span><i aria-hidden="true">{card.icon}</i></div>
-          <strong>{card.value}</strong><div className="overview-card-bottom"><span>{card.detail}</span><span aria-hidden="true">↗</span></div>
+          <strong>{card.value}</strong><div className="overview-card-bottom"><span>{card.detail}</span><span className="overview-card-arrow" aria-hidden="true"/></div>
         </Link>)}
       </section>
     </PortalShell>
