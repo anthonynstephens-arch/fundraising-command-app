@@ -62,17 +62,21 @@ export default function PortalShell({children,welcome,greetingName,departmentChe
     router.refresh()
   }
 
-  return <DepartmentPortalGate organizationId={organizationId} checkedAt={departmentCheckedAt}><div className={"agency-shell"+(manakoa?" partner-shell":"")+(plymouth?" plymouth-theme":macac||emmett?" macac-theme":dmd?" dmd-theme":"")}>
-    <aside className="agency-sidebar">
-      <div className="agency-sidebar-head">
+  const brandHeader = <div role={manakoa?"banner":undefined} className={manakoa?"agency-sidebar-head partner-main-header":"agency-sidebar-head"}>
         <button className="agency-menu-toggle" type="button" aria-expanded={menuOpen} aria-controls="agency-navigation" onClick={()=>setMenuOpen(open=>!open)}><span aria-hidden="true">{menuOpen?"×":"☰"}</span> Menu</button>
         <div className="agency-wordmark">
-          <strong>{manakoa ? <div className="partner-sidebar-brand">{org.logo_url?<img src={org.logo_url} alt={org.name}/>:<span>{org.name}</span>}<small>Agency Portal</small></div> : plymouth ? <span className="plymouth-wordmark">{org.logo_url&&<img src={org.logo_url} alt=""/>}<span>PLYMOUTH TOWNSHIP<small>FIRE DEPARTMENT</small></span></span> : macac ? <span className="macac-portal-wordmark"><img src="/brand/macac/logo-white.png" alt="MACAC — Michigan Association for College Admission Counseling" className="macac-official-logo" /><small>MEMBER PORTAL</small></span> : emmett ? <span className="plymouth-wordmark">{org.logo_url&&<img src={org.logo_url} alt=""/>}<span>EMMETT TOWNSHIP<small>DEPT. OF PUBLIC SAFETY</small></span></span> : dmd ? <img className="dmd-portal-logo" src={DMD_LOGO} alt="Detroit Metropolitan Dance"/> : stationMode ? <img src="/brand/firestation-command.webp" alt="Firestation Command" style={{width:"100%",maxWidth:200,height:"auto",display:"block",marginBottom:10}} /> : <><span className="agency-desktop-wordmark"><span className="agency-brand-mark">F</span> Fundraiser Command</span><Image className="agency-mobile-wordmark" src="/brand/fundraiser-command-header.webp" alt="Fundraiser Command" width={678} height={203} priority /></>}</strong>
+          <strong>{manakoa ? <div className="partner-sidebar-brand">{org.logo_url?<img src={org.logo_url} alt={org.name}/>:<span>{org.name}</span>}</div> : plymouth ? <span className="plymouth-wordmark">{org.logo_url&&<img src={org.logo_url} alt=""/>}<span>PLYMOUTH TOWNSHIP<small>FIRE DEPARTMENT</small></span></span> : macac ? <span className="macac-portal-wordmark"><img src="/brand/macac/logo-white.png" alt="MACAC — Michigan Association for College Admission Counseling" className="macac-official-logo" /><small>MEMBER PORTAL</small></span> : emmett ? <span className="plymouth-wordmark">{org.logo_url&&<img src={org.logo_url} alt=""/>}<span>EMMETT TOWNSHIP<small>DEPT. OF PUBLIC SAFETY</small></span></span> : dmd ? <img className="dmd-portal-logo" src={DMD_LOGO} alt="Detroit Metropolitan Dance"/> : stationMode ? <img src="/brand/firestation-command.webp" alt="Firestation Command" style={{width:"100%",maxWidth:200,height:"auto",display:"block",marginBottom:10}} /> : <><span className="agency-desktop-wordmark"><span className="agency-brand-mark">F</span> Fundraiser Command</span><Image className="agency-mobile-wordmark" src="/brand/fundraiser-command-header.webp" alt="Fundraiser Command" width={678} height={203} priority /></>}</strong>
           {!manakoa&&!dmd && !macac && !emmett && !plymouth && <span className="agency-wordmark-byline">DETROIT DECAL & APPAREL</span>}
         </div>
+        {manakoa&&<div className="partner-header-viewing"><CollectionSwitcher dropdown compact organizationId={organizationId} campaignId={campaign?.id} currentName={campaign?.name}/></div>}
         {manakoa&&!collectionOnly&&<div className="partner-brand-notifications"><NotificationInbox organizationId={organizationId}/></div>}
         {!manakoa&&<div className="agency-mobile-account"><div className="agency-avatar" title={userEmail}>{(userEmail||"U").slice(0,2).toUpperCase()}</div><button type="button" onClick={signOut}>Sign out</button></div>}
       </div>
+
+  return <DepartmentPortalGate organizationId={organizationId} checkedAt={departmentCheckedAt}><div className={"agency-shell"+(manakoa?" partner-shell":"")+(plymouth?" plymouth-theme":macac||emmett?" macac-theme":dmd?" dmd-theme":"")}>
+    {manakoa&&brandHeader}
+    <aside className="agency-sidebar">
+      {!manakoa&&brandHeader}
       <nav id="agency-navigation" className={menuOpen?"mobile-open":""}>
         {navigation.map(([label,href,icon])=>{
           const active=href.startsWith("/station") ? path===href : href==="/portal"?path==="/portal":path.startsWith(href)
@@ -94,8 +98,8 @@ export default function PortalShell({children,welcome,greetingName,departmentChe
     </aside>
 
     <div className="agency-workspace">
-      <header className="agency-topbar">
-        {manakoa?<div className="partner-top-context"><p>Welcome back, <strong>{displayName}</strong></p><CollectionSwitcher dropdown organizationId={organizationId} campaignId={campaign?.id} currentName={campaign?.name}/></div>:<>        <div className="agency-org">
+      {!manakoa&&<header className="agency-topbar">
+        <>        <div className="agency-org">
           <div className="agency-org-logo">{macac?<span className="macac-mini-mark">M</span>:dmd?<img src={DMD_MONOGRAM} alt=""/>:org.logo_url?<img src={org.logo_url} alt=""/>:<span>FC</span>}</div>
           <div><strong>{org.name}</strong><span>{dmd || macac || emmett ? "Merchandise Portal" : stationMode ? "Station Portal" : "Agency Portal"}</span></div>
         </div>
@@ -105,8 +109,8 @@ export default function PortalShell({children,welcome,greetingName,departmentChe
           <div className="agency-avatar" title={userEmail}>{(userEmail||"U").slice(0,2).toUpperCase()}</div>
           <button type="button" className="agency-signout" onClick={signOut}>Sign out</button>
         </div>}
-      </header>
-      <main className="agency-content">{welcome}{!manakoa&&!welcome&&path!=="/portal/design-approvals"&&<CollectionSwitcher campaignId={campaign?.id}/>}{!manakoa&&!welcome&&!dmd && path!=="/portal/design-approvals" && <p className="fc-note">Reporting period: {org.reporting_start_date || "All history"} through today · Detroit time</p>}{children}</main>
+      </header>}
+      <main className="agency-content">{manakoa&&path==='/portal'&&<section className="partner-welcome-card" aria-label="Welcome"><div><p>Welcome back, <strong>{displayName}</strong></p><span>Here’s what’s happening in your store.</span></div><span className="partner-welcome-spark" aria-hidden="true">✦</span></section>}{welcome}{!manakoa&&!welcome&&path!=="/portal/design-approvals"&&<CollectionSwitcher campaignId={campaign?.id}/>}{!manakoa&&!welcome&&!dmd && path!=="/portal/design-approvals" && <p className="fc-note">Reporting period: {org.reporting_start_date || "All history"} through today · Detroit time</p>}{children}</main>
     </div>
     {path!=="/portal/design-approvals"&&!collectionOnly&&organizationId&&<PortalOnboarding organizationId={organizationId} query={q}/>}
   </div></DepartmentPortalGate>
