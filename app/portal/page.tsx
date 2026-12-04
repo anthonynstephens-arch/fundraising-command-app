@@ -1,5 +1,5 @@
 import OverviewApprovalCard from '@/components/portal/OverviewApprovalCard'
-import CollectionSwitcher from '@/components/portal/CollectionSwitcher'
+import OverviewOperations from '@/components/portal/OverviewOperations'
 import '@/components/portal/overview.css'
 import {productBuilderBrand} from '@/lib/branding/product-builder'
 import ReportsTool from "@/components/portal/ReportsTool"
@@ -99,16 +99,17 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
       {label:'Items sold',value:String(s.units),detail:'View products in this collection',href:'/portal/products',tone:'purple',icon:'◈'},
       {label:'Average order value',value:money(s.avg),detail:'View sales reporting',href:'/portal/reports',tone:'blue',icon:'▥'},
     ]
-    return <PortalShell welcome={<section className="overview-welcome">
-      <div className="overview-greeting"><h1><span>Welcome back,</span><span>{firstName}</span></h1></div>
-      <CollectionSwitcher campaignId={d.campaign?.id} organizationId={d.organizationId} inHeader currentName={d.campaign?.name}/>
-    </section>} departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||''} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign}>
+    return <PortalShell greetingName={firstName} departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||''} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign}>
       <section className="overview-cards" aria-label="Collection overview">
         {!d.collectionOnly&&d.canEditCampaign&&d.campaign&&<OverviewApprovalCard organizationId={d.organizationId} campaignId={d.campaign.id}/>}
         {cards.map(card=><Link key={card.label} href={destination(card.href)} className={'overview-card tone-'+card.tone}>
           <div className="overview-card-top"><span>{card.label}</span><i aria-hidden="true">{card.icon}</i></div>
           <strong>{card.value}</strong><div className="overview-card-bottom"><span>{card.detail}</span><span className="overview-card-arrow" aria-hidden="true"/></div>
         </Link>)}
+      </section>
+      <section className="overview-chart-grid" aria-label="Collection activity charts">
+        <PortalMetricChart data={series} title="Sales and proceeds" subtitle="Daily collection activity"/>
+        <OverviewOperations organizationId={d.organizationId} campaignId={d.campaign?.id||''} awaiting={s.awaiting} completed={d.orders.filter((o:any)=>['shipped','fulfilled','delivered'].includes(orderFulfillment(o))).length}/>
       </section>
     </PortalShell>
   }
