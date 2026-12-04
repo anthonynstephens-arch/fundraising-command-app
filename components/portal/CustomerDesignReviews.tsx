@@ -14,7 +14,12 @@ export default function CustomerDesignReviews({organizationId,campaignId,initial
    if(d.missingScopes?.length)setMessage('Store connection needs permission to release production holds.')
    setLoading(false)
  },[endpoint])
- useEffect(()=>{setRows([]);setLoading(true);void refresh().catch(e=>{setMessage(e.message);setLoading(false)})},[refresh])
+ useEffect(()=>{
+   setRows([]);setLoading(true)
+   void refresh().catch(e=>{setMessage(e.message);setLoading(false)})
+   const timer=setInterval(()=>{if(!document.hidden)void refresh().catch(()=>{})},60000)
+   return()=>clearInterval(timer)
+ },[refresh])
  async function decide(row:any,action:string,changes=''){
    setBusy(row.id);setMessage('')
    try{
