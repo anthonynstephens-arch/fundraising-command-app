@@ -8,7 +8,7 @@ function check(result:any){
 export async function reconcileDesign(row:any){
   const db=createAdminClient()
   if(!row.draft_order_id)return
-  const result=await shopifyGraphQL(`query($id:ID!){draftOrder(id:$id){order{id name cancelledAt displayFinancialStatus lineItems(first:10){nodes{id variant{id} customAttributes{key value}}}}}}`,{id:row.draft_order_id})
+  const result=await shopifyGraphQL(`query($id:ID!){draftOrder(id:$id){order{id name email phone shippingAddress{name city province} cancelledAt displayFinancialStatus lineItems(first:10){nodes{id variant{id} customAttributes{key value}}}}}}`,{id:row.draft_order_id})
   const order=result.draftOrder?.order
   if(!order||order.cancelledAt||order.displayFinancialStatus!=='PAID'){
     if(row.status==='approved')throw Error('Order is no longer eligible for production.')
@@ -36,7 +36,7 @@ export async function reconcileDesign(row:any){
     }
   }
   if(row.status==='awaiting_payment'){
-    const {error}=await db.from('customer_design_reviews').update({status:'pending_review',shopify_order_id:order.id,shopify_line_id:line.id,order_name:order.name,updated_at:new Date().toISOString()}).eq('id',row.id).eq('status','awaiting_payment')
+    const {error}=await db.from('customer_design_reviews').update({status:'pending_review',proof:{...row.proof,customer:{name:order.shippingAddress?.name||order.email||'Customer',email:order.email,phone:order.phone,address:order.shippingAddress}},shopify_order_id:order.id,shopify_line_id:line.id,order_name:order.name,updated_at:new Date().toISOString()}).eq('id',row.id).eq('status','awaiting_payment')
     if(error)throw error
   }else if(row.status==='approved'){
     const {error}=await db.from('customer_design_reviews').update({hold_released:true}).eq('id',row.id).eq('status','approved')
