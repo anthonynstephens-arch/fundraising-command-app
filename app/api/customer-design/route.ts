@@ -20,6 +20,7 @@ export async function POST(req:Request){
     const b=await req.json(),store=await designStore(b.slug)
     if(!store)return fail('Store unavailable.',403)
     const db=createAdminClient()
+    if(b.printWidth!==undefined&&(typeof b.printWidth!=='number'||!Number.isFinite(b.printWidth)||b.printWidth<0.25||b.printWidth>24||Math.round(b.printWidth*100)/100!==b.printWidth))return fail('Choose a print width between 0.25 and 24 inches, with up to two decimal places.')
     if(b.placement!==undefined&&!Object.hasOwn(placements,b.placement))return fail('Choose a valid garment placement.')
     if(b.token){
       const {data:row,error}=await db.from('customer_design_reviews').select('id,status,revision,revision_note,proof,quantity').eq('campaign_id',store.id).eq('customer_token_hash',hash(String(b.token))).maybeSingle()
@@ -29,13 +30,15 @@ export async function POST(req:Request){
       if(row.status!=='revision_requested'||b.revision!==row.revision)return fail('Refresh to see the current proof.',409)
       const graphic=(await graphicsFor(store.organization_id)).find(g=>g.id===b.graphicId)
       if(!graphic)return fail('Choose an approved graphic.')
-      if(b.placement)graphic.garment_placement=b.placement
+      if(b.printWidth!==undefined)graphic.print_width_inches=b.printWidth
+    if(b.placement)graphic.garment_placement=b.placement
       const {data,error:updateError}=await db.from('customer_design_reviews').update({proof:{...row.proof,graphic},graphic_id:graphic.id,status:'pending_review',revision:row.revision+1,updated_at:new Date().toISOString()}).eq('id',row.id).eq('revision',row.revision).eq('status','revision_requested').select('id').maybeSingle()
       if(updateError)throw updateError
       return data?NextResponse.json({ok:true}):fail('Proof already updated.',409)
     }
     const graphic=(await graphicsFor(store.organization_id)).find(g=>g.id===b.graphicId)
     if(!graphic||!Number.isInteger(b.quantity)||b.quantity<1||b.quantity>100)return fail('Choose valid artwork and quantity.')
+    if(b.printWidth!==undefined)graphic.print_width_inches=b.printWidth
     if(b.placement)graphic.garment_placement=b.placement
     const garment=await garmentOptions(b.productId),variant=garment.variants.find(v=>v.id===b.variantId)
     if(!variant||variant.price!==b.price)return fail('Refresh garment options to confirm the current price.',409)
