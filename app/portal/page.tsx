@@ -101,7 +101,7 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
     ]
     return <PortalShell welcome={<section className="overview-welcome">
       <div className="overview-greeting"><h1><span>Welcome back,</span><span>{firstName}</span></h1></div>
-      <CollectionSwitcher campaignId={d.campaign?.id} inHeader currentName={d.campaign?.name}/>
+      <CollectionSwitcher campaignId={d.campaign?.id} organizationId={d.organizationId} inHeader currentName={d.campaign?.name}/>
     </section>} departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||''} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign}>
       <section className="overview-cards" aria-label="Collection overview">
         {!d.collectionOnly&&d.canEditCampaign&&d.campaign&&<OverviewApprovalCard organizationId={d.organizationId} campaignId={d.campaign.id}/>}
