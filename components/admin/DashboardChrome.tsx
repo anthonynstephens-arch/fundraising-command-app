@@ -1,5 +1,6 @@
 "use client"
 
+import ViewAsControls from "@/components/portal/ViewAsControls"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 
@@ -42,6 +43,7 @@ export default function DashboardChrome({ children, showActivity=false }: { chil
           })}
         </nav>
 
+        <ViewAsControls launcher/>
         <div className="fc-nav-label">PREVIEW</div>
         <nav className="fc-app-nav">
           <Link href={pathname.startsWith("/dashboard/stations") ? "/station" : "/portal"} target="_blank">{pathname.startsWith("/dashboard/stations") ? "Station Portal ↗" : "Department Portal ↗"}</Link>
@@ -61,7 +63,7 @@ export default function DashboardChrome({ children, showActivity=false }: { chil
         </div>
         <details className="fc-mobile-menu" key={pathname}>
           <summary>☰ <span>Menu</span></summary>
-          <nav aria-label="Mobile platform administration">
+          <nav aria-label="Mobile platform administration"><ViewAsControls launcher/>
             {navigation.map((item) => {
               const active = item.exact ? pathname === item.href : pathname.startsWith(item.href)
               return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined}>{item.label}</Link>
