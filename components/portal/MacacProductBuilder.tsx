@@ -1,4 +1,5 @@
 'use client'
+import FeaturedDesignerProducts from './FeaturedDesignerProducts'
 import {useEffect,useRef,useState} from 'react'
 import {STUDIO_ORIGIN,catalogImageUrl} from '@/lib/portal/product-builder'
 import {recordActivity} from '@/lib/activity/client'
@@ -41,7 +42,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
             setArtworkVersion(version=>version+1)
           }
           const data=await json('/api/portal/product-builder?'+context+'&graphics=1')
-          popup.current?.postMessage({type:'fc:graphics',nonce:nonce.current,graphics:data.graphics},STUDIO_ORIGIN)
+          popup.current?.postMessage({type:'fc:graphics',nonce:nonce.current,graphics:data.graphics,featuredProductIds:data.featuredProductIds},STUDIO_ORIGIN)
         }catch(error){popup.current?.postMessage({type:'fc:graphics-error',nonce:nonce.current,error:(error as Error).message},STUDIO_ORIGIN)}
         return
       }
@@ -107,10 +108,11 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
   return <div className="macac-builder">
     <div className="agency-page-head"><div><h1>Apparel Designer</h1><p>Use our Design Studio to build your artwork, then save and publish merchandise to the {storeName} store.</p></div></div>
     <nav className="mb-workspace-tabs" aria-label="Designer sections">
-      {[['create','Create a product'],['artwork','Approved artwork'],['products','Created products']].map(([id,label])=><button key={id} type="button" aria-current={tab===id?'page':undefined} onClick={()=>setTab(id)}>{label}</button>)}
+      {[['create','Create a product'],['artwork','Approved artwork'],['products','Created products'],['featured','Featured items']].map(([id,label])=><button key={id} type="button" aria-current={tab===id?'page':undefined} onClick={()=>setTab(id)}>{label}</button>)}
     </nav>
     {!!missingScopes.length&&<div role="alert" className="mb-message"><strong>Shopify connection setup required</strong><p>Detroit Decal & Apparel needs to finish the store permissions for creating and publishing products. You can browse garments, customize designs, and calculate pricing while the connection is completed.</p><button type="button" disabled={!!busy} onClick={()=>void refresh(true).catch(e=>setMessage(e.message))}>Recheck store connection</button></div>}
     <p role="status" aria-live="polite" className="mb-message">{message}</p>
+    {tab==='featured'&&<FeaturedDesignerProducts organizationId={organizationId} campaignId={campaignId}/>}
     <div hidden={tab!=='artwork'}><StoreDesignerArtwork autoPublish={storeName==="Play Manakoa"} organizationId={organizationId} campaignId={campaignId} refreshVersion={artworkVersion}/></div>
     <div hidden={tab!=='create'}>
     <ol className="mb-steps"><li>1. Choose a garment</li><li>2. Customize & review</li><li>3. Price & publish</li></ol>
