@@ -1,3 +1,4 @@
+import {viewAsIdentity} from "@/lib/portal/view-as"
 import { createHash } from "crypto"
 import { cookies } from "next/headers"
 import { createAdminClient } from "@/lib/supabase/admin"
@@ -21,12 +22,13 @@ export type PortalPinSession = {
 }
 
 export async function getPortalPinSession({ allowPendingPinChange = false, includeCollectionAccess = false } = {}): Promise<PortalPinSession | null> {
+  const preview=await viewAsIdentity()
   const token = (await cookies()).get(PIN_COOKIE)?.value
-  if (!token) return null
+  if (!token&&!preview?.pin) return null
 
-  const tokenHash = createHash("sha256").update(token).digest("hex")
+  const tokenHash = createHash("sha256").update(token||"").digest("hex")
   const db = createAdminClient()
-  const { data } = await db
+  const { data } = preview ? {data:preview.pin?{id:"view-as",expires_at:new Date(Date.now()+1800000).toISOString(),credential:preview.pin}:null} : await db
     .from("portal_pin_sessions")
     .select(`
       id,
@@ -48,7 +50,7 @@ export async function getPortalPinSession({ allowPendingPinChange = false, inclu
     ? data.credential[0]
     : data?.credential
 
-  if (!data || !credential?.active || (credential.must_change_pin && !allowPendingPinChange)) return null
+  if (!data || !credential?.active || (credential.must_change_pin && !allowPendingPinChange && !preview)) return null
 
   const selected = includeCollectionAccess ? (await cookies()).get(PIN_COLLECTION_COOKIE)?.value : undefined
   const { data: grants, error: grantError } = await db.from("portal_pin_campaign_access")
