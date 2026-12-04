@@ -25,6 +25,11 @@ export default function LoginForm({designer=false,branded=false,macac=false,plym
     }
   }
 
+  function approvalDestination(){
+    const value=new URLSearchParams(window.location.search).get('next')
+    if(!value)return null
+    try{const url=new URL(value,window.location.origin);return url.origin===window.location.origin&&url.pathname==='/portal/design-approvals'?url.pathname+url.search+url.hash:null}catch{return null}
+  }
   async function submitPin() {
     if (pin.length < 4) {
       setMsg('Enter your 4–8 digit PIN.')
@@ -49,7 +54,7 @@ export default function LoginForm({designer=false,branded=false,macac=false,plym
       window.location.assign(macac ? '/stores/macac/change-pin' : branded ? '/stores/dmd/change-pin' : '/change-pin')
       return
     }
-    window.location.assign(departmentPortal ? departmentPortal : plymouth ? '/stores/plymouth/portal' : macac ? '/stores/macac/portal' : branded ? '/stores/dmd/portal' : data.redirectTo === '/dashboard' ? '/dashboard' : '/portal')
+    window.location.assign(approvalDestination()|| (departmentPortal ? departmentPortal : plymouth ? '/stores/plymouth/portal' : macac ? '/stores/macac/portal' : branded ? '/stores/dmd/portal' : data.redirectTo === '/dashboard' ? '/dashboard' : '/portal'))
     } catch { setMsg('Unable to connect. Please try again.'); setBusy(false) }
   }
 
@@ -64,7 +69,7 @@ export default function LoginForm({designer=false,branded=false,macac=false,plym
       return
     }
     await fetch('/api/auth/sign-in-record',{method:'POST'}).catch(()=>{})
-    router.push(departmentPortal ? departmentPortal : plymouth ? '/stores/plymouth/portal' : macac ? '/stores/macac/portal' : branded ? '/stores/dmd/portal' : '/home')
+    router.push(approvalDestination()|| (departmentPortal ? departmentPortal : plymouth ? '/stores/plymouth/portal' : macac ? '/stores/macac/portal' : branded ? '/stores/dmd/portal' : '/home'))
     router.refresh()
   }
 
