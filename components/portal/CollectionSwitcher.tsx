@@ -2,7 +2,7 @@
 import {useRouter} from 'next/navigation'
 import {useEffect,useState,useTransition} from 'react'
 type Collection={id:string;name:string;organizationId:string;organizationName:string}
-export default function CollectionSwitcher({campaignId,inHeader=false,currentName,organizationId,dropdown=false}:{campaignId?:string;inHeader?:boolean;currentName?:string;organizationId?:string;dropdown?:boolean}) {
+export default function CollectionSwitcher({campaignId,inHeader=false,currentName,organizationId,dropdown=false,compact=false}:{campaignId?:string;inHeader?:boolean;currentName?:string;organizationId?:string;dropdown?:boolean;compact?:boolean}) {
  const router=useRouter()
  const [pending,startTransition]=useTransition()
  const [collections,setCollections]=useState<Collection[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState('')
@@ -12,7 +12,7 @@ export default function CollectionSwitcher({campaignId,inHeader=false,currentNam
  const visibleCollections=(inHeader||dropdown)&&organizationId?collections.filter(c=>c.organizationId===organizationId):collections
  const multipleOrganizations=new Set(visibleCollections.map(c=>c.organizationId)).size>1
  if(dropdown)return <div className="portal-collection-select">
-   <label htmlFor="portal-current-collection">Currently viewing</label>
+   <label htmlFor="portal-current-collection">{compact?"Viewing":"Currently viewing"}</label>
    <select id="portal-current-collection" aria-label="Currently viewing collection" value={campaignId||''} disabled={busy||pending||!visibleCollections.length} onChange={e=>void change(e.target.value)}>
      {!visibleCollections.length&&<option value={campaignId||''}>{currentName||'Loading collections…'}</option>}
      {visibleCollections.map(c=><option key={c.id} value={c.id}>{multipleOrganizations?c.organizationName+' · ':''}{c.name}</option>)}
