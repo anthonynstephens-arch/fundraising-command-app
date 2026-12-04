@@ -15,7 +15,7 @@ export async function designStore(slug:string) {
 }
 export async function graphicsFor(org:string) {
   const {data,error}=await createAdminClient().from('organization_graphics')
-    .select('id,name,url,placement_note,print_width_inches,garment_placement').eq('organization_id',org).eq('storefront_enabled',true).order('name')
+    .select('id,name,url,collection_name,placement_note,print_width_inches,garment_placement').eq('organization_id',org).eq('storefront_enabled',true).order('name')
   if(error)throw error
   return data||[]
 }
@@ -28,15 +28,16 @@ export async function garments(cursor:string|null) {
   const page=data.collectionByHandle.products
   return {products:page.nodes.filter((p:any)=>p.status==='ACTIVE'),cursor:page.pageInfo.hasNextPage?page.pageInfo.endCursor:null}
 }
-export async function garmentOptions(productId:string) {
+export async function garmentOptions(productId:string,locations=1) {
+  if(!Number.isInteger(locations)||locations<1||locations>4)throw Error("Choose one to four print locations.")
   const lookup=await shopifyGraphQL('query($handle:String!){collectionByHandle(handle:$handle){id}}',{handle:handle()})
   const variants:any[]=[]
   let after:string|null=null,product:any
   do{
-    const result:any=await shopifyGraphQL(`query($id:ID!,$collection:ID!,$after:String){product(id:$id){id title status inCollection(id:$collection) featuredImage{url} variants(first:250,after:$after){nodes{id title availableForSale price image{url}} pageInfo{hasNextPage endCursor}}}}`,{id:productId,collection:lookup.collectionByHandle.id,after})
+    const result:any=await shopifyGraphQL(`query($id:ID!,$collection:ID!,$after:String){product(id:$id){id title status inCollection(id:$collection) featuredImage{url} variants(first:250,after:$after){nodes{id title selectedOptions{name value} availableForSale price image{url}} pageInfo{hasNextPage endCursor}}}}`,{id:productId,collection:lookup.collectionByHandle.id,after})
     product=result.product
     if(!product?.inCollection||product.status!=='ACTIVE')throw Error('Choose a garment in this catalog.')
-    variants.push(...product.variants.nodes.filter((v:any)=>v.availableForSale).map((v:any)=>({id:v.id,title:v.title,price:printedPrice(v.price),image:v.image?.url||product.featuredImage?.url})))
+    variants.push(...product.variants.nodes.filter((v:any)=>v.availableForSale).map((v:any)=>({id:v.id,title:v.title,color:v.selectedOptions.find((o:any)=>/colou?r/i.test(o.name))?.value,price:Math.round((printedPrice(v.price)+(locations-1)*fee())*100)/100,image:v.image?.url||product.featuredImage?.url})))
     after=product.variants.pageInfo.hasNextPage?product.variants.pageInfo.endCursor:null
   }while(after)
   return {id:product.id,title:product.title,variants}
