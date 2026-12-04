@@ -21,6 +21,6 @@ export default function OverviewApprovalCard({organizationId,campaignId}:{organi
  return <Link className={'overview-card tone-amber'+(count?' needs-attention':'')} href={'/portal/design-approvals?'+new URLSearchParams({org:organizationId,campaign:campaignId})}>
  <div className="overview-card-top"><span>Design approvals</span><i aria-hidden="true">!</i></div>
  <strong aria-live="polite">{count??'—'}</strong>
- <div className="overview-card-bottom"><span>{count===null?'Open the approval queue':count?'Awaiting your approval':'All caught up'}</span><span aria-hidden="true">↗</span></div>
+ <div className="overview-card-bottom"><span>{count===null?'Open the approval queue':count?'Awaiting your approval':'All caught up'}</span><span className="overview-card-arrow" aria-hidden="true"/></div>
  </Link>
 }

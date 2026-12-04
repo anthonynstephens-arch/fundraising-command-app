@@ -10,7 +10,7 @@ export default function CollectionSwitcher({campaignId,inHeader=false,currentNam
  async function change(id:string){setBusy(true);setError('');try{const r=await fetch('/api/portal/collections',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({campaignId:id})});const d=await r.json();if(!r.ok)throw new Error(d.error);startTransition(()=>router.push(d.url));setBusy(false)}catch(e){setError(e instanceof Error?e.message:'Unable to switch.');setBusy(false)}}
  if(!inHeader&&collections.length<2)return error?<p role="alert">{error}</p>:null
  const visibleCollections=inHeader&&organizationId?collections.filter(c=>c.organizationId===organizationId):collections
- const multipleOrganizations=new Set(collections.map(c=>c.organizationId)).size>1
+ const multipleOrganizations=new Set(visibleCollections.map(c=>c.organizationId)).size>1
  return <section className={inHeader?"portal-collection-picker overview-collection-picker":"portal-collection-picker"} aria-label="My collections">
    <h2>{inHeader?"Your collections":"My collections"}</h2>
    {inHeader&&<p className="overview-current"><span aria-hidden="true">●</span> Currently viewing <strong>{collections.find(c=>c.id===campaignId)?.name||currentName||"Your collection"}</strong></p>}

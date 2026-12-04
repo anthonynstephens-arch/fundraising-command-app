@@ -31,3 +31,5 @@
 .overview-welcome h1,.overview-welcome h1 span{color:#fff!important}
 .overview-welcome .overview-collection-picker h2{color:#bdd6e1!important}
 .overview-card-top i,.overview-card-bottom>span:last-child{font-family:Arial,sans-serif}
+
+.overview-card-bottom .overview-card-arrow{display:block;flex:0 0 7px;width:7px;height:7px;border-top:2px solid var(--accent);border-right:2px solid var(--accent);transform:rotate(45deg);align-self:center;margin-right:3px}
