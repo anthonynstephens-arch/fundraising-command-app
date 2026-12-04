@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from 'react'
 import {STUDIO_ORIGIN} from '@/lib/portal/product-builder'
 import Proof from '@/components/storefront/CustomerDesignProof'
 
-export default function Designer({slug,storeName,graphics,initialProduct}:{slug:string;storeName:string;graphics:any[];initialProduct:string}){
+export default function Designer({slug,storeName,graphics,initialProduct,featuredProductIds}:{slug:string;storeName:string;graphics:any[];initialProduct:string;featuredProductIds:string[]}){
   const frame=useRef<HTMLIFrameElement>(null)
   const [target,setTarget]=useState<{url:string;nonce:string}|null>(null)
   const [error,setError]=useState('')
@@ -40,7 +40,7 @@ export default function Designer({slug,storeName,graphics,initialProduct}:{slug:
       if(event.origin!==STUDIO_ORIGIN||event.source!==frame.current?.contentWindow)return
       if(event.data?.type==='fc:store-back'){location.assign('/fundraisers/'+slug);return}
       if(event.data?.nonce!==target!.nonce)return
-      if(event.data.type==='fc:graphics-request'){send({type:'fc:graphics',graphics,customerContext:context.current});return}
+      if(event.data.type==='fc:graphics-request'){send({type:'fc:graphics',graphics,featuredProductIds,customerContext:context.current});return}
       if(event.data.type==='fc:customer-quote'){
         try{
           const query=new URLSearchParams({slug,product:event.data.productId,locations:String(event.data.locations)})
@@ -65,7 +65,7 @@ export default function Designer({slug,storeName,graphics,initialProduct}:{slug:
     }
     window.addEventListener('message',receive)
     return()=>window.removeEventListener('message',receive)
-  },[target,graphics,slug])
+  },[target,graphics,slug,featuredProductIds])
   if(loading)return <main className="custom-apparel"><p role="status">Opening your store designer…</p></main>
   if(error)return <main className="custom-apparel"><h1>{storeName}</h1><p role="alert">{error}</p></main>
   if(review&&review.status!=='revision_requested')return <main className="custom-apparel"><h1>Your design review</h1><p>{review.proof.garment} · {review.proof.variant} · Quantity {review.quantity}</p><strong>{review.status.replaceAll('_',' ')}</strong>{review.revision_note&&<p>{review.revision_note}</p>}<Proof proof={review.proof}/></main>
