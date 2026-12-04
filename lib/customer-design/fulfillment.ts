@@ -1,3 +1,4 @@
+import {syncCustomDesignOrder} from './order-sync'
 import {createAdminClient} from '@/lib/supabase/admin'
 import {shopifyGraphQL} from '@/lib/shopify/admin'
 
@@ -35,6 +36,7 @@ export async function reconcileDesign(row:any){
       check(r.fulfillmentOrderHold)
     }
   }
+  await syncCustomDesignOrder(order.id)
   if(row.status==='awaiting_payment'){
     const {error}=await db.from('customer_design_reviews').update({status:'pending_review',proof:{...row.proof,customer:{name:order.shippingAddress?.name||order.email||'Customer',email:order.email,phone:order.phone,address:order.shippingAddress}},shopify_order_id:order.id,shopify_line_id:line.id,order_name:order.name,updated_at:new Date().toISOString()}).eq('id',row.id).eq('status','awaiting_payment')
     if(error)throw error
