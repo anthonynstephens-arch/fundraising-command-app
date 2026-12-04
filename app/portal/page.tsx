@@ -92,12 +92,12 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
     const cards=[
       {label:'Awaiting fulfillment',value:String(s.awaiting),detail:'View orders awaiting production or shipment',href:'/portal/orders',tone:'blue',icon:'◇'},
       {label:'Total orders',value:String(d.orders.length),detail:'View collection orders',href:'/portal/orders',tone:'teal',icon:'▦'},
-      {label:'Gross sales',value:money(s.gross),detail:'View sales activity',href:'/portal/sales',tone:'purple',icon:'$'},
-      {label:'Net eligible sales',value:money(s.eligible),detail:'Sales after item refunds',href:'/portal/reports',tone:'blue',icon:'▥'},
-      {label:'Fundraising proceeds',value:money(s.raised),detail:'Estimated collection earnings',href:'/portal/payouts',tone:'teal',icon:'◎'},
-      {label:'Available for payout',value:money(Number(d.balance.available||0)),detail:'View balance and payout requests',href:'/portal/payouts',tone:'green',icon:'$'},
+      {label:'Gross sales',value:money2(s.gross),detail:'View sales activity',href:'/portal/sales',tone:'purple',icon:'$'},
+      {label:'Net eligible sales',value:money2(s.eligible),detail:'Sales after item refunds',href:'/portal/reports',tone:'blue',icon:'▥'},
+      {label:'Fundraising proceeds',value:money2(s.raised),detail:'Estimated collection earnings',href:'/portal/payouts',tone:'teal',icon:'◎'},
+      {label:'Available for payout',value:money2(Number(d.balance.available||0)),detail:'View balance and payout requests',href:'/portal/payouts',tone:'green',icon:'$'},
       {label:'Items sold',value:String(s.units),detail:'View products in this collection',href:'/portal/products',tone:'purple',icon:'◈'},
-      {label:'Average order value',value:money(s.avg),detail:'View sales reporting',href:'/portal/reports',tone:'blue',icon:'▥'},
+      {label:'Average order value',value:money2(s.avg),detail:'View sales reporting',href:'/portal/reports',tone:'blue',icon:'▥'},
     ]
     return <PortalShell greetingName={firstName} departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||''} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign}>
       <section className="overview-cards" aria-label="Collection overview">
