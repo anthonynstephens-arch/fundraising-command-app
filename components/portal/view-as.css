@@ -1,0 +1,12 @@
+
+.view-as-launcher{display:block;width:100%;min-height:44px;padding:10px 14px;border:1px solid #75aac380;border-radius:9px;background:#1e5574;color:#fff;font:inherit;font-size:14px;font-weight:750;text-align:left;cursor:pointer}
+.view-as-status{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);z-index:9999;display:flex;align-items:center;gap:16px;width:max-content;max-width:calc(100vw - 24px);padding:12px 16px;border:1px solid #8d78c9;border-radius:13px;background:#31274f;color:white;box-shadow:0 8px 32px #10243950}
+.view-as-status strong{display:block;font-size:15px}.view-as-status small{display:block;font-size:12px;margin-top:4px;color:#e4dbf5}
+.view-as-status button{min-height:44px;padding:10px 15px;white-space:nowrap;background:white;border:0;border-radius:8px;color:#31274f;font-weight:800;cursor:pointer}
+.view-as-overlay{position:fixed;inset:0;background:#061a31a8;z-index:10000;display:grid;place-items:center;padding:20px}
+.view-as-dialog{width:min(620px,100%);max-height:90dvh;overflow:auto;padding:24px;background:white;border-radius:18px;box-shadow:0 20px 80px #0004;color:#17374d}
+.view-as-dialog header{display:flex;gap:16px;align-items:start}.view-as-dialog h2{margin:0;font-size:24px;color:#17374d}.view-as-dialog p{font-size:15px;color:#536e81;line-height:1.5}
+.view-as-dialog header>button{margin-left:auto;min-width:44px;min-height:44px;font-size:22px;background:#edf3f8;border:0;border-radius:8px;color:#17374d;cursor:pointer}
+.view-as-dialog label{display:grid;gap:8px;margin-top:18px;font-size:14px;font-weight:700}.view-as-dialog input,.view-as-dialog select{box-sizing:border-box;width:100%;min-height:44px;padding:12px;border:1px solid #bfcfdd;border-radius:9px;background:white;color:#17374d;font:inherit;font-size:16px}.view-as-dialog option{padding:10px}
+.view-as-dialog footer{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}.view-as-dialog footer button{min-height:44px;padding:12px 18px;border:1px solid #ccd8e4;border-radius:9px;background:#f2f6fa;color:#23465e;font-weight:750;cursor:pointer}.view-as-dialog footer button:last-child{background:#215574;color:white;border-color:#215574}.view-as-dialog button:disabled{opacity:.5;cursor:wait}
+@media(max-width:600px){.view-as-status{gap:10px;padding:10px}.view-as-status small{font-size:11px}.view-as-status strong{font-size:13px}.view-as-dialog{padding:18px}}
