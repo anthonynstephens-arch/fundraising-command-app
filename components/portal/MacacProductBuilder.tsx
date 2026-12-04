@@ -13,6 +13,7 @@ function CatalogProductImage({product}:{product:any}){
 }
 
 export default function MacacProductBuilder({organizationId,campaignId,storeName}:{organizationId:string;campaignId:string;storeName:string}){
+  const [tab,setTab]=useState('create')
   const [artworkVersion,setArtworkVersion]=useState(0)
   const [query,setQuery]=useState(''),[catalog,setCatalog]=useState<any[]>([]),[cursor,setCursor]=useState<string|null>(null)
   const [activeQuery,setActiveQuery]=useState(''),[category,setCategory]=useState(''),[subcategory,setSubcategory]=useState(''),[vendor,setVendor]=useState('')
@@ -45,7 +46,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
         return
       }
       if(e.data?.type!=='fc:design-export')return
-      setPrices([]);setMarkupShare(0.75);setDesign(e.data.design);setTitle(storeName+' '+(e.data.design.productTitle||'Custom apparel'));setDraftId(crypto.randomUUID());setSaved(false);setWaiting(false);setMessage('Design received. Review the proofs, get your base pricing, and set your selling prices.')
+      setTab('create');setPrices([]);setMarkupShare(0.75);setDesign(e.data.design);setTitle(storeName+' '+(e.data.design.productTitle||'Custom apparel'));setDraftId(crypto.randomUUID());setSaved(false);setWaiting(false);setMessage('Design received. Review the proofs, get your base pricing, and set your selling prices.')
       popup.current?.postMessage({type:'fc:design-received',nonce:nonce.current},STUDIO_ORIGIN)
     }
     window.addEventListener('message',receive);return()=>window.removeEventListener('message',receive)
@@ -104,11 +105,15 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
   const starting=prices.length?prices.reduce((a,b)=>a.base<=b.base?a:b):null
   const proofs=Object.entries(design?.proofImages||{}) as [string,string][]
   return <div className="macac-builder">
-    <div className="agency-page-head"><div><h1>Create a product</h1><p>Use our Design Studio to build your artwork, then save and publish merchandise to the {storeName} store.</p></div></div>
-    <ol className="mb-steps"><li>1. Choose a garment</li><li>2. Customize & review</li><li>3. Price & publish</li></ol>
+    <div className="agency-page-head"><div><h1>Apparel Designer</h1><p>Use our Design Studio to build your artwork, then save and publish merchandise to the {storeName} store.</p></div></div>
+    <nav className="mb-workspace-tabs" aria-label="Designer sections">
+      {[['create','Create a product'],['artwork','Approved artwork'],['products','Created products']].map(([id,label])=><button key={id} type="button" aria-current={tab===id?'page':undefined} onClick={()=>setTab(id)}>{label}</button>)}
+    </nav>
     {!!missingScopes.length&&<div role="alert" className="mb-message"><strong>Shopify connection setup required</strong><p>Detroit Decal & Apparel needs to finish the store permissions for creating and publishing products. You can browse garments, customize designs, and calculate pricing while the connection is completed.</p><button type="button" disabled={!!busy} onClick={()=>void refresh(true).catch(e=>setMessage(e.message))}>Recheck store connection</button></div>}
     <p role="status" aria-live="polite" className="mb-message">{message}</p>
-    <StoreDesignerArtwork autoPublish={storeName==="Play Manakoa"} organizationId={organizationId} campaignId={campaignId} refreshVersion={artworkVersion}/>
+    <div hidden={tab!=='artwork'}><StoreDesignerArtwork autoPublish={storeName==="Play Manakoa"} organizationId={organizationId} campaignId={campaignId} refreshVersion={artworkVersion}/></div>
+    <div hidden={tab!=='create'}>
+    <ol className="mb-steps"><li>1. Choose a garment</li><li>2. Customize & review</li><li>3. Price & publish</li></ol>
     {!design&&<section className="agency-card mb-panel"><h2>Start with a blank garment</h2><p>Browse by category and subcategory, choose a brand, or search by garment name and style number.</p>
       <div className="mb-filters">
         <label>Category<select value={category} onChange={e=>{setCategory(e.target.value);setSubcategory('')}}><option value="">All categories</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name} ({c.count})</option>)}</select></label>
@@ -140,6 +145,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
         {saved&&<button disabled={!!busy||!!missingScopes.length||pricingDirty} onClick={()=>void action('publish')}>{busy==='publish'?'Publishing…':`Publish to ${storeName} store`}</button>}
       </div></div>
     </section>}
-    <section className="agency-card mb-panel"><h2>Your created products</h2><p>Drafts stay off the storefront until you publish. If publication or sync is interrupted, retry on the same product.</p><div className="mb-catalog">{products.map(p=><article key={p.id}>{p.image&&<img src={p.image} alt=""/>}<strong>{p.title}</strong><span>{p.status==='ACTIVE'?'Active in Shopify':'Shopify draft'} · {earningsLabel(p.record.pricing,p.record.markup||0,p.record.pricingVersion===3?0.75:1)} to {storeName} per sale</span><button disabled={!!busy} onClick={()=>{setMarkupShare(0.75);setPricingDirty(p.record.pricingVersion!==3);setPrices((p.record.pricing||[]).map((row:any)=>({...row,base:p.record.pricingVersion===2?row.customizerPrice:row.base})));setDesign(p.record.design);setTitle(p.title);setCollectionId(collections.find(c=>c.shopify_collection_id.split('/').pop()===p.record.collectionId.split('/').pop())?.shopify_collection_id||'');setDraftId(p.record.draftId);setSaved(true);setMessage(p.record.pricingVersion===3?'Edit selling prices below, then save updated pricing before publishing.':'Pricing recalculated with the new formula. Review your selling prices and save updated pricing before publishing.')}}>Review product</button></article>)}</div>{!products.length&&<p>No products created yet.</p>}</section>
+    </div>
+    <div hidden={tab!=='products'}><section className="agency-card mb-panel"><h2>Your created products</h2><p>Drafts stay off the storefront until you publish. If publication or sync is interrupted, retry on the same product.</p><div className="mb-catalog">{products.map(p=><article key={p.id}>{p.image&&<img src={p.image} alt=""/>}<strong>{p.title}</strong><span>{p.status==='ACTIVE'?'Active in Shopify':'Shopify draft'} · {earningsLabel(p.record.pricing,p.record.markup||0,p.record.pricingVersion===3?0.75:1)} to {storeName} per sale</span><button disabled={!!busy} onClick={()=>{setTab('create');setMarkupShare(0.75);setPricingDirty(p.record.pricingVersion!==3);setPrices((p.record.pricing||[]).map((row:any)=>({...row,base:p.record.pricingVersion===2?row.customizerPrice:row.base})));setDesign(p.record.design);setTitle(p.title);setCollectionId(collections.find(c=>c.shopify_collection_id.split('/').pop()===p.record.collectionId.split('/').pop())?.shopify_collection_id||'');setDraftId(p.record.draftId);setSaved(true);setMessage(p.record.pricingVersion===3?'Edit selling prices below, then save updated pricing before publishing.':'Pricing recalculated with the new formula. Review your selling prices and save updated pricing before publishing.')}}>Review product</button></article>)}</div>{!products.length&&<p>No products created yet.</p>}</section></div>
   </div>
 }

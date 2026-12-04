@@ -1,5 +1,6 @@
 'use client'
 
+import './store-artwork.css'
 import {useEffect, useState, type FormEvent} from 'react'
 
 type Graphic = {
@@ -105,13 +106,13 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
     }catch(error){setMessage((error as Error).message);return false}finally{setSaving(null)}
   }
   const options=collections.map(c=><option key={c.name} value={c.name}>{c.name}</option>)
-  return <section className="agency-card mb-panel">
+  return <section className="agency-card mb-panel store-artwork">
     <h2>Approved artwork</h2>
-    <form className="mb-fields" onSubmit={async e=>{e.preventDefault();const form=e.currentTarget;const name=String(new FormData(form).get('collection')||'').trim();if(await organize('create-artwork-collection',name))form.reset()}}>
+    <form className="artwork-collection-form" onSubmit={async e=>{e.preventDefault();const form=e.currentTarget;const name=String(new FormData(form).get('collection')||'').trim();if(await organize('create-artwork-collection',name))form.reset()}}>
       <label>New artwork collection<input name="collection" required maxLength={80} placeholder="Collection name"/></label>
       <button disabled={saving!==null}>Create collection</button>
     </form>
-    <form className="mb-fields" onSubmit={async event=>{
+    <form className="artwork-upload-form" onSubmit={async event=>{
       event.preventDefault()
       const form=event.currentTarget,body=new FormData(form)
       setSaving('upload')
@@ -125,17 +126,27 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
       <label>Artwork name<input required name="name" maxLength={180}/></label>
       <label>Upload to collection<select name="collectionName"><option value="">Unfiled</option>{options}</select></label>
       <label>Suggested placement (optional)<input name="placementNote" maxLength={300} placeholder="For example, this logo looks best on the left chest"/></label>
-      <label>Suggested print width (inches)<input name="width" type="number" min="0.25" max="24" step="0.01" defaultValue="10"/></label>
+      <label className="artwork-width">Print width (in)<input name="width" type="number" min="0.25" max="24" step="0.01" defaultValue="10"/></label>
       {autoPublish&&<p>Uploading makes this artwork available on every garment in your customer designer. Customers choose the final placement.</p>}
-      <label>Artwork file (PNG, JPEG, WebP, SVG, AVIF, GIF or BMP · up to 50 MB)<input required name="file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/avif,image/gif,image/bmp"/></label>
+      <label className="artwork-file">Artwork file<input required name="file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/avif,image/gif,image/bmp"/><small>PNG, JPEG, WebP, SVG, AVIF, GIF or BMP · Up to 50 MB</small></label>
       <button disabled={saving!==null}>Edit and upload artwork</button>
     </form>
     {!graphics.length && <p>No artwork uploaded yet.</p>}
     {collections.length>0&&<div className="portal-collection-buttons" role="group" aria-label="Filter artwork collections">{[null,...collections.map(c=>c.name)].map(name=><button key={name??'all-collections'} aria-pressed={name===filter} onClick={()=>setFilter(name)}>{name??'All artwork'}</button>)}</div>}
     {filter&&!graphics.some(g=>g.collection_name===filter)&&<p>No artwork in this collection yet.</p>}
-    {graphics.filter(g=>filter===null||g.collection_name===filter).map(graphic => <form key={graphic.id} className="mb-fields" onSubmit={event => void save(event, graphic)}>
-      <b>{graphic.name}</b>
-      <button type="button" disabled={saving!==null} onClick={async()=>{
+    {graphics.filter(g=>filter===null||g.collection_name===filter).map(graphic => <form key={graphic.id} className="artwork-card" aria-label={graphic.name+' settings'} onSubmit={event => void save(event, graphic)}>
+      <div className="artwork-preview"><img src={graphic.url} alt={graphic.name} width={112} height={112} loading="lazy"/></div>
+      <div className="artwork-card-body">
+      <h3>{graphic.name}</h3>
+      <div className="artwork-settings">
+      <label>Collection<select disabled={saving!==null} value={graphic.collection_name||''} onChange={e=>void organize('move-artwork',e.target.value,graphic.id)}><option value="">Unfiled</option>{options}</select></label>
+      <label className="artwork-width">Print width (in)<input name="width" type="number" required min="0.25" max="24" step="0.01" defaultValue={graphic.print_width_inches ?? ''}/></label>
+      <label className="artwork-placement">Suggested placement (optional)<input name="placementNote" maxLength={300} defaultValue={graphic.placement_note??graphic.garment_placement?.replaceAll('-',' ')??''}/></label>
+      </div>
+      <label className="artwork-visibility"><input type="checkbox" name="storefront" defaultChecked={graphic.storefront_enabled}/><span>Available in the customer designer</span></label>
+      <div className="artwork-actions">
+      <button disabled={saving !== null}>{saving === graphic.id ? 'Saving…' : 'Save settings'}</button>
+      <button className="artwork-secondary" type="button" disabled={saving!==null} onClick={async()=>{
         setSaving(graphic.id);setMessage('')
         try{
           const response=await fetch(graphic.url)
@@ -144,15 +155,9 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
           if(await editAndUpload(new File([blob],graphic.name,{type:blob.type}),graphic.name,graphic.collection_name||'',graphic.id))setMessage('Artwork updated.')
         }catch(error){setMessage((error as Error).message)}finally{setSaving(null)}
       }}>Advanced artwork editor</button>
-      <label>Artwork collection<select disabled={saving!==null} value={graphic.collection_name||''} onChange={e=>void organize('move-artwork',e.target.value,graphic.id)}><option value="">Unfiled</option>{options}</select></label>
-      <img src={graphic.url} alt={graphic.name} width={80} height={80} style={{objectFit:'contain'}} loading="lazy"/>
-      <label>Print width (inches)
-        <input name="width" type="number" required min="0.25" max="24" step="0.01" defaultValue={graphic.print_width_inches ?? ''}/>
-      </label>
-      <label>Suggested placement (optional)<input name="placementNote" maxLength={300} defaultValue={graphic.placement_note??graphic.garment_placement?.replaceAll('-',' ')??''}/></label>
-      <label><span><input type="checkbox" name="storefront" defaultChecked={graphic.storefront_enabled}/> Allow in the storefront designer</span></label>
-      <button disabled={saving !== null}>{saving === graphic.id ? 'Saving…' : 'Save artwork settings'}</button>
+      </div>
+      </div>
     </form>)}
-    <p aria-live="polite">{message}</p>
+    <p className="artwork-feedback" role="status" aria-live="polite">{message}</p>
   </section>
 }

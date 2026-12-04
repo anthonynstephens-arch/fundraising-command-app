@@ -1,0 +1,45 @@
+.macac-builder .store-artwork {
+  display: grid;
+  gap: 20px;
+}
+.store-artwork h2, .store-artwork h3, .store-artwork p { margin: 0; }
+.store-artwork h3 { font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
+.macac-builder .store-artwork label { font-size: 13px; gap: 6px; color: #405168; min-width: 0; }
+.macac-builder .store-artwork input, .macac-builder .store-artwork select { min-height: 42px; padding: 9px 11px; font-size: 14px; background: #fff; color: #152b42; }
+.artwork-collection-form { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
+.artwork-collection-form label { width: min(100%, 320px); }
+.artwork-upload-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 20px; padding: 20px; border: 1px solid #dce4ed; border-radius: 12px; background: #f8fafc; }
+.artwork-upload-form p, .artwork-upload-form .artwork-file { grid-column: 1 / -1; }
+.artwork-file small { font-weight: 400; color: #607086; }
+.artwork-upload-form > button { justify-self: start; }
+.artwork-card { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 24px; padding: 20px; border: 1px solid #dce4ed; border-radius: 12px; background: #fff; }
+.artwork-preview { display: grid; place-items: center; height: 112px; border: 1px solid #e0e6ed; border-radius: 10px; background: repeating-conic-gradient(#eef1f5 0% 25%, #fff 0% 50%) 50% / 16px 16px; padding: 12px; box-sizing: border-box; }
+.artwork-preview img { max-width: 100%; max-height: 100%; width: 100%; height: 100%; object-fit: contain; }
+.artwork-card-body { display: grid; gap: 16px; min-width: 0; }
+.artwork-settings { display: grid; grid-template-columns: minmax(160px, 1fr) 124px minmax(180px, 1.5fr); gap: 16px; align-items: start; }
+.macac-builder .artwork-width input { width: 112px; max-width: 100%; }
+.macac-builder .store-artwork .artwork-visibility { display: flex; align-items: center; justify-content: flex-start; gap: 9px; font-weight: 500; width: fit-content; cursor: pointer; min-height: 32px; }
+.macac-builder .store-artwork .artwork-visibility input { flex: 0 0 17px; width: 17px; height: 17px; min-height: 0; padding: 0; margin: 0; accent-color: #204b81; }
+.artwork-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.macac-builder .artwork-actions button, .macac-builder .artwork-collection-form button { width: auto; font-size: 14px; padding: 10px 16px; }
+.macac-builder .store-artwork .artwork-secondary { background: #fff; color: #204b81; border-color: #c9d4e0; }
+.artwork-feedback:empty { display: none; }
+.artwork-feedback { padding: 12px 16px; background: #eef4fb; border-radius: 8px; font-size: 14px; }
+.macac-builder .mb-workspace-tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid #d7e0eb; padding-bottom: 12px; margin: 20px 0; }
+.macac-builder .mb-workspace-tabs button { background: transparent; color: #496077; border-color: transparent; font-size: 14px; font-weight: 600; }
+.macac-builder .mb-workspace-tabs button[aria-current="page"] { background: #e7eff9; border-color: #c2d4eb; color: #173f70; }
+.macac-builder > div[hidden] { display: none; }
+@media(max-width: 1100px) {
+  .artwork-settings { grid-template-columns: minmax(0, 1fr) 124px; }
+  .artwork-placement { grid-column: 1 / -1; }
+}
+@media(max-width: 600px) {
+  .artwork-card { grid-template-columns: 72px minmax(0, 1fr); gap: 14px; padding: 16px; }
+  .artwork-preview { height: 72px; padding: 8px; }
+  .artwork-card-body { display: contents; }
+  .artwork-card h3 { align-self: center; }
+  .artwork-settings, .artwork-visibility, .artwork-actions { grid-column: 1 / -1; }
+  .artwork-upload-form { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+  .artwork-settings { grid-template-columns: minmax(0, 1fr) 112px; gap: 12px; }
+  .artwork-actions button { flex: 0 1 auto; }
+}
