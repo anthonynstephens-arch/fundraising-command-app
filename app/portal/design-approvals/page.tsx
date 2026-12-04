@@ -19,6 +19,6 @@ export default async function Page({searchParams}:{searchParams:Promise<{org?:st
  const d=await getPortalData(org,campaign,'product-builder')
  if(!d.canEditCampaign||!d.campaign)redirect('/portal')
  return <PortalShell departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||''} organizationId={d.organizationId} platform={d.platform} canEditCampaign={d.canEditCampaign} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly}>
- <CustomerDesignReviews organizationId={d.organizationId} campaignId={d.campaign.id} initialReviewId={review}/>
+ <CustomerDesignReviews key={d.campaign.id} organizationId={d.organizationId} campaignId={d.campaign.id} initialReviewId={review}/>
  </PortalShell>
 }
