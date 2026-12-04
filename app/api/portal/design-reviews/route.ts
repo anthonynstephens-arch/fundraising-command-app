@@ -7,16 +7,31 @@ export async function GET(request: Request) {
   const query = new URL(request.url).searchParams
   const access = await authorizeCampaignManagement(query.get('campaignId') || '', query.get('organizationId') || '')
   if (!access.ok) return NextResponse.json({error:access.error}, {status:access.status})
+  if(query.get('count')==='1'){
+    const result=await access.db.from('customer_design_reviews').select('id',{count:'exact',head:true}).eq('campaign_id',access.campaign.id).eq('status','pending_review')
+    if(result.error)return NextResponse.json({error:'Unable to load approvals.'},{status:500})
+    return NextResponse.json({count:result.count||0},{headers:{'Cache-Control':'no-store'}})
+  }
   const {data,error} = await access.db.from('customer_design_reviews')
     .select('id,order_name,hold_released,shopify_order_id,quantity,variant_id,proof,status,revision,revision_note,updated_at')
     .eq('campaign_id', access.campaign.id)
     .in('status',['pending_review','revision_requested','approved'])
     .order('updated_at',{ascending:false})
   if (error) return NextResponse.json({error:'Unable to load design reviews.'},{status:500})
+  const orderIds=[...new Set((data||[]).map(r=>r.shopify_order_id).filter(Boolean))]
+  const customers=new Map<string,any>()
+  let customerWarning=false
+  for(let i=0;i<orderIds.length;i+=50){
+    try{
+      const orders=await shopifyGraphQL('query($ids:[ID!]!){nodes(ids:$ids){... on Order{id email phone shippingAddress{name address1 address2 city province zip country phone}}}}',{ids:orderIds.slice(i,i+50)})
+      for(const order of orders.nodes||[])if(order)customers.set(order.id,{name:order.shippingAddress?.name||order.email||'Customer',email:order.email,phone:order.phone||order.shippingAddress?.phone,address:order.shippingAddress})
+    }catch{customerWarning=true}
+  }
+  const reviews=(data||[]).map(row=>({...row,customer:customers.get(row.shopify_order_id)||row.proof.customer||null}))
   const scopes=await shopifyGraphQL('query{currentAppInstallation{accessScopes{handle}}}')
   const granted=new Set(scopes.currentAppInstallation.accessScopes.map((s:any)=>s.handle))
   const missingScopes=['write_draft_orders','write_merchant_managed_fulfillment_orders'].filter(s=>!granted.has(s))
-  return NextResponse.json({reviews:data,missingScopes},{headers:{'Cache-Control':'no-store'}})
+  return NextResponse.json({reviews,missingScopes,customerWarning},{headers:{'Cache-Control':'no-store'}})
 }
 
 export async function PATCH(request: Request) {
