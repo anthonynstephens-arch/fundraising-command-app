@@ -1,3 +1,5 @@
+import {storeFeaturedProducts} from '@/lib/portal/featured-products'
+import {createAdminClient} from '@/lib/supabase/admin'
 import './designer.css'
 import {notFound} from 'next/navigation'
 import {designStore,graphicsFor,garments} from '@/lib/customer-design/store'
@@ -7,8 +9,8 @@ export default async function Page({params}:{params:Promise<{slug:string}>}){
   const {slug}=await params
   const store=await designStore(slug)
   if(!store)notFound()
-  const [graphics,catalog]=await Promise.all([graphicsFor(store.organization_id),garments(null)])
+  const [graphics,catalog,featured]=await Promise.all([graphicsFor(store.organization_id),garments(null),storeFeaturedProducts(createAdminClient(),store.organization_id)])
   const initialProduct=catalog.products[0]?.id
   if(!initialProduct)notFound()
-  return <Designer slug={slug} storeName={store.name} graphics={graphics} initialProduct={initialProduct}/>
+  return <Designer featuredProductIds={featured.map(p=>p.product_id)} slug={slug} storeName={store.name} graphics={graphics} initialProduct={initialProduct}/>
 }
