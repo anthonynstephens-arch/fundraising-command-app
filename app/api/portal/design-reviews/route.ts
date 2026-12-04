@@ -1,3 +1,4 @@
+import {revalidatePath} from 'next/cache'
 import {syncCustomDesignOrder} from '@/lib/customer-design/order-sync'
 import {shopifyGraphQL} from '@/lib/shopify/admin'
 import {reconcileDesign} from '@/lib/customer-design/fulfillment'
@@ -87,6 +88,7 @@ export async function POST(request:Request){
   }
   const ids=[...new Set((reviews.data||[]).filter(r=>!existing.has(String(r.shopify_line_id||'').split('/').pop()!)).map(r=>r.shopify_order_id))]
   for(const id of ids)await syncCustomDesignOrder(id!)
+  if(ids.length)revalidatePath('/portal','layout')
   return NextResponse.json({synced:ids.length})
  }catch{return NextResponse.json({error:'Custom order sync needs another attempt. Refresh to retry.'},{status:503})}
 }
