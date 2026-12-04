@@ -1,11 +1,14 @@
 import './designer.css'
 import {notFound} from 'next/navigation'
-import {designStore,graphicsFor} from '@/lib/customer-design/store'
+import {designStore,graphicsFor,garments} from '@/lib/customer-design/store'
 import Designer from './Designer'
 export const dynamic='force-dynamic'
 export default async function Page({params}:{params:Promise<{slug:string}>}){
   const {slug}=await params
   const store=await designStore(slug)
   if(!store)notFound()
-  return <main className="custom-apparel"><h1>{store.name} Apparel Designer</h1><Designer slug={slug} graphics={await graphicsFor(store.organization_id)}/></main>
+  const [graphics,catalog]=await Promise.all([graphicsFor(store.organization_id),garments(null)])
+  const initialProduct=catalog.products[0]?.id
+  if(!initialProduct)notFound()
+  return <Designer slug={slug} storeName={store.name} graphics={graphics} initialProduct={initialProduct}/>
 }

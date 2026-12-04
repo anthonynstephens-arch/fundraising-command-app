@@ -1,3 +1,4 @@
+import {approvedStudioDesign} from '@/lib/customer-design/studio-design'
 import {placements} from '@/lib/artwork/placement'
 import {NextResponse} from 'next/server'
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
@@ -10,13 +11,14 @@ export async function GET(req:Request){
   try{
     const q=new URL(req.url).searchParams,store=await designStore(q.get('slug')||'')
     if(!store)return fail('Store unavailable.',403)
-    if(q.has('product'))return NextResponse.json(await garmentOptions(q.get('product')!))
+    if(q.has('product'))return NextResponse.json(await garmentOptions(q.get('product')!,q.has('locations')?Number(q.get('locations')):1))
     return NextResponse.json(await garments(q.get('cursor')))
   }catch{return fail('Unable to load garments. Please retry.',503)}
 }
 export async function POST(req:Request){
   try{
     if(req.headers.get('origin')!==new URL(req.url).origin)return fail('Invalid origin.',403)
+    if(Number(req.headers.get('content-length')||0)>600000)return fail('Design is too large.',413)
     const b=await req.json(),store=await designStore(b.slug)
     if(!store)return fail('Store unavailable.',403)
     const db=createAdminClient()
@@ -28,6 +30,17 @@ export async function POST(req:Request){
       if(!row)return fail('Review link unavailable.',404)
       if(b.action==='status')return NextResponse.json(row)
       if(row.status!=='revision_requested'||b.revision!==row.revision)return fail('Refresh to see the current proof.',409)
+      if(b.design){
+        const checked=approvedStudioDesign(b.design,await graphicsFor(store.organization_id))
+        const paidLocations=Object.keys(row.proof.design?.proofImages||{front:1}).length
+        if(checked.design.shopifyProductId!==row.proof.design?.shopifyProductId && row.proof.design) return fail('Keep the garment from your paid order.')
+        if(row.proof.design&&checked.design.garmentColor!==row.proof.design.garmentColor)return fail('Keep the garment color from your paid order.')
+        if(checked.locations>paidLocations)return fail('The revised design can use the print locations included in your order.')
+        const proof={...row.proof,graphic:checked.graphics[0],graphics:checked.graphics,design:checked.design}
+        const updated=await db.from('customer_design_reviews').update({proof,graphic_id:checked.graphics[0].id,status:'pending_review',revision:row.revision+1,updated_at:new Date().toISOString()}).eq('id',row.id).eq('revision',row.revision).eq('status','revision_requested').select('id').maybeSingle()
+        if(updated.error)throw updated.error
+        return updated.data?NextResponse.json({ok:true}):fail('Proof already updated.',409)
+      }
       const graphic=(await graphicsFor(store.organization_id)).find(g=>g.id===b.graphicId)
       if(!graphic)return fail('Choose an approved graphic.')
       if(b.printWidth!==undefined)graphic.print_width_inches=b.printWidth
@@ -35,6 +48,36 @@ export async function POST(req:Request){
       const {data,error:updateError}=await db.from('customer_design_reviews').update({proof:{...row.proof,graphic},graphic_id:graphic.id,status:'pending_review',revision:row.revision+1,updated_at:new Date().toISOString()}).eq('id',row.id).eq('revision',row.revision).eq('status','revision_requested').select('id').maybeSingle()
       if(updateError)throw updateError
       return data?NextResponse.json({ok:true}):fail('Proof already updated.',409)
+    }
+    if(b.design){
+      const checked=approvedStudioDesign(b.design,await graphicsFor(store.organization_id))
+      if(!Array.isArray(b.lines)||!b.lines.length||b.lines.length>30)return fail('Enter quantities for your sizes.')
+      if(new Set(b.lines.map((l:any)=>l.variantId)).size!==b.lines.length)return fail('Combine quantities for each size.')
+      const garment=await garmentOptions(checked.design.shopifyProductId,checked.locations)
+      const lines=b.lines.map((line:any)=>{
+        const variant=garment.variants.find(v=>v.id===line.variantId)
+        if(!variant||(variant.color&&variant.color!==checked.design.garmentColor)||!Number.isInteger(line.quantity)||line.quantity<1||line.quantity>100||variant.price!==line.price)throw Error('Refresh your sizes and prices.')
+        return {...line,variant}
+      })
+      if(lines.reduce((n:number,l:any)=>n+l.quantity,0)>100)return fail('Choose up to 100 garments per checkout.')
+      const config=await shopifyGraphQL('query{shop{currencyCode} currentAppInstallation{accessScopes{handle}}}')
+      const scopes=new Set(config.currentAppInstallation.accessScopes.map((s:any)=>s.handle))
+      if(!scopes.has('write_merchant_managed_fulfillment_orders')||!scopes.has('write_draft_orders'))return fail('Custom checkout is awaiting store connection permissions.',503)
+      const records=lines.map((line:any)=>{
+        const id=randomUUID(),token=randomBytes(32).toString('hex')
+        const reviewUrl=new URL('/customize/'+store.slug,process.env.APP_URL||new URL(req.url).origin)
+        reviewUrl.hash='review='+token
+        return {id,token,reviewUrl:reviewUrl.href,line}
+      })
+      const rows=records.map((r:any)=>({id:r.id,campaign_id:store.id,graphic_id:checked.graphics[0].id,variant_id:r.line.variantId,quantity:r.line.quantity,proof:{garment:garment.title,variant:r.line.variant.title,image:r.line.variant.image,graphic:checked.graphics[0],graphics:checked.graphics,design:checked.design,price:r.line.variant.price},customer_token_hash:hash(r.token)}))
+      const insert=await db.from('customer_design_reviews').insert(rows)
+      if(insert.error)throw insert.error
+      const result=await shopifyGraphQL(`mutation($input:DraftOrderInput!){draftOrderCreate(input:$input){draftOrder{id invoiceUrl} userErrors{message}}}`,{input:{tags:['Custom Design'],customAttributes:[{key:'fundraiser_campaign_id',value:store.id},{key:'fundraiser_organization_id',value:store.organization_id}],lineItems:records.map((r:any)=>({variantId:r.line.variantId,quantity:r.line.quantity,priceOverride:{amount:r.line.variant.price.toFixed(2),currencyCode:config.shop.currencyCode},customAttributes:[{key:'_fc_design',value:r.id},{key:'Artwork',value:checked.graphics.map(g=>g.name).join(', ').slice(0,250)},{key:'Design ID',value:checked.design.designId},{key:'Print dimensions',value:JSON.stringify(checked.design.printDimensions).slice(0,250)},{key:'Design review link',value:r.reviewUrl}]}))}})
+      const draft=result.draftOrderCreate.draftOrder
+      if(!draft)throw Error('Checkout unavailable.')
+      const saved=await db.from('customer_design_reviews').update({draft_order_id:draft.id}).in('id',records.map((r:any)=>r.id))
+      if(saved.error)throw saved.error
+      return NextResponse.json({checkoutUrl:draft.invoiceUrl,reviewUrl:records[0].reviewUrl})
     }
     const graphic=(await graphicsFor(store.organization_id)).find(g=>g.id===b.graphicId)
     if(!graphic||!Number.isInteger(b.quantity)||b.quantity<1||b.quantity>100)return fail('Choose valid artwork and quantity.')

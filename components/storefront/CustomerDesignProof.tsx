@@ -1,6 +1,7 @@
 export default function CustomerDesignProof({proof}:{proof:any}){
   const g=proof.graphic
   if(!g)return null
+  if(proof.design?.proofImages)return <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,360px))',gap:16}}>{Object.entries(proof.design.proofImages).map(([side,url])=><figure key={side} style={{margin:0}}><img src={url as string} alt={side+' design proof'} style={{width:'100%',borderRadius:10,objectFit:'contain'}}/><figcaption>{side.replace(/([A-Z])/g,' $1')} · {Number(proof.design.printDimensions?.[side]?.widthIn||0).toFixed(2)}″ wide <a href={url as string} target="_blank" rel="noreferrer">Full-size proof</a></figcaption></figure>)}</div>
   const position:Record<string,[number,number]>={'left-chest':[61,35],'right-chest':[39,35],'full-front':[50,45],'full-back':[50,45],'left-sleeve':[82,33],'right-sleeve':[18,33]}
   const [x,y]=position[g.garment_placement]||[50,45]
   return <figure style={{margin:'1rem 0'}}><div style={{position:'relative',maxWidth:360,aspectRatio:'1',background:'#eee',borderRadius:8}}>
