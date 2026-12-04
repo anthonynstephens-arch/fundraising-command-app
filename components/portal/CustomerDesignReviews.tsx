@@ -1,19 +1,25 @@
 'use client'
-import {useCallback,useEffect,useState} from 'react'
+import {useCallback,useEffect,useState,useRef} from 'react'
 import Proof from '@/components/storefront/CustomerDesignProof'
 import './design-reviews.css'
 export default function CustomerDesignReviews({organizationId,campaignId,initialReviewId}:{organizationId:string;campaignId:string;initialReviewId?:string}){
  const [rows,setRows]=useState<any[]>([]),[message,setMessage]=useState(''),[busy,setBusy]=useState<string|null>(null),[loading,setLoading]=useState(true)
+ const initialOpened=useRef(false)
+ const [view,setView]=useState('active')
  const [revisionId,setRevisionId]=useState<string|null>(null),[note,setNote]=useState('')
  const endpoint='/api/portal/design-reviews?'+new URLSearchParams({organizationId,campaignId})
  const refresh=useCallback(async()=>{
    const r=await fetch(endpoint,{cache:'no-store'}),d=await r.json()
    if(!r.ok)throw Error(d.error)
    setRows(d.reviews)
+   if(initialReviewId&&!initialOpened.current){
+     const requested=d.reviews.find((row:any)=>row.id===initialReviewId)
+     if(requested){initialOpened.current=true;if(requested.status==='approved'&&requested.hold_released)setView('approved')}
+   }
    if(d.customerWarning)setMessage('Some customer details could not be refreshed. Try refreshing again.')
    if(d.missingScopes?.length)setMessage('Store connection needs permission to release production holds.')
    setLoading(false)
- },[endpoint])
+ },[endpoint,initialReviewId])
  useEffect(()=>{
    setRows([]);setLoading(true)
    void refresh().catch(e=>{setMessage(e.message);setLoading(false)})
@@ -27,16 +33,20 @@ export default function CustomerDesignReviews({organizationId,campaignId,initial
      if(!r.ok)throw Error(d.error)
      setMessage(action==='approve'?'Design approved for production.':'Revision requested. Production stays on hold.')
      setRevisionId(null);setNote('')
+     if(action==='approve')setView('active')
      await refresh();window.dispatchEvent(new Event('design-reviews-updated'))
    }catch(e){setMessage((e as Error).message)}finally{setBusy(null)}
  }
  const pending=rows.filter(r=>r.status==='pending_review').length
- const sorted=[...rows].sort((a,b)=>Number(b.id===initialReviewId)-Number(a.id===initialReviewId)||Number(b.status==='pending_review')-Number(a.status==='pending_review'))
+ const archived=(row:any)=>row.status==='approved'&&row.hold_released
+ const visibleRows=rows.filter(row=>view==='approved'?archived(row):!archived(row))
+ const sorted=[...visibleRows].sort((a,b)=>Number(b.id===initialReviewId)-Number(a.id===initialReviewId)||Number(b.status==='pending_review')-Number(a.status==='pending_review'))
  return <section className="agency-card design-reviews" id="design-approvals">
- <header className="reviews-heading"><div><div className="reviews-eyebrow">PRODUCTION APPROVALS</div><h2>Custom design reviews {pending>0&&<span className="review-alert" aria-label={pending+' designs need approval'}><span aria-hidden="true">●</span> {pending} awaiting approval</span>}</h2><p>Review the customer’s artwork before it moves into production.</p></div><button className="review-refresh" disabled={!!busy||loading} onClick={()=>{setLoading(true);void refresh().catch(e=>{setMessage(e.message);setLoading(false)})}}>↻ Refresh</button></header>
+ <header className="reviews-heading"><div><div className="reviews-eyebrow">PRODUCTION APPROVALS</div><h2>Custom design reviews {pending>0&&<span className="review-alert" aria-label={pending+' designs need approval'}><span aria-hidden="true">●</span> {pending} awaiting approval</span>}</h2><p>Review the customer’s artwork before it moves into production.</p></div><button className="review-refresh" disabled={!!busy||loading} onClick={()=>{setLoading(true);void fetch(endpoint,{method:'POST'}).then(async r=>{if(!r.ok)throw Error((await r.json()).error);await refresh()}).catch(e=>{setMessage(e.message);setLoading(false)})}}>↻ Refresh</button></header>
+ <nav className="review-view-tabs" aria-label="Approval views"><button type="button" aria-pressed={view==='active'} onClick={()=>setView('active')}>Needs review <span>{rows.filter(row=>!archived(row)).length}</span></button><button type="button" aria-pressed={view==='approved'} onClick={()=>setView('approved')}>Approved history <span>{rows.filter(archived).length}</span></button></nav>
  {message&&<p className="review-feedback" role="status">{message}</p>}
  {loading&&!rows.length&&<p className="review-empty" role="status">Loading design reviews…</p>}
- {!loading&&!rows.length&&<div className="review-empty"><strong>You’re all caught up</strong><p>Paid custom orders will appear here when they’re ready for review.</p></div>}
+ {!loading&&!visibleRows.length&&<div className="review-empty"><strong>{view==='approved'?'No approved designs yet':'You’re all caught up'}</strong><p>{view==='approved'?'Completed approvals are saved here for reference.':'Paid custom orders will appear here when they’re ready for review.'}</p></div>}
  <div className="review-list">{sorted.map(row=>{
  const customer=row.customer
  const actionable=row.status==='pending_review'||(row.status==='approved'&&!row.hold_released)
