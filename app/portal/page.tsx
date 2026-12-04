@@ -1,4 +1,6 @@
-import CustomerDesignReviews from '@/components/portal/CustomerDesignReviews'
+import OverviewApprovalCard from '@/components/portal/OverviewApprovalCard'
+import CollectionSwitcher from '@/components/portal/CollectionSwitcher'
+import '@/components/portal/overview.css'
 import {productBuilderBrand} from '@/lib/branding/product-builder'
 import ReportsTool from "@/components/portal/ReportsTool"
 import OrdersExplorer from "@/components/portal/OrdersExplorer"
@@ -84,6 +86,34 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
     </PortalShell>
   }
 
+  if(d.org.slug==='play-manakoa'){
+    const query=new URLSearchParams({org:d.organizationId,...(d.campaign?{campaign:d.campaign.id}:{})}).toString()
+    const destination=(path:string)=>path+'?'+query
+    const cards=[
+      {label:'Awaiting fulfillment',value:String(s.awaiting),detail:'View orders awaiting production or shipment',href:'/portal/orders',tone:'blue',icon:'◇'},
+      {label:'Total orders',value:String(d.orders.length),detail:'View collection orders',href:'/portal/orders',tone:'teal',icon:'▦'},
+      {label:'Gross sales',value:money(s.gross),detail:'View sales activity',href:'/portal/sales',tone:'purple',icon:'↗'},
+      {label:'Net eligible sales',value:money(s.eligible),detail:'Sales after item refunds',href:'/portal/reports',tone:'blue',icon:'▥'},
+      {label:'Fundraising proceeds',value:money(s.raised),detail:'Estimated collection earnings',href:'/portal/payouts',tone:'teal',icon:'◎'},
+      {label:'Available for payout',value:money(Number(d.balance.available||0)),detail:'View balance and payout requests',href:'/portal/payouts',tone:'green',icon:'↗'},
+      {label:'Items sold',value:String(s.units),detail:'View products in this collection',href:'/portal/products',tone:'purple',icon:'◈'},
+      {label:'Average order value',value:money(s.avg),detail:'View sales reporting',href:'/portal/reports',tone:'blue',icon:'▥'},
+    ]
+    return <PortalShell welcome={<section className="overview-welcome">
+      <div className="overview-greeting"><h1><span>Welcome back,</span><span>{firstName}</span></h1></div>
+      <CollectionSwitcher campaignId={d.campaign?.id} inHeader currentName={d.campaign?.name}/>
+    </section>} departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||''} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign}>
+      <section className="overview-cards" aria-label="Collection overview">
+        {!d.collectionOnly&&d.canEditCampaign&&d.campaign&&<OverviewApprovalCard organizationId={d.organizationId} campaignId={d.campaign.id}/>}
+        {cards.map(card=><Link key={card.label} href={destination(card.href)} className={'overview-card tone-'+card.tone}>
+          <div className="overview-card-top"><span>{card.label}</span><i aria-hidden="true">{card.icon}</i></div>
+          <strong>{card.value}</strong><div className="overview-card-bottom"><span>{card.detail}</span><span aria-hidden="true">↗</span></div>
+        </Link>)}
+      </section>
+      <section className="overview-trend agency-card"><header><div><h2>Sales activity</h2><p>{d.campaign?.name}</p></div><Link href={destination('/portal/reports')}>View reports ↗</Link></header><PortalMetricChart data={series}/></section>
+    </PortalShell>
+  }
+
   return <PortalShell welcome={<section className="agency-hero">
       <span>Welcome back,</span><h1>{firstName}</h1>
       <div className="agency-hero-tags">
@@ -108,7 +138,7 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
       <div><span>AVAILABLE FOR PAYOUT</span><strong className="green">{money(Number(d.balance.available||0))}</strong><small>collected proceeds after the 35-day campaign hold</small></div>
       <div><span>AWAITING FULFILLMENT</span><strong className="orange">{s.awaiting}</strong><small>Shopify fulfillment status</small></div>
     </section>
-    {!d.collectionOnly&&d.canEditCampaign&&d.campaign&&productBuilderBrand(d.org.slug)&&<CustomerDesignReviews key={d.campaign.id} organizationId={d.organizationId} campaignId={d.campaign.id}/>}
+    {!d.collectionOnly&&d.canEditCampaign&&d.campaign&&productBuilderBrand(d.org.slug)&&<OverviewApprovalCard organizationId={d.organizationId} campaignId={d.campaign.id}/>}
 
     {d.canEditCampaign&&d.campaign&&<CampaignGoalEditor campaignId={d.campaign.id} organizationId={d.organizationId} goalAmount={goal} salesGoalAmount={salesGoal}/>}
 

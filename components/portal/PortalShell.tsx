@@ -97,7 +97,7 @@ export default function PortalShell({children,welcome,departmentCheckedAt,org,ca
           <button type="button" className="agency-signout" onClick={signOut}>Sign out</button>
         </div>
       </header>
-      <main className="agency-content">{welcome}{path!=="/portal/design-approvals"&&<CollectionSwitcher campaignId={campaign?.id}/>}{!dmd && path!=="/portal/design-approvals" && <p className="fc-note">Reporting period: {org.reporting_start_date || "All history"} through today · Detroit time</p>}{children}</main>
+      <main className="agency-content">{welcome}{!welcome&&path!=="/portal/design-approvals"&&<CollectionSwitcher campaignId={campaign?.id}/>}{!welcome&&!dmd && path!=="/portal/design-approvals" && <p className="fc-note">Reporting period: {org.reporting_start_date || "All history"} through today · Detroit time</p>}{children}</main>
     </div>
     {path!=="/portal/design-approvals"&&!collectionOnly&&organizationId&&<PortalOnboarding organizationId={organizationId} query={q}/>}
   </div></DepartmentPortalGate>
