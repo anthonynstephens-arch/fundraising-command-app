@@ -36,3 +36,15 @@
 .mk-card-art .mk-card-watermark,.mk-card-art .mk-card-caption{display:none}
 .mk-card-art .mk-club-logo{inset:48px 28px 24px}
 @media(max-width:700px){.mk-card-art .mk-club-logo{inset:42px 24px 20px}}
+.mk-designer-promo{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(220px,.7fr);gap:36px;align-items:center;max-width:1240px;margin:16px auto 40px;padding:44px 50px;border:1px solid #aca2cc45;border-radius:20px;background:radial-gradient(ellipse at 90% 0%,#9280bb40,transparent 60%),linear-gradient(120deg,#16172a,#292143 60%,#173f4a);color:#fff;overflow:hidden}
+.mk-designer-label{display:block;color:#c4b7e7;font-size:12px;font-weight:800;letter-spacing:.13em}
+.manakoa-store .mk-designer-promo h1{font-family:inherit;font-size:clamp(38px,5vw,66px);line-height:1.03;letter-spacing:-.04em;text-transform:none;margin:14px 0 18px;color:#fff}
+.mk-designer-copy>p{max-width:530px;line-height:1.7;font-size:16px;color:#e0dced;margin:0 0 25px}
+.mk-designer-action{display:inline-flex;align-items:center;justify-content:space-between;gap:28px;min-height:56px;padding:16px 22px;background:#b8f0df;color:#102f31;border-radius:11px;font-weight:850;font-size:16px;text-decoration:none;box-shadow:0 6px 24px #0002}
+.mk-designer-action:hover{background:#d1fff1;transform:translateY(-1px)}
+.mk-designer-action>span{font-family:Arial,sans-serif;font-size:22px}
+.mk-designer-copy>small{display:block;color:#b4b8cc;margin-top:15px;font-size:12px}
+.mk-designer-art{display:grid;place-items:center;gap:15px;border-left:1px solid #ffffff15;padding-left:24px}
+.mk-designer-art img{width:180px;height:180px;object-fit:contain}
+.mk-designer-art>span{font-size:12px;font-weight:650;color:#c4b7e7;text-align:center}
+@media(max-width:740px){.mk-designer-promo{margin:16px 16px 28px;padding:28px 24px;grid-template-columns:minmax(0,1fr);gap:24px}.mk-designer-art{display:none}.mk-designer-copy>p{font-size:14px}.mk-designer-action{width:100%;box-sizing:border-box;font-size:15px}.mk-designer-copy>small{font-size:11px}}

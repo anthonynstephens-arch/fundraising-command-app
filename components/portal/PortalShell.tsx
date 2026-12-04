@@ -1,6 +1,7 @@
 "use client"
 import {EMMETT_SLUG,productBuilderBrand} from "@/lib/branding/product-builder"
 import { stationNavigation } from '@/lib/portal/context'
+import PortalAccountMenu from "./PortalAccountMenu"
 import DesignApprovalLink from "./DesignApprovalLink"
 import CollectionSwitcher from "@/components/portal/CollectionSwitcher"
 import Image from "next/image"
@@ -98,8 +99,8 @@ export default function PortalShell({children,welcome,greetingName,departmentChe
 </>}
         <div className="agency-top-actions">
           {!collectionOnly&&<NotificationInbox organizationId={organizationId}/>}
-          <div className="agency-avatar" title={userEmail}>{(userEmail||"U").slice(0,2).toUpperCase()}</div>
-          <button type="button" className="agency-signout" onClick={signOut}>Sign out</button>
+          {manakoa?<PortalAccountMenu name={displayName} identity={userEmail} onSignOut={signOut}/>:<>          <div className="agency-avatar" title={userEmail}>{(userEmail||"U").slice(0,2).toUpperCase()}</div>
+          <button type="button" className="agency-signout" onClick={signOut}>Sign out</button></>}
         </div>
       </header>
       <main className="agency-content">{welcome}{!manakoa&&!welcome&&path!=="/portal/design-approvals"&&<CollectionSwitcher campaignId={campaign?.id}/>}{!manakoa&&!welcome&&!dmd && path!=="/portal/design-approvals" && <p className="fc-note">Reporting period: {org.reporting_start_date || "All history"} through today · Detroit time</p>}{children}</main>

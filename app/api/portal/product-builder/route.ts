@@ -1,3 +1,4 @@
+import {storeFeaturedProducts} from '@/lib/portal/featured-products'
 import {suggestedPlacement} from '@/lib/artwork/placement'
 import {productBuilderBrand} from '@/lib/branding/product-builder'
 import {NextResponse} from 'next/server'
@@ -36,6 +37,7 @@ export async function GET(request:Request){
     const q=new URL(request.url).searchParams
     const a=await access(q.get('organizationId')||'',q.get('campaignId')||'')
     if(!a.ok)return NextResponse.json({error:a.error},{status:a.status})
+    if(q.get('featured')==='1')return NextResponse.json({products:await storeFeaturedProducts(a.db,q.get('organizationId')!)},{headers:{'Cache-Control':'no-store'}})
     if(q.get('artwork-settings')==='1'){
       const {data,error}=await a.db.from('organization_graphics')
         .select('id,name,url,collection_name,placement_note,print_width_inches,garment_placement,storefront_enabled')
@@ -48,7 +50,7 @@ export async function GET(request:Request){
     if(q.get('graphics')==='1'){
       const {data,error}=await a.db.from('organization_graphics').select('id,name,url,collection_name').eq('organization_id',q.get('organizationId')!).order('created_at',{ascending:false}).limit(500)
       if(error)throw error
-      return NextResponse.json({graphics:data||[]},{headers:{'Cache-Control':'no-store'}})
+      return NextResponse.json({graphics:data||[],featuredProductIds:(await storeFeaturedProducts(a.db,q.get('organizationId')!)).map(p=>p.product_id)},{headers:{'Cache-Control':'no-store'}})
     }
     if(q.get('catalog')==='1'){
       const url=new URL('/api/shopify/collection',STUDIO_ORIGIN)
@@ -77,6 +79,23 @@ export async function POST(request:Request){
     const body=await request.json()
     const a=await access(body.organizationId||'',body.campaignId||'')
     if(!a.ok)return NextResponse.json({error:a.error},{status:a.status})
+    if(body.action==='feature-product'){
+      const id=String(body.productId||'')
+      if(!/^gid:\/\/shopify\/Product\/\d+$/.test(id)||typeof body.featured!=='boolean')throw Error('Choose a valid garment.')
+      if(body.featured){
+        const catalog=await shopifyGraphQL('query($handle:String!){collectionByHandle(handle:$handle){id}}',{handle:process.env.SHOPIFY_CUSTOMIZABLE_COLLECTION_HANDLE||'customizable-apparel'})
+        if(!catalog.collectionByHandle)throw Error('Garment catalog unavailable.')
+        const source=await shopifyGraphQL('query($id:ID!,$collection:ID!){product(id:$id){id title handle status inCollection(id:$collection) featuredImage{url}}}',{id,collection:catalog.collectionByHandle.id})
+        const product=source.product
+        if(!product||product.status!=='ACTIVE'||!product.inCollection)throw Error('Choose an active garment from the designer catalog.')
+        const saved=await a.db.from('store_featured_products').upsert({organization_id:body.organizationId,product_id:id,title:product.title,image_url:product.featuredImage?.url,handle:product.handle},{onConflict:'organization_id,product_id',ignoreDuplicates:true})
+        if(saved.error)throw saved.error
+      }else{
+        const removed=await a.db.from('store_featured_products').delete().eq('organization_id',body.organizationId).eq('product_id',id)
+        if(removed.error)throw removed.error
+      }
+      return NextResponse.json({ok:true})
+    }
     if(body.action==='create-artwork-collection'||body.action==='move-artwork'){
       const name=typeof body.collectionName==='string'?body.collectionName.trim():''
       if(name.length>80||(!name&&body.action==='create-artwork-collection'))return NextResponse.json({error:'Enter a collection name of 1 to 80 characters.'},{status:400})

@@ -34,3 +34,23 @@
  .partner-shell .agency-signout{font-size:10px;padding:6px}
  .partner-top-context>p{font-size:14px}
 }
+.portal-collection-select label{color:#edf2fa!important;font-weight:600}
+.partner-top-context>p{font-size:clamp(17px,1.6vw,22px);animation:partner-welcome-in .65s ease-out both}
+.partner-top-context>p strong{color:#fff;animation:partner-welcome-glow 6s ease-in-out infinite}
+@keyframes partner-welcome-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@keyframes partner-welcome-glow{50%{text-shadow:0 0 16px #b6eaff65}}
+.partner-shell .agency-top-actions{gap:12px;align-items:center}
+.partner-shell .agency-top-actions .fc-notification-bell,.partner-account-toggle{display:grid;place-items:center;box-sizing:border-box;width:44px;height:44px;min-height:44px;padding:0;border:1px solid #ffffff35;border-radius:13px;background:#ffffff12;color:#fff;box-shadow:inset 0 1px 0 #ffffff10;cursor:pointer}
+.partner-shell .agency-top-actions .fc-notification-bell:hover,.partner-account-toggle:hover{background:#ffffff25}
+.partner-shell .agency-top-actions .fc-notification-bell b{top:-5px;right:-5px}
+.partner-account{position:relative}
+.partner-account-toggle{font:inherit;font-size:13px;font-weight:800;letter-spacing:.02em}
+.partner-account-options{position:absolute;right:0;top:calc(100% + 12px);display:grid;gap:7px;min-width:220px;max-width:min(80vw,320px);padding:16px;border:1px solid #dce5ee;border-radius:13px;background:#fff;color:#17364d;box-shadow:0 14px 42px #10213930;z-index:80}
+.partner-account-options>strong{font-size:15px}.partner-account-options>span{font-size:12px;color:#62798b;overflow-wrap:anywhere}
+.partner-account-options>button{margin-top:7px;min-height:42px;padding:10px 14px;background:#f1f5f9;border:1px solid #d7e2ec;border-radius:8px;color:#244459;font:inherit;font-size:13px;font-weight:750;text-align:left;cursor:pointer}
+.partner-shell .portal-menu-section{font-size:11px;font-weight:850;letter-spacing:.1em;color:#d1dfed;margin:12px 0 2px}
+.partner-shell .agency-sidebar nav{gap:1px}
+.partner-shell .agency-sidebar nav a{min-height:37px;font-size:12.5px;padding:0 12px}
+@media(max-width:740px){.partner-top-context>p{font-size:17px}.partner-shell .agency-top-actions{gap:9px}.partner-shell .agency-sidebar nav a{min-height:44px}.partner-shell .portal-menu-section{grid-column:1/-1}}
+@media(max-width:380px){.partner-top-context>p{font-size:16px}.partner-shell .agency-top-actions{gap:6px}}
+@media(prefers-reduced-motion:reduce){.partner-top-context>p,.partner-top-context>p strong{animation:none}}
