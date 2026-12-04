@@ -1,5 +1,5 @@
 import OverviewApprovalCard from '@/components/portal/OverviewApprovalCard'
-import OverviewOperations from '@/components/portal/OverviewOperations'
+import OverviewOperations, {OverviewBrief} from '@/components/portal/OverviewOperations'
 import '@/components/portal/overview.css'
 import {productBuilderBrand} from '@/lib/branding/product-builder'
 import ReportsTool from "@/components/portal/ReportsTool"
@@ -100,6 +100,7 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
       {label:'Average order value',value:money2(s.avg),detail:'View sales reporting',href:'/portal/reports',tone:'blue',icon:'▥'},
     ]
     return <PortalShell greetingName={firstName} departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||''} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign}>
+      <OverviewBrief organizationId={d.organizationId} campaignId={d.campaign?.id||''} orders={d.orders.length} awaiting={s.awaiting} latestOrder={d.orders[0]?orderLabel(d.orders[0].shopify_order_number):undefined} canManage={!d.collectionOnly&&d.canEditCampaign}/>
       <section className="overview-cards" aria-label="Collection overview">
         {!d.collectionOnly&&d.canEditCampaign&&d.campaign&&<OverviewApprovalCard organizationId={d.organizationId} campaignId={d.campaign.id}/>}
         {cards.map(card=><Link key={card.label} href={destination(card.href)} className={'overview-card tone-'+card.tone}>

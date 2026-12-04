@@ -52,3 +52,20 @@
 .overview-chart-note{margin:0;padding:12px 20px 22px;color:#748799;font-size:11px;line-height:1.6}
 @media(max-width:1000px){.overview-chart-grid{grid-template-columns:1fr}}
 @media(max-width:600px){.partner-shell .overview-card{padding:14px;gap:10px}.partner-shell .overview-card>strong{font-size:27px}.partner-shell .overview-cards{gap:10px}.overview-chart-grid{gap:14px}.overview-chart-grid header{padding:16px}.overview-bars{padding:16px}}
+
+.overview-command{margin-bottom:22px;border:1px solid #d8e2ee;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 5px 20px #18344b05}
+.overview-brief{padding:22px 24px;background:linear-gradient(110deg,#f0f1ff,#f0fafb)}
+.overview-brief-label{color:#65558a;font-size:12px;font-weight:800;letter-spacing:.1em}
+.overview-brief h1{font-size:23px;line-height:1.3;color:#18384f;margin:8px 0}
+.overview-brief p{font-size:16px;line-height:1.65;color:#38566c;max-width:950px;margin:0}
+.overview-brief>small{display:block;margin-top:9px;color:#657b8c;font-size:12px}
+.overview-shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:16px}
+.overview-shortcuts>a{display:flex;align-items:center;gap:12px;min-height:76px;padding:14px;border:1px solid #d7e3ee;background:#f8fbfe;border-radius:11px;color:#173e57;transition:background .15s}
+.overview-shortcuts>a:hover{background:#eaf3fb}
+.overview-shortcuts>a:focus-visible{outline:3px solid #1684a7;outline-offset:2px}
+.overview-shortcuts i{display:grid;place-items:center;flex:0 0 34px;height:34px;border-radius:9px;background:#e8edf9;color:#4a5286;font-size:20px;font-style:normal}
+.overview-shortcuts strong{display:block;font-size:15px;line-height:1.3}
+.overview-shortcuts small{display:block;font-size:12px;line-height:1.4;color:#6a7f90;margin-top:4px}
+.overview-shortcuts b{margin-left:auto;background:#b74536;color:#fff;border-radius:20px;padding:4px 8px;font-size:12px}
+@media(max-width:1150px){.overview-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.overview-brief{padding:18px}.overview-brief h1{font-size:21px}.overview-shortcuts{padding:12px;gap:8px}.overview-shortcuts>a{padding:12px;gap:8px;min-height:82px}.overview-shortcuts i{flex-basis:26px;height:28px;font-size:17px}.overview-shortcuts strong{font-size:14px}.overview-shortcuts small{font-size:12px}}

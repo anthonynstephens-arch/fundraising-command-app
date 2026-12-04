@@ -8,7 +8,7 @@ export default function CollectionSwitcher({campaignId,inHeader=false,currentNam
  const [collections,setCollections]=useState<Collection[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState('')
  useEffect(()=>{let alive=true;fetch('/api/portal/collections',{cache:'no-store'}).then(async r=>{if(!r.ok)throw new Error('Unable to load your collections.');return r.json()}).then(d=>{if(alive)setCollections(d.collections||[])}).catch(e=>{if(alive)setError(e.message)});return()=>{alive=false}},[])
  async function change(id:string){setBusy(true);setError('');try{const r=await fetch('/api/portal/collections',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({campaignId:id})});const d=await r.json();if(!r.ok)throw new Error(d.error);startTransition(()=>router.push(d.url));setBusy(false)}catch(e){setError(e instanceof Error?e.message:'Unable to switch.');setBusy(false)}}
- if(!inHeader&&collections.length<2)return error?<p role="alert">{error}</p>:null
+ if(!inHeader&&!dropdown&&collections.length<2)return error?<p role="alert">{error}</p>:null
  const visibleCollections=(inHeader||dropdown)&&organizationId?collections.filter(c=>c.organizationId===organizationId):collections
  const multipleOrganizations=new Set(visibleCollections.map(c=>c.organizationId)).size>1
  if(dropdown)return <div className="portal-collection-select">
