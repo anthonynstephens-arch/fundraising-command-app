@@ -1,3 +1,4 @@
+import {syncCustomDesignOrder} from '@/lib/customer-design/order-sync'
 import {shopifyGraphQL} from '@/lib/shopify/admin'
 import {reconcileDesign} from '@/lib/customer-design/fulfillment'
 import {NextResponse} from 'next/server'
@@ -66,4 +67,26 @@ export async function PATCH(request: Request) {
   if (error) return NextResponse.json({error:'Unable to request a revision.'},{status:500})
   if (!data) return NextResponse.json({error:'Refresh the queue to review the latest proof.'},{status:409})
   return NextResponse.json({ok:true})
+}
+
+
+export async function POST(request:Request){
+ if(request.headers.get('origin')!==new URL(request.url).origin)return NextResponse.json({error:'Invalid request origin.'},{status:403})
+ const query=new URL(request.url).searchParams
+ const access=await authorizeCampaignManagement(query.get('campaignId')||'',query.get('organizationId')||'')
+ if(!access.ok)return NextResponse.json({error:access.error},{status:access.status})
+ const reviews=await access.db.from('customer_design_reviews').select('shopify_order_id,shopify_line_id').eq('campaign_id',access.campaign.id).not('shopify_order_id','is',null)
+ if(reviews.error)return NextResponse.json({error:'Unable to load custom orders.'},{status:500})
+ try{
+  const existing=new Set<string>()
+  const lines=(reviews.data||[]).map(r=>String(r.shopify_line_id||'').split('/').pop()).filter(Boolean)
+  for(let offset=0;offset<lines.length;offset+=100){
+   const items=await access.db.from('order_items').select('shopify_line_item_id').in('shopify_line_item_id',lines.slice(offset,offset+100))
+   if(items.error)throw items.error
+   for(const item of items.data||[])existing.add(item.shopify_line_item_id)
+  }
+  const ids=[...new Set((reviews.data||[]).filter(r=>!existing.has(String(r.shopify_line_id||'').split('/').pop()!)).map(r=>r.shopify_order_id))]
+  for(const id of ids)await syncCustomDesignOrder(id!)
+  return NextResponse.json({synced:ids.length})
+ }catch{return NextResponse.json({error:'Custom order sync needs another attempt. Refresh to retry.'},{status:503})}
 }
