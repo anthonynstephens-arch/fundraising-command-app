@@ -99,11 +99,10 @@ export default function PortalShell({children,welcome,greetingName,departmentChe
 
     <div className="agency-workspace">
       {!manakoa&&<header className="agency-topbar">
-        <>        <div className="agency-org">
+        <div className="agency-org">
           <div className="agency-org-logo">{macac?<span className="macac-mini-mark">M</span>:dmd?<img src={DMD_MONOGRAM} alt=""/>:org.logo_url?<img src={org.logo_url} alt=""/>:<span>FC</span>}</div>
           <div><strong>{org.name}</strong><span>{dmd || macac || emmett ? "Merchandise Portal" : stationMode ? "Station Portal" : "Agency Portal"}</span></div>
         </div>
-</>}
         {!manakoa&&<div className="agency-top-actions">
           {!collectionOnly&&<NotificationInbox organizationId={organizationId}/>}
           <div className="agency-avatar" title={userEmail}>{(userEmail||"U").slice(0,2).toUpperCase()}</div>
