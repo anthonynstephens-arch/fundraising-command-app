@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),swc=require('next/dist/build/swc')
-function load(file,mocks={}){const exports={};const code=swc.transformSync(fs.readFileSync(file,'utf8'),{filename:file,jsc:{parser:{syntax:'typescript'},target:'es2022'},module:{type:'commonjs'}}).code;vm.runInNewContext(code,{exports,require:n=>Object.hasOwn(mocks,n)?mocks[n]:require(n),URL,Date,Set,Map,process});return exports}
+function load(file,mocks={}){const exports={};const code=swc.transformSync(fs.readFileSync(file,'utf8'),{filename:file,jsc:{parser:{syntax:'typescript'},target:'es2022'},module:{type:'commonjs'}}).code;vm.runInNewContext(code,{exports,require:n=>Object.hasOwn(mocks,n)?mocks[n]:require(n),URL,Request,Date,Set,Map,process});return exports}
 const OWNER='4e9109ee-b524-4fbd-bc77-e31e0a97b510',TARGET='12345678-1234-1234-1234-123456789012'
 function query(data){const q={};for(const n of ['select','eq','gt','order'])q[n]=()=>q;q.maybeSingle=async()=>({data,error:null});return q}
 ;(async()=>{
