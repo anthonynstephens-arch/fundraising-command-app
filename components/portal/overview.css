@@ -33,3 +33,22 @@
 .overview-card-top i,.overview-card-bottom>span:last-child{font-family:Arial,sans-serif}
 
 .overview-card-bottom .overview-card-arrow{display:block;flex:0 0 7px;width:7px;height:7px;border-top:2px solid var(--accent);border-right:2px solid var(--accent);transform:rotate(45deg);align-self:center;margin-right:3px}
+.partner-shell .overview-cards{gap:14px;margin-bottom:22px}
+.partner-shell .overview-card{padding:17px 19px;gap:12px;border-radius:13px}
+.partner-shell .overview-card>strong{font-size:32px}
+.partner-shell .overview-card-top i{width:30px;height:30px;font-size:16px;border-radius:9px}
+.partner-shell .overview-card-bottom{font-size:11px}
+.overview-chart-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:20px;margin-bottom:24px}
+.overview-chart-grid>.agency-card{min-width:0;overflow:hidden;border:1px solid #dce5ed;border-radius:14px;box-shadow:0 5px 18px #15354c05}
+.overview-chart-grid header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:20px}
+.overview-chart-grid h2{margin:0;font-size:17px;color:#183b53}.overview-chart-grid header p{margin:6px 0 0;color:#698094;font-size:12px}
+.overview-chart-grid .agency-tabs{flex-wrap:wrap;gap:3px}.overview-chart-grid .agency-tabs button{font-size:11px;padding:7px 10px}
+.overview-bars{display:grid;gap:24px;padding:20px}
+.overview-stage{display:grid;gap:10px;text-decoration:none;color:#35576d;font-size:13px}
+.overview-stage>div:first-child{display:flex;justify-content:space-between;gap:16px}.overview-stage strong{font-size:18px;color:#163c54}
+.overview-bar-track{height:13px;overflow:hidden;border-radius:8px;background:#edf2f6}
+.overview-bar-track>span{display:block;height:100%;border-radius:8px;background:#4196b9}
+.overview-stage.amber .overview-bar-track>span{background:#e2ae53}.overview-stage.teal .overview-bar-track>span{background:#3c9d93}
+.overview-chart-note{margin:0;padding:12px 20px 22px;color:#748799;font-size:11px;line-height:1.6}
+@media(max-width:1000px){.overview-chart-grid{grid-template-columns:1fr}}
+@media(max-width:600px){.partner-shell .overview-card{padding:14px;gap:10px}.partner-shell .overview-card>strong{font-size:27px}.partner-shell .overview-cards{gap:10px}.overview-chart-grid{gap:14px}.overview-chart-grid header{padding:16px}.overview-bars{padding:16px}}

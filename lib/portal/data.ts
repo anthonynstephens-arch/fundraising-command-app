@@ -97,6 +97,20 @@ export async function getPortalData(requestedOrg?:string, requestedCampaign?:str
       if((data||[]).length<500)break
     }
   }
+  if(campaignId&&needsReports){
+    for(let from=0;;from+=100){
+      const reviews=await db.from('customer_design_reviews').select('shopify_line_id').eq('campaign_id',campaignId).not('shopify_line_id','is',null).order('id').range(from,from+99)
+      if(reviews.error)throw reviews.error
+      const ids=(reviews.data||[]).map(r=>String(r.shopify_line_id).split('/').pop())
+      if(ids.length){
+        const result=await db.from('order_items').select('*,orders!inner(*)').is('campaign_product_id',null).eq('orders.campaign_id',campaignId).in('shopify_line_item_id',ids)
+        if(result.error)throw result.error
+        const existing=new Set(items.map(i=>i.id))
+        for(const item of result.data||[])if(!existing.has(item.id)&&!(org.slug==='play-manakoa'&&item.order_id==='54919bce-bb96-40ee-9635-8ccf48c5c238')){items.push(item);existing.add(item.id)}
+      }
+      if((reviews.data||[]).length<100)break
+    }
+  }
   return items
   }
   const [{data:collectionSync}, productRows, items, {data:payoutRequests}, balanceResult]=await Promise.all([

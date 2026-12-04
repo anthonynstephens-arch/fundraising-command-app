@@ -51,3 +51,7 @@
 @media(max-width:450px){.design-reviews .reviews-heading{flex-wrap:wrap}.review-actions{grid-template-columns:1fr}.review-information{grid-template-columns:1fr}.review-note{grid-column:auto}}
 @media(prefers-reduced-motion:reduce){.review-alert>span,.approval-nav-count{animation:none}}
 .review-proof>div{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))!important}
+.review-view-tabs{display:flex;gap:8px;flex-wrap:wrap;padding:18px 24px 0}
+.design-reviews .review-view-tabs button{display:flex;align-items:center;gap:10px;min-height:44px;background:white;border:1px solid #cedae5;color:#4c667c}
+.design-reviews .review-view-tabs button[aria-pressed=true]{background:#163c54;color:white;border-color:#163c54}
+.review-view-tabs button>span{font-size:12px;border-radius:20px;padding:3px 7px;background:#e9eff5;color:#23445b}

@@ -2,6 +2,7 @@ import { designerOrderEligible } from '@/lib/designer-tracking'
 import { fulfillmentStatus, paymentStatus } from '@/lib/orders/status'
 import { createAdminClient } from '@/lib/supabase/admin'
 import {
+  shopifyGraphQL,
   stripShopifyGid,
   toShopifyGid,
 } from '@/lib/shopify/admin'
@@ -167,11 +168,23 @@ export async function importShopifyOrder(
       line.variantId ??
       stripShopifyGid(line.variant?.id)
 
-    const campaignProduct =
-      await findCampaignProduct(
-        productId,
-        variantId
-      )
+    const properties=line.properties||line.customAttributes||[]
+    const reviewId=properties.find((p:any)=>(p.name||p.key)==='_fc_design')?.value
+    let designCampaignId:string|null=null
+    if(reviewId){
+      const {data:review,error}=await supabase.from('customer_design_reviews').select('campaign_id,variant_id,shopify_order_id,shopify_line_id,draft_order_id').eq('id',reviewId).maybeSingle()
+      if(error)throw error
+      if(!review||stripShopifyGid(review.variant_id)!==stripShopifyGid(variantId))throw Error('Custom design order could not be verified.')
+      const orderId=toShopifyGid('Order',stripShopifyGid(payload.id))
+      if(review.shopify_order_id){
+        if(review.shopify_order_id!==orderId||(review.shopify_line_id&&stripShopifyGid(review.shopify_line_id)!==stripShopifyGid(line.id)))throw Error('Custom design belongs to a different order.')
+      }else{
+        const verified=await shopifyGraphQL('query($id:ID!){draftOrder(id:$id){order{id}}}',{id:review.draft_order_id})
+        if(verified.draftOrder?.order?.id!==orderId)throw Error('Custom design checkout could not be verified.')
+      }
+      designCampaignId=review.campaign_id
+    }
+    const campaignProduct=reviewId?null:await findCampaignProduct(productId,variantId)
 
     const quantity = Number(
       line.quantity || 0
@@ -189,6 +202,7 @@ export async function importShopifyOrder(
       productId,
       variantId,
       campaignProduct,
+      designCampaignId,
       quantity,
       unitPrice,
     })
@@ -199,7 +213,7 @@ export async function importShopifyOrder(
       mappedLines
         .map(
           (item) =>
-            item.campaignProduct?.campaign_id
+            item.designCampaignId||item.campaignProduct?.campaign_id
         )
         .filter(Boolean)
     ),
