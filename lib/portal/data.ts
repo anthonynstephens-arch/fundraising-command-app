@@ -61,6 +61,7 @@ export async function getPortalData(requestedOrg?:string, requestedCampaign?:str
   if(requestedCampaign && !allCampaigns.some((c:any)=>c.id===requestedCampaign)) notFound()
   const selectedCampaign=
     (requestedCampaign&&allCampaigns.find((c:any)=>c.id===requestedCampaign))||
+    (org.slug==='play-manakoa'&&allCampaigns.find((c:any)=>c.slug==='manakoa-volleyball'&&c.status==='active'))||
     allCampaigns.find((c:any)=>c.status==="active")||
     allCampaigns[0]||
     null
