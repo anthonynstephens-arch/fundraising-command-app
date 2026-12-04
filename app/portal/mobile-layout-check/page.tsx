@@ -1,0 +1,1 @@
+export default function MobileLayoutCheck(){return <main style={{background:"#dce4ed",padding:24,display:"grid",justifyContent:"center"}}><iframe title="Mobile portal layout" src="/portal?org=318fccfa-17c8-49f5-aeba-7c164445414f" style={{width:390,height:844,border:0,background:"white"}}/></main>}
