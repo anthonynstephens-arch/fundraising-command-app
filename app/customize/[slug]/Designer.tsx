@@ -22,8 +22,8 @@ export default function Designer({slug,storeName,graphics,initialProduct}:{slug:
         if(!alive)return
         setReview(row)
         if(row.status!=='revision_requested'){setLoading(false);return}
-        context.current={design:row.proof.design,revision:row.revision,note:row.revision_note}
-        productId=row.proof.design?.shopifyProductId||initialProduct
+        context.current={design:row.proof.design,legacyGraphic:row.proof.design?null:row.proof.graphic,garmentColor:row.garmentColor,revision:row.revision,note:row.revision_note}
+        productId=row.proof.design?.shopifyProductId||row.productId||initialProduct
       }
       const nonce=crypto.randomUUID()
       const url=new URL('/design',STUDIO_ORIGIN)

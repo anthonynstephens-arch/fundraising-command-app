@@ -25,13 +25,23 @@ export async function POST(req:Request){
     if(b.printWidth!==undefined&&(typeof b.printWidth!=='number'||!Number.isFinite(b.printWidth)||b.printWidth<0.25||b.printWidth>24||Math.round(b.printWidth*100)/100!==b.printWidth))return fail('Choose a print width between 0.25 and 24 inches, with up to two decimal places.')
     if(b.placement!==undefined&&!Object.hasOwn(placements,b.placement))return fail('Choose a valid garment placement.')
     if(b.token){
-      const {data:row,error}=await db.from('customer_design_reviews').select('id,status,revision,revision_note,proof,quantity').eq('campaign_id',store.id).eq('customer_token_hash',hash(String(b.token))).maybeSingle()
+      const {data:row,error}=await db.from('customer_design_reviews').select('id,status,revision,revision_note,proof,quantity,variant_id').eq('campaign_id',store.id).eq('customer_token_hash',hash(String(b.token))).maybeSingle()
       if(error)throw error
       if(!row)return fail('Review link unavailable.',404)
-      if(b.action==='status')return NextResponse.json(row)
+      if(b.action==='status'){
+        if(row.status==='revision_requested'&&!row.proof.design){
+          const legacy=await shopifyGraphQL('query($id:ID!){node(id:$id){... on ProductVariant{product{id} selectedOptions{name value}}}}',{id:row.variant_id})
+          return NextResponse.json({...row,productId:legacy.node?.product.id,garmentColor:legacy.node?.selectedOptions.find((o:any)=>/colou?r/i.test(o.name))?.value})
+        }
+        return NextResponse.json(row)
+      }
       if(row.status!=='revision_requested'||b.revision!==row.revision)return fail('Refresh to see the current proof.',409)
       if(b.design){
         const checked=approvedStudioDesign(b.design,await graphicsFor(store.organization_id))
+        const paidVariant=await shopifyGraphQL('query($id:ID!){node(id:$id){... on ProductVariant{product{id} selectedOptions{name value}}}}',{id:row.variant_id})
+        if(!paidVariant.node||checked.design.shopifyProductId!==paidVariant.node.product.id)return fail('Keep the garment from your paid order.')
+        const paidColor=paidVariant.node.selectedOptions.find((o:any)=>/colou?r/i.test(o.name))?.value
+        if(paidColor&&checked.design.garmentColor!==paidColor)return fail('Keep the garment color from your paid order.')
         const paidLocations=Object.keys(row.proof.design?.proofImages||{front:1}).length
         if(checked.design.shopifyProductId!==row.proof.design?.shopifyProductId && row.proof.design) return fail('Keep the garment from your paid order.')
         if(row.proof.design&&checked.design.garmentColor!==row.proof.design.garmentColor)return fail('Keep the garment color from your paid order.')
@@ -65,7 +75,7 @@ export async function POST(req:Request){
       if(!scopes.has('write_merchant_managed_fulfillment_orders')||!scopes.has('write_draft_orders'))return fail('Custom checkout is awaiting store connection permissions.',503)
       const records=lines.map((line:any)=>{
         const id=randomUUID(),token=randomBytes(32).toString('hex')
-        const reviewUrl=new URL('/customize/'+store.slug,process.env.APP_URL||new URL(req.url).origin)
+        const reviewUrl=new URL('/customize/'+store.slug,new URL(req.url).origin)
         reviewUrl.hash='review='+token
         return {id,token,reviewUrl:reviewUrl.href,line}
       })
@@ -92,7 +102,7 @@ export async function POST(req:Request){
     const proof={garment:garment.title,variant:variant.title,image:variant.image,graphic,price:variant.price}
     const {error}=await db.from('customer_design_reviews').insert({id,campaign_id:store.id,graphic_id:graphic.id,variant_id:variant.id,quantity:b.quantity,proof,customer_token_hash:hash(token)})
     if(error)throw error
-    const reviewUrl=new URL('/customize/'+store.slug,process.env.APP_URL||new URL(req.url).origin)
+    const reviewUrl=new URL('/customize/'+store.slug,new URL(req.url).origin)
     reviewUrl.hash='review='+token
     const attrs=[{key:'_fc_design',value:id},{key:'Artwork',value:graphic.name},{key:'Print',value:graphic.print_width_inches+' in · '+graphic.garment_placement},{key:'Design review link',value:reviewUrl.href}]
     const result=await shopifyGraphQL(`mutation($input:DraftOrderInput!){draftOrderCreate(input:$input){draftOrder{id invoiceUrl} userErrors{message}}}`,{input:{tags:['Custom Design'],customAttributes:[{key:'fundraiser_campaign_id',value:store.id},{key:'fundraiser_organization_id',value:store.organization_id}],lineItems:[{variantId:variant.id,quantity:b.quantity,priceOverride:{amount:variant.price.toFixed(2),currencyCode:config.shop.currencyCode},customAttributes:attrs}]}})
