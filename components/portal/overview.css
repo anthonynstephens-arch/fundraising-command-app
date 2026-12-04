@@ -22,8 +22,8 @@
 .tone-amber{--accent:#99600b;--tint:#fff4dc}.tone-teal{--accent:#146d73;--tint:#e9f8f6}.tone-purple{--accent:#705096;--tint:#f2edfc}.tone-green{--accent:#28704e;--tint:#eaf7ed}
 .overview-card.needs-attention .overview-card-top i{background:#ffcc72;animation:overview-pulse 2s ease-in-out infinite}
 @keyframes overview-pulse{50%{box-shadow:0 0 0 6px #f1ae3420}}
-.overview-trend{overflow:hidden;border-radius:16px}.overview-trend>header{display:flex;justify-content:space-between;align-items:center;padding:22px 24px;gap:16px}.overview-trend h2{margin:0;font-size:18px}.overview-trend header p{margin:5px 0 0;color:#61798b;font-size:13px}.overview-trend header a{font-size:13px;font-weight:700;color:#225879;white-space:nowrap}
 @media(max-width:1100px){.overview-welcome{align-items:flex-start;flex-direction:column;gap:24px}.overview-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:600px){.overview-welcome{padding:24px;border-radius:16px}.overview-welcome h1{font-size:32px}.overview-welcome .portal-collection-buttons button{flex:1 1 150px}.overview-cards{gap:12px}.overview-card{padding:17px;gap:15px;border-radius:13px}.overview-card-top{font-size:12px;gap:8px}.overview-card-top i{width:29px;height:29px;font-size:17px}.overview-card>strong{font-size:30px}.overview-card-bottom{font-size:11px}.overview-trend>header{padding:18px;align-items:flex-start}}
+@media(max-width:600px){.overview-welcome{padding:24px;border-radius:16px}.overview-welcome h1{font-size:32px}.overview-welcome .portal-collection-buttons button{flex:1 1 150px}.overview-cards{gap:12px}.overview-card{padding:17px;gap:15px;border-radius:13px}.overview-card-top{font-size:12px;gap:8px}.overview-card-top i{width:29px;height:29px;font-size:17px}.overview-card>strong{font-size:30px}.overview-card-bottom{font-size:11px}}
+@media(min-width:361px) and (max-width:1100px){.overview-cards>.overview-card:last-child:nth-child(odd){grid-column:1/-1}}
 @media(max-width:360px){.overview-cards{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.overview-card.needs-attention .overview-card-top i{animation:none}.overview-card{transition:none}}

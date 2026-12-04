@@ -110,7 +110,6 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
           <strong>{card.value}</strong><div className="overview-card-bottom"><span>{card.detail}</span><span aria-hidden="true">↗</span></div>
         </Link>)}
       </section>
-      <section className="overview-trend agency-card"><header><div><h2>Sales activity</h2><p>{d.campaign?.name}</p></div><Link href={destination('/portal/reports')}>View reports ↗</Link></header><PortalMetricChart data={series}/></section>
     </PortalShell>
   }
 
