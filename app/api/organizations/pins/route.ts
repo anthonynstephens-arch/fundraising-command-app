@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server"
 import { createAdminClient } from "@/lib/supabase/admin"
-import { authorizeOrganizationManagement } from "@/lib/portal/authorize-organization-management"
+import { authorizeAccessAdministration, canEditAccessRole } from "@/lib/portal/access-administration"
 
 const roles = new Set(["owner", "admin", "manager", "viewer"])
 
 async function canManageOrganization(organizationId: string) {
-  return (await authorizeOrganizationManagement(organizationId)).ok
+  return (await authorizeAccessAdministration(organizationId)).ok
 }
 
 export async function GET(request: Request) {
@@ -55,9 +55,8 @@ export async function POST(request: Request) {
   if (!organizationId || typeof displayName !== "string" || !roles.has(role) || !/^\d{4,8}$/.test(pin || "")) {
     return NextResponse.json({ error: "Enter a name, role, and a 4–8 digit PIN." }, { status: 400 })
   }
-  if (!await canManageOrganization(organizationId)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
+  const gate=await authorizeAccessAdministration(organizationId)
+  if (!gate.ok || !canEditAccessRole(gate,"viewer",role)) return NextResponse.json({error:"Only department admins or owners can assign this role."},{status:403})
   const db = createAdminClient()
   const { data, error } = await db.rpc("create_portal_pin_credential", {
     input_organization_id: organizationId,
@@ -70,32 +69,29 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const { id, active } = await request.json()
-  if (!id || typeof active !== "boolean") {
-    return NextResponse.json({ error: "Invalid PIN login update." }, { status: 400 })
-  }
-  const db = createAdminClient()
-  const { data: credential } = await db.from("portal_pin_credentials").select("organization_id,access_status").eq("id", id).maybeSingle()
-  if (!credential || !await canManageOrganization(credential.organization_id)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-  }
-  if (credential.access_status === "pending") return NextResponse.json({ error: "Use Approve to activate this access request." }, { status: 400 })
-  const { error } = await db
-    .from("portal_pin_credentials")
-    .update({ active, updated_at: new Date().toISOString() })
-    .eq("id", id)
-    .eq("organization_id", credential.organization_id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
-  if (!active) await db.from("portal_pin_sessions").delete().eq("credential_id", id)
-  return NextResponse.json({ ok: true })
+ try {
+  const { id, active, role } = await request.json()
+  if (typeof id!=="string" || (active===undefined&&role===undefined) || (active!==undefined&&typeof active!=="boolean") || (role!==undefined&&!roles.has(role))) return NextResponse.json({error:"Invalid PIN login update."},{status:400})
+  const db=createAdminClient()
+  const {data:credential}=await db.from("portal_pin_credentials").select("organization_id,access_status,role").eq("id",id).maybeSingle()
+  if(!credential)return NextResponse.json({error:"PIN login not found."},{status:404})
+  const gate=await authorizeAccessAdministration(credential.organization_id)
+  if(!gate.ok||!canEditAccessRole(gate,credential.role,role))return NextResponse.json({error:"Not authorized to change this access."},{status:403})
+  if(credential.access_status!=="approved")return NextResponse.json({error:"Only approved PIN logins can be changed here."},{status:400})
+  const {data:updated,error}=await db.from("portal_pin_credentials").update({...(active===undefined?{}:{active}),...(role===undefined?{}:{role}),updated_at:new Date().toISOString()}).eq("id",id).eq("organization_id",credential.organization_id).eq("access_status","approved").select("id").maybeSingle()
+  if(error||!updated)return NextResponse.json({error:"Unable to update PIN access."},{status:400})
+  if(active===false){const {error:sessionError}=await db.from("portal_pin_sessions").delete().eq("credential_id",id);if(sessionError)return NextResponse.json({error:"Access disabled, but session cleanup needs a retry."},{status:500})}
+  return NextResponse.json({ok:true})
+ }catch{return NextResponse.json({error:"Unable to update PIN access."},{status:400})}
 }
 
 export async function DELETE(request: Request) {
   const { id } = await request.json()
   if (!id) return NextResponse.json({ error: "PIN login is required." }, { status: 400 })
   const db = createAdminClient()
-  const { data: credential } = await db.from("portal_pin_credentials").select("organization_id,access_status").eq("id", id).maybeSingle()
-  if (!credential || !await canManageOrganization(credential.organization_id)) {
+  const { data: credential } = await db.from("portal_pin_credentials").select("organization_id,access_status,role").eq("id", id).maybeSingle()
+  const gate=credential?await authorizeAccessAdministration(credential.organization_id):null
+  if (!credential || !gate?.ok || !canEditAccessRole(gate,credential.role)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
   const { error } = await db.from("portal_pin_credentials").delete().eq("id", id).eq("organization_id", credential.organization_id)

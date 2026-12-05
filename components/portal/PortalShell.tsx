@@ -1,4 +1,5 @@
 "use client"
+import AccessRequestNotice from './AccessRequestNotice'
 import {EMMETT_SLUG,productBuilderBrand} from "@/lib/branding/product-builder"
 import { stationNavigation } from '@/lib/portal/context'
 import ViewAsControls from "./ViewAsControls"
@@ -109,7 +110,7 @@ export default function PortalShell({children,welcome,greetingName,departmentChe
           <button type="button" className="agency-signout" onClick={signOut}>Sign out</button>
         </div>}
       </header>}
-      <main className="agency-content">{manakoa&&path==='/portal'&&<section className="partner-welcome-card" aria-label="Welcome"><div><p>Welcome back, <strong>{displayName}</strong></p><span>Here’s what’s happening in your store.</span></div><span className="partner-welcome-spark" aria-hidden="true">✦</span></section>}{welcome}{!manakoa&&!welcome&&path!=="/portal/design-approvals"&&<CollectionSwitcher campaignId={campaign?.id}/>}{!manakoa&&!welcome&&!dmd && path!=="/portal/design-approvals" && <p className="fc-note">Reporting period: {org.reporting_start_date || "All history"} through today · Detroit time</p>}{children}</main>
+      <main className="agency-content">{manakoa&&path==='/portal'&&<section className="partner-welcome-card" aria-label="Welcome"><div><p>Welcome back, <strong>{displayName}</strong></p><span>Here’s what’s happening in your store.</span></div><span className="partner-welcome-spark" aria-hidden="true">✦</span></section>}{welcome}{!collectionOnly&&(path==='/portal'||path===stationHome)&&<AccessRequestNotice organizationId={organizationId} href={(stationMode?destination(stationHome+'/members'):destination('/portal/members'))+'&tab=requests'}/>}{!manakoa&&!welcome&&path!=="/portal/design-approvals"&&<CollectionSwitcher campaignId={campaign?.id}/>}{!manakoa&&!welcome&&!dmd && path!=="/portal/design-approvals" && <p className="fc-note">Reporting period: {org.reporting_start_date || "All history"} through today · Detroit time</p>}{children}</main>
     </div>
     {path!=="/portal/design-approvals"&&!collectionOnly&&organizationId&&<PortalOnboarding organizationId={organizationId} query={q}/>}
   </div></DepartmentPortalGate>

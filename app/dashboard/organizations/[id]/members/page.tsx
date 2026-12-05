@@ -1,3 +1,4 @@
+import AccessRequests from '@/components/portal/AccessRequests'
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { createAdminClient } from "@/lib/supabase/admin"
@@ -14,7 +15,7 @@ export default async function MembersPage({params}:{params:Promise<{id:string}>}
 
   const [{data:members},{data:pinCredentials}]=await Promise.all([
     db.from("organization_members").select("id,user_id,role,created_at").eq("organization_id",id).order("created_at"),
-    db.from("portal_pin_credentials").select("id,display_name,email,access_status,role,active,created_at").eq("organization_id",id).order("created_at")
+    db.from("portal_pin_credentials").select("id,display_name,email,access_status,role,active,created_at,reviewed_at").eq("organization_id",id).order("created_at")
   ])
   const users=new Map<string,string>()
   let page=1
@@ -57,7 +58,8 @@ export default async function MembersPage({params}:{params:Promise<{id:string}>}
     </section>
     <section className="fc-card">
       <div className="fc-card-head"><div><div className="fc-kicker">QUICK ACCESS</div><h2>PIN Logins</h2><p>Create department portal access without requiring an email account.</p></div><span className="fc-count">{pins.length}</span></div>
-      <PinAccessManager organizationId={id} credentials={pins} canAssignCollections/>
+      <PinAccessManager organizationId={id} credentials={pins.filter((p:any)=>p.access_status==='approved')} canAssignCollections/>
     </section>
+    <AccessRequests requests={pins} canAssignOwner/>
   </>
 }

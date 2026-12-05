@@ -1,0 +1,38 @@
+process.env.NODE_ENV='test'
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),swc=require('next/dist/build/swc'),{JSDOM}=require('jsdom')
+const dom=new JSDOM('<div id="app"></div>',{url:'https://www.fundraisercommand.com/portal/members?org=department&campaign=collection&tab=requests'})
+Object.assign(global,{window:dom.window,document:dom.window.document,HTMLElement:dom.window.HTMLElement,IS_REACT_ACT_ENVIRONMENT:true})
+const React=require('react'),{act}=React,{createRoot}=require('react-dom/client')
+let pending=2,refreshes=0,reject=false,networkFail=false,saves=[];const timers=[]
+async function fetchMock(url,options){if(options?.method==='PATCH'){if(networkFail)throw Error('Connection interrupted');saves.push(JSON.parse(options.body));return {ok:!reject,status:reject?409:200,json:async()=>reject?{error:'Already reviewed. Refresh to see the decision.'}:{ok:true}}}return {ok:true,status:200,json:async()=>({pending})}}
+function load(file,mocks={}){const exports={};vm.runInNewContext(swc.transformSync(fs.readFileSync(file,'utf8'),{filename:file,jsc:{parser:{syntax:'typescript',tsx:true},target:'es2022',transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}}).code,{exports,require:n=>n.endsWith('.css')?{}:mocks[n]?{...mocks[n],__esModule:true}:require(n),fetch:fetchMock,window,document,Event:dom.window.Event,URL,setInterval:fn=>{timers.push(fn);return timers.length},clearInterval(){},Date,Error});return exports}
+const common={'next/navigation':{useRouter:()=>({refresh:()=>refreshes++})},'next/link':{default:({children,...props})=>React.createElement('a',props,children)}}
+const notice=load('components/portal/AccessRequestNotice.tsx',common)
+const Tabs=load('components/portal/AccessCenterTabs.tsx',{...common,'./AccessRequestNotice':notice}).default
+const Requests=load('components/portal/AccessRequests.tsx',common).default
+const Pins=load('components/admin/PinAccessManager.tsx',{...common,'./PinCollectionAssignments':{default:()=>null}}).default
+const Members=load('components/admin/OrganizationMemberManager.tsx',common).default
+const root=createRoot(document.getElementById('app'))
+const all=selector=>[...document.querySelectorAll(selector)],byText=(selector,text)=>all(selector).find(el=>el.textContent===text)
+;(async()=>{
+ await act(async()=>root.render(React.createElement(Tabs,{organizationId:'department',pending:2,canTrack:true,initialTab:'requests'},['Visitors','Users','Control','Requests'].map(text=>React.createElement('div',{key:text},text)))))
+ assert.equal(all('[role=tab]').length,4);assert.equal(all('[role=tabpanel]').filter(el=>!el.hidden)[0].textContent,'Requests');assert.ok(byText('[role=tab]','↗Access requests2'))
+ await act(async()=>byText('[role=tab]','◎Visitor tracking').click());assert.equal(all('[role=tabpanel]').filter(el=>!el.hidden)[0].textContent,'Visitors');assert.ok(window.location.search.includes('campaign=collection'));assert.ok(window.location.search.includes('tab=visitors'))
+ await act(async()=>byText('[role=tab]','◎Visitor tracking').dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true})));assert.equal(all('[role=tabpanel]').filter(el=>!el.hidden)[0].textContent,'Users');assert.equal(document.activeElement.id,'access-tab-users')
+ pending=3;await act(async()=>window.dispatchEvent(new dom.window.Event('access-requests-updated')));assert.ok(document.querySelector('.access-request-badge').textContent==='3');assert.ok(refreshes>0)
+ await act(async()=>root.render(React.createElement(notice.default,{organizationId:'department',href:'/portal/members?org=department&tab=requests'})));assert.ok(document.querySelector('.access-overview-notice').textContent.includes('3 people'));assert.ok(document.querySelector('a').href.endsWith('tab=requests'))
+ pending=0;await act(async()=>window.dispatchEvent(new dom.window.Event('access-requests-updated')));assert.equal(document.querySelector('.access-overview-notice'),null)
+ const row={id:'request',display_name:'New Member',email:'member@example.test',access_status:'pending',role:'viewer',created_at:'2026-12-05T12:00:00Z'}
+ await act(async()=>root.render(React.createElement(Requests,{requests:[row],canAssignOwner:false})));assert.ok(!all('option').some(o=>o.value==='owner'))
+ await act(async()=>{const select=document.querySelector('select');select.value='manager';select.dispatchEvent(new dom.window.Event('change',{bubbles:true}))})
+ await act(async()=>byText('button','Approve').click());assert.equal(saves.at(-1).role,'manager');assert.equal(saves.at(-1).decision,'approve');assert.ok(document.querySelector('[role=status]').textContent.includes('approved'))
+ reject=true;await act(async()=>byText('button','Deny').click());assert.equal(saves.at(-1).decision,'deny');assert.ok(document.querySelector('[role=alert]').textContent.includes('Already reviewed'));assert.ok(!byText('button','Deny').disabled)
+ networkFail=true;await act(async()=>byText('button','Deny').click());assert.ok(document.querySelector('[role=alert]').textContent.includes('Connection interrupted'));assert.ok(!byText('button','Approve').disabled);networkFail=false;reject=false
+ await act(async()=>root.render(React.createElement(Requests,{requests:[{...row,access_status:'denied',reviewed_at:'2026-12-05T13:00:00Z'}],canAssignOwner:true})));assert.ok(document.body.textContent.includes('no pending access requests'));assert.ok(document.body.textContent.includes('Denied'));assert.ok(!byText('button','Approve'))
+ await act(async()=>root.render(React.createElement(Pins,{organizationId:'department',credentials:[{...row,access_status:'approved',active:true,loginCount:1,lastLogin:null}],canAssignOwner:false})))
+ await act(async()=>{const select=document.querySelector('select[aria-label]');select.value='admin';select.dispatchEvent(new dom.window.Event('change',{bubbles:true}))});assert.equal(saves.at(-1).role,'admin');assert.ok(!document.querySelector('select[aria-label]').disabled)
+ networkFail=true;await act(async()=>{const select=document.querySelector('select[aria-label]');select.value='viewer';select.dispatchEvent(new dom.window.Event('change',{bubbles:true}))});assert.ok(document.body.textContent.includes('Connection interrupted'));assert.ok(!document.querySelector('select[aria-label]').disabled);networkFail=false
+ await act(async()=>root.render(React.createElement(Members,{organizationId:'department',members:[{id:'membership',user_id:'user',email:'user@example.test',role:'viewer',created_at:row.created_at}],canAssignOwner:false})))
+ await act(async()=>{const select=document.querySelector('select[aria-label]');select.value='manager';select.dispatchEvent(new dom.window.Event('change',{bubbles:true}))});assert.equal(saves.at(-1).membershipId,'membership');assert.equal(saves.at(-1).role,'manager')
+ await act(async()=>root.unmount());console.log('PASS access center UI: four accessible tabs, keyboard navigation, campaign-preserving URLs, live request badge/Overview, approval role, denial/error recovery, reviewed history and PIN/email role controls.')
+})().catch(e=>{console.error(e);process.exitCode=1})

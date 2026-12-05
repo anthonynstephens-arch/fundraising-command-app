@@ -1,12 +1,12 @@
 import {inviteMember} from '@/lib/portal/member-invite'
 import { NextRequest, NextResponse } from "next/server"
 import { createAdminClient } from "@/lib/supabase/admin"
-import { authorizeOrganizationManagement } from "@/lib/portal/authorize-organization-management"
+import { authorizeAccessAdministration, canEditAccessRole } from "@/lib/portal/access-administration"
 
 const allowedRoles=["owner","admin","manager","viewer"]
 
 async function access(organizationId:string){
-  return authorizeOrganizationManagement(organizationId)
+  return authorizeAccessAdministration(organizationId)
 }
 
 async function findUserByEmail(db:any,email:string){
@@ -57,6 +57,8 @@ export async function POST(req:NextRequest){
     }
     if(!authUser) return NextResponse.json({error:"Unable to create user access."},{status:400})
 
+    const {data:existing}=await db.from("organization_members").select("role").eq("organization_id",organizationId).eq("user_id",authUser.id).maybeSingle()
+    if(existing&&!canEditAccessRole(gate,existing.role,role))return NextResponse.json({error:"Only an owner can change another owner."},{status:403})
     const {data,error}=await db.from("organization_members")
       .upsert({organization_id:organizationId,user_id:authUser.id,role},{onConflict:"organization_id,user_id"})
       .select("id,user_id,role,created_at").single()
@@ -76,6 +78,9 @@ export async function PATCH(req:NextRequest){
     if(!gate.ok) return NextResponse.json({error:"Not authorized."},{status:gate.status})
     if(role==="owner"&&!gate.platform&&gate.role!=="owner") return NextResponse.json({error:"Only an owner can assign another owner."},{status:403})
     const db=createAdminClient()
+    const {data:target}=await db.from("organization_members").select("role").eq("id",membershipId).eq("organization_id",organizationId).maybeSingle()
+    if(!target)return NextResponse.json({error:"Member not found."},{status:404})
+    if(!canEditAccessRole(gate,target.role,role))return NextResponse.json({error:"Only an owner can change another owner."},{status:403})
     const {error}=await db.from("organization_members").update({role}).eq("id",membershipId).eq("organization_id",organizationId)
     if(error) return NextResponse.json({error:error.message},{status:400})
     return NextResponse.json({ok:true})
@@ -91,6 +96,9 @@ export async function DELETE(req:NextRequest){
     const gate=await access(organizationId)
     if(!gate.ok) return NextResponse.json({error:"Not authorized."},{status:gate.status})
     const db=createAdminClient()
+    const {data:target}=await db.from("organization_members").select("role").eq("id",membershipId).eq("organization_id",organizationId).maybeSingle()
+    if(!target)return NextResponse.json({error:"Member not found."},{status:404})
+    if(!canEditAccessRole(gate,target.role))return NextResponse.json({error:"Only an owner can remove another owner."},{status:403})
     const {error}=await db.from("organization_members").delete().eq("id",membershipId).eq("organization_id",organizationId)
     if(error) return NextResponse.json({error:error.message},{status:400})
     return NextResponse.json({ok:true})
