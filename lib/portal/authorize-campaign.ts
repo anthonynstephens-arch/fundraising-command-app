@@ -47,7 +47,7 @@ async function authorizeCampaignForRoles(
     pinSession?.organizationId === organizationId &&
     allowedRoles.has(pinSession.role) && pinSession.campaignIds?.includes(campaignId)
   ) {
-    return { ok: true as const, db, campaign, actorId: `pin:${pinSession.credentialId}` }
+    return { ok: true as const, db, campaign, actorId: `pin:${pinSession.credentialId}`, canRemoveProducts: new Set(['owner','admin']).has(pinSession.role) }
   }
 
   if (!user) {
@@ -60,7 +60,7 @@ async function authorizeCampaignForRoles(
   ])
 
   if (platform || (allowedRoles.has(membership?.role || '') && (await assignedCampaignIds(db,user.id)).includes(campaignId))) {
-    return { ok: true as const, db, campaign, actorId: user.id }
+    return { ok: true as const, db, campaign, actorId: user.id, canRemoveProducts: !!platform || new Set(['owner','admin']).has(membership?.role || '') }
   }
 
   return { ok: false as const, status: 403, error: 'You do not have permission to manage this campaign.' }

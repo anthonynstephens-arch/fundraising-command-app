@@ -68,8 +68,8 @@ export async function GET(request:Request){
     const missingScopes=['write_products','read_publications','write_publications'].filter(s=>!scopes.has(s)&&!(s==='read_publications'&&scopes.has('write_publications')))
     const {data:collections,error:collectionError}=await a.db.from('campaign_shopify_collections').select('shopify_collection_id,title').eq('campaign_id',a.campaign.id)
     if(collectionError)throw collectionError
-    const result=await shopifyGraphQL(queryDraft,{query:`tag:fc-builder-${a.campaign.id}`})
-    return NextResponse.json({missingScopes,collections:collections||[],products:result.products.nodes.map((p:any)=>({id:p.id,title:p.title,handle:p.handle,status:p.status,image:p.featuredImage?.url,record:JSON.parse(p.metafield?.value||'{}')})),locationFee:fee()},{headers:{'Cache-Control':'no-store'}})
+    const result=await shopifyGraphQL(queryDraft,{query:`tag:fc-builder-${a.campaign.id} AND (status:active OR status:draft)`})
+    return NextResponse.json({canRemoveProducts:a.canRemoveProducts===true,missingScopes,collections:collections||[],products:result.products.nodes.filter((p:any)=>p.status!=='ARCHIVED').map((p:any)=>({id:p.id,title:p.title,handle:p.handle,status:p.status,image:p.featuredImage?.url,record:JSON.parse(p.metafield?.value||'{}')})),locationFee:fee()},{headers:{'Cache-Control':'no-store'}})
   }catch(e){console.error('Product builder read failed',e);return NextResponse.json({error:'Unable to load the product builder. Check Shopify product permissions and try again.'},{status:400})}
 }
 export async function POST(request:Request){
@@ -121,6 +121,23 @@ export async function POST(request:Request){
     const id=requireBuilderId(body.draftId)
     const handle=`${a.brand.slug}-${a.campaign.id}-${id}`
     const existing=await getDraft(handle,a.campaign.id)
+    if(body.action==='remove-product'){
+      if(!a.canRemoveProducts)return NextResponse.json({error:'Only store admins and owners can delete products.'},{status:403})
+      if(!existing)return NextResponse.json({error:'Product was not found in this store.'},{status:404})
+      if(existing.record.organizationId!==body.organizationId)return NextResponse.json({error:'Product does not belong to this store.'},{status:403})
+      // Archive instead of destroying Shopify production metadata and order references.
+      if(existing.status!=='ARCHIVED'){
+        const archived=errors((await shopifyGraphQL(updateProduct,{product:{id:existing.id,status:'ARCHIVED'}})).productUpdate)
+        if(archived.product?.id!==existing.id||archived.product?.status!=='ARCHIVED')throw Error('Shopify did not confirm product removal. Please retry.')
+      }
+      const productId=existing.id.split('/').pop()
+      const hidden=await a.db.from('campaign_products').update({is_active:false}).eq('campaign_id',a.campaign.id).eq('shopify_product_id',productId)
+      if(hidden.error)throw Error('Product archived in Shopify. Store cleanup needs another attempt; select Delete product again.')
+      const featured=await a.db.from('store_featured_products').delete().eq('organization_id',body.organizationId).eq('product_id',existing.id)
+      if(featured.error)throw Error('Product archived and removed from the store. Retry Delete product to finish designer cleanup.')
+      return NextResponse.json({ok:true,productId:existing.id,status:'ARCHIVED'})
+    }
+    if(existing?.status==='ARCHIVED')return NextResponse.json({error:'This product has been removed from the store.'},{status:409})
     if(body.action==='update-pricing'){
       if(!existing)throw new Error('Save this product before updating its pricing.')
       const record=existing.record
