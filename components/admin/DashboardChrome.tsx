@@ -15,6 +15,7 @@ const nav = [
   { href: "/dashboard/payouts", label: "Payout Engine" },
   { href: "/dashboard/applications", label: "Applications" },
   { href: "/dashboard/email-studio", label: "Email Studio" },
+  { href: "/dashboard/feature-updates", label: "Feature updates" },
   { href: "/dashboard/shopify", label: "Shopify" },
   { href: "/dashboard/launch-check", label: "Launch Check" },
 ]

@@ -1,0 +1,6 @@
+import {updateKinds,type FeatureUpdate} from '@/lib/updates/feature-updates'
+import './feature-updates.css'
+export type UpdateCardItem=Pick<FeatureUpdate,'id'|'title'|'body'|'kind'|'published_at'>
+export default function FeatureUpdateCard({item,onDismiss,disabled=false}:{item:UpdateCardItem;onDismiss?:()=>void;disabled?:boolean}){
+ return <article className={'feature-update-card feature-update-'+item.kind}><div className="feature-update-symbol" aria-hidden="true">{item.kind==='fixed'?'✓':item.kind==='new'?'+':'↗'}</div><div className="feature-update-content"><div className="feature-update-meta"><span>{updateKinds[item.kind]}</span>{item.published_at&&<time dateTime={item.published_at}>{new Date(item.published_at).toLocaleDateString('en-US',{timeZone:'America/Detroit',month:'short',day:'numeric',year:'numeric'})}</time>}</div><h3>{item.title}</h3><p>{item.body}</p></div>{onDismiss&&<button type="button" className="feature-update-dismiss" disabled={disabled} aria-label={'Dismiss update: '+item.title} onClick={onDismiss}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>}</article>
+}
