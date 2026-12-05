@@ -13,7 +13,7 @@ import PinAccessManager from "@/components/admin/PinAccessManager"
 
 export const dynamic="force-dynamic"
 
-const activityLabels:Record<string,string>={sign_in:"Signed in",page_view:"Viewed page",download:"Downloaded a file",request:"Portal action",storefront_sign_in:"Signed in to storefront"}
+const activityLabels:Record<string,string>={sign_in:"Signed in",page_view:"Viewed page",download:"Downloaded a file",request:"Portal action",storefront_sign_in:"Signed in to storefront",storefront_view:"Viewed storefront",storefront_action:"Storefront action"}
 const activityTime=new Intl.DateTimeFormat("en-US",{timeZone:"America/Detroit",dateStyle:"medium",timeStyle:"short"})
 
 export default async function PortalMembers({searchParams}:{searchParams:Promise<{org?:string;campaign?:string;tab?:string}>}){
@@ -56,7 +56,7 @@ export default async function PortalMembers({searchParams}:{searchParams:Promise
   if(organization.slug===EMMETT_SLUG)pages["/fundraisers/"+EMMETT_SLUG]="Personnel Storefront"
   const {data:activity,error:activityError}=canViewActivity
     ?await excludeOwnerActivity(db.from("portal_activity_log").select("id,created_at,actor_name,auth_type,kind,path,detail,context,request_meta")
-      .eq("organization_id",organizationId).in("kind",Object.keys(activityLabels)).in("auth_type",["account","pin"]))
+      .eq("organization_id",organizationId).in("kind",Object.keys(activityLabels)).in("auth_type",["account","pin","storefront_badge"]))
       .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(50)
     :{data:null,error:null}
 
@@ -80,11 +80,11 @@ export default async function PortalMembers({searchParams}:{searchParams:Promise
       {canViewActivity&&<section className="portal-card" aria-labelledby="store-visitor-activity">
       <div className="portal-card-head"><div><h2 id="store-visitor-activity">Visitor tracking</h2><p>Website visitors only: storefront and customer-designer activity. Anonymous IDs identify a browser session, not a verified person.</p></div></div>
       {visitorSummary.error?<p role="alert">Visitor totals are temporarily unavailable.</p>:<div style={{display:'flex',gap:28,flexWrap:'wrap',padding:20}}><div><strong>{Number(summary?.page_views||0).toLocaleString()}</strong><small className="fc-member-id">Page views · last 7 days</small></div><div><strong>{Number(summary?.browser_sessions||0).toLocaleString()}</strong><small className="fc-member-id">Browser sessions · last 7 days</small></div><div><strong>{Number(summary?.bot_views||0).toLocaleString()}</strong><small className="fc-member-id">Recognized bot views · separate</small></div></div>}
-      {visitorResult.error?<p role="alert">Unable to load visitor activity.</p>:!visitorResult.data?.length?<p>No store visits recorded yet.</p>:<div className="fc-table-scroll"><table className="fc-table"><thead><tr><th>When</th><th>Visitor</th><th>Page &amp; activity</th><th>Device, network &amp; location</th></tr></thead><tbody>{visitorResult.data.map((event:any)=><tr key={event.id}><td><time dateTime={event.created_at}>{activityTime.format(new Date(event.created_at))}</time></td><td><strong>{event.actor_name}</strong><small className="fc-member-id">{event.auth_type==='visitor'?'Anonymous browser':event.auth_type==='pin'?'PIN member':'Account user'}</small></td><td><code>{event.path}</code><br/><small>{event.detail}</small>{event.request_meta?.utm?.utm_source&&<small className="fc-member-id">Campaign source: {event.request_meta.utm.utm_source}</small>}</td><td><ActivityDetails meta={event.request_meta}/></td></tr>)}</tbody></table></div>}
+      {visitorResult.error?<p role="alert">Unable to load visitor activity.</p>:!visitorResult.data?.length?<p>No store visits recorded yet.</p>:<div className="fc-table-scroll"><table className="fc-table"><thead><tr><th>When</th><th>Visitor</th><th>Page &amp; activity</th><th>Device, network &amp; location</th></tr></thead><tbody>{visitorResult.data.map((event:any)=><tr key={event.id}><td><time dateTime={event.created_at}>{activityTime.format(new Date(event.created_at))}</time></td><td><strong>{event.actor_name}</strong><small className="fc-member-id">{event.auth_type==='storefront_badge'?'Badge-verified store member':event.auth_type==='visitor'?'Anonymous browser':event.auth_type==='pin'?'PIN member':'Account user'}</small></td><td><code>{event.path}</code><br/><small>{event.detail}</small>{event.request_meta?.utm?.utm_source&&<small className="fc-member-id">Campaign source: {event.request_meta.utm.utm_source}</small>}</td><td><ActivityDetails meta={event.request_meta}/></td></tr>)}</tbody></table></div>}
     </section>}
       {canViewActivity&&<section className="portal-card" aria-labelledby="department-member-activity">
       <div className="portal-card-head">
-        <div><h2 id="department-member-activity">User tracking</h2><p>Up to 50 recent events from authorized PIN and email users. Times are shown in Detroit time.</p></div>
+        <div><h2 id="department-member-activity">User tracking</h2><p>Up to 50 recent events from authorized PIN, email, and badge-verified store users. Times are shown in Detroit time.</p></div>
       </div>
       {activityError?<p role="alert">Unable to load member activity. Refresh to try again.</p>
         :!activity?.length?<p>No user activity has been recorded yet.</p>
