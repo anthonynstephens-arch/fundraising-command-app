@@ -37,9 +37,12 @@
   .artwork-card { grid-template-columns: 72px minmax(0, 1fr); gap: 14px; padding: 16px; }
   .artwork-preview { height: 72px; padding: 8px; }
   .artwork-card-body { display: contents; }
-  .artwork-card h3 { align-self: center; }
+  .artwork-card .artwork-name { align-self: center; }
   .artwork-settings, .artwork-visibility, .artwork-actions { grid-column: 1 / -1; }
   .artwork-upload-form { grid-template-columns: minmax(0, 1fr); padding: 16px; }
   .artwork-settings { grid-template-columns: minmax(0, 1fr) 112px; gap: 12px; }
   .artwork-actions button { flex: 0 1 auto; }
 }
+
+.macac-builder .store-artwork .artwork-delete { background: #fff; color: #b42318; border-color: #f0b9b5; }
+.macac-builder .store-artwork .artwork-delete:hover { background: #fff1f0; }
