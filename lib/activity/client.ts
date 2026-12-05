@@ -1,4 +1,7 @@
+import {storeVisitScope} from './store-visitors'
+import {recordStoreVisit} from './visitor-client'
 export function recordActivity(kind:'page_view'|'download'|'request',detail='',path=location.pathname) {
+  if(storeVisitScope(path)){recordStoreVisit(kind==='page_view'?'view':'action',path,detail);return}
   const params=new URLSearchParams(location.search)
   const scope=document.querySelector('[data-activity-organization]')
   const organizationId=params.get('org')||scope?.getAttribute('data-activity-organization')||null

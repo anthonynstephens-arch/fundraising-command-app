@@ -44,7 +44,7 @@ const organizationGate = read('lib/portal/authorize-organization-management.ts')
 const portalMembers = read('app/portal/members/page.tsx')
 assert.ok(organizationGate.includes("'manager'"), 'Managers must be allowed to manage organization access')
 assert.ok(organizationGate.includes('getPortalPinSession'), 'PIN managers must be authorized without an email session')
-assert.ok(portalMembers.includes('getPortalPinSession'), 'Manage Access must accept active PIN sessions')
+assert.ok(portalMembers.includes('getPortalData') && read('lib/portal/data.ts').includes('getPortalPinSession'), 'Manage Access must use PIN-aware portal authentication')
 
 const productUpdate = read('app/api/campaign-products/update/route.ts')
 const portalData = read('lib/portal/data.ts')
