@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 
 type Member={id:string;user_id:string;role:string;created_at:string;email?:string|null;confirmed?:boolean}
 
-export default function OrganizationMemberManager({organizationId,members}:{organizationId:string;members:Member[]}){
+export default function OrganizationMemberManager({organizationId,members,canAssignOwner=true}:{organizationId:string;members:Member[];canAssignOwner?:boolean}){
   const router=useRouter()
   const [email,setEmail]=useState("")
   const [role,setRole]=useState("viewer")
@@ -24,11 +24,12 @@ export default function OrganizationMemberManager({organizationId,members}:{orga
 
   async function updateRole(membershipId:string,newRole:string){
     setBusy(membershipId);setMessage("")
-    const res=await fetch("/api/organizations/members",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({organizationId,membershipId,role:newRole})})
-    const data=await res.json()
-    setBusy("")
-    if(!res.ok){setMessage(data.error||"Unable to update role.");return}
-    router.refresh()
+    try{
+      const res=await fetch("/api/organizations/members",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({organizationId,membershipId,role:newRole})})
+      const data=await res.json()
+      if(!res.ok)throw Error(data.error||"Unable to update role.")
+      setMessage("Access level updated.");router.refresh()
+    }catch(error){setMessage(error instanceof Error?error.message:"Unable to connect. Please try again.")}finally{setBusy("")}
   }
 
   async function resend(m:Member){
@@ -64,7 +65,7 @@ export default function OrganizationMemberManager({organizationId,members}:{orga
           <option value="viewer">Viewer</option>
           <option value="manager">Manager</option>
           <option value="admin">Admin</option>
-          <option value="owner">Owner</option>
+          {canAssignOwner&&<option value="owner">Owner</option>}
         </select>
       </div>
       <button className="fc-btn fc-btn-primary" disabled={busy==="add"}>{busy==="add"?"Adding…":"Add Member"}</button>
@@ -72,7 +73,7 @@ export default function OrganizationMemberManager({organizationId,members}:{orga
     <div className="fc-role-help">
       <span><b>Owner</b> full control</span><span><b>Admin</b> members + campaigns</span><span><b>Manager</b> campaign operations</span><span><b>Viewer</b> reports only</span>
     </div>
-    {message&&<div className="fc-note">{message}</div>}
+    {message&&<div className="fc-note" role="status">{message}</div>}
 
     <div className="fc-table-scroll">
       <table className="fc-table">
@@ -81,12 +82,12 @@ export default function OrganizationMemberManager({organizationId,members}:{orga
           {members.map(m=><tr key={m.id}>
             <td><strong>{m.email||m.user_id}</strong>{m.email&&<small className="fc-member-id">{m.user_id}</small>}<span className={"fc-member-status "+(m.confirmed?"active":"pending")}>{m.confirmed?"Active":"Invite pending"}</span></td>
             <td>
-              <select className="fc-inline-select" value={m.role} disabled={busy===m.id} onChange={e=>updateRole(m.id,e.target.value)}>
-                <option value="owner">Owner</option><option value="admin">Admin</option><option value="manager">Manager</option><option value="viewer">Viewer</option>
+              <select aria-label={"Access level for "+(m.email||m.user_id)} className="fc-inline-select" value={m.role} disabled={!!busy||(!canAssignOwner&&m.role==='owner')} onChange={e=>updateRole(m.id,e.target.value)}>
+                {(canAssignOwner||m.role==='owner')&&<option value="owner">Owner</option>}<option value="admin">Admin</option><option value="manager">Manager</option><option value="viewer">Viewer</option>
               </select>
             </td>
             <td>{new Date(m.created_at).toLocaleDateString()}</td>
-            <td className="fc-table-action">{!m.confirmed&&<button className="fc-link-secondary" type="button" disabled={busy==="resend-"+m.id} onClick={()=>resend(m)}>{busy==="resend-"+m.id?"Sending…":"Resend Invite"}</button>}<button className="fc-link-danger" type="button" disabled={busy===m.id} onClick={()=>remove(m.id)}>Remove</button></td>
+            <td className="fc-table-action">{!m.confirmed&&<button className="fc-link-secondary" type="button" disabled={busy==="resend-"+m.id} onClick={()=>resend(m)}>{busy==="resend-"+m.id?"Sending…":"Resend Invite"}</button>}<button className="fc-link-danger" type="button" disabled={!!busy||(!canAssignOwner&&m.role==='owner')} onClick={()=>remove(m.id)}>Remove</button></td>
           </tr>)}
         </tbody>
       </table>

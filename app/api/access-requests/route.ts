@@ -30,22 +30,34 @@ export async function POST(request:Request){
 }
 export async function PATCH(request:Request){
  try{
-  const {id}=await request.json()
+  const {id,decision='approve',role='viewer'}=await request.json()
+  if(!['approve','deny'].includes(decision)||!['owner','admin','manager','viewer'].includes(role))return NextResponse.json({error:'Invalid decision or role.'},{status:400})
   if(typeof id!=='string'||!/^[0-9a-f-]{36}$/i.test(id))return NextResponse.json({error:'Invalid request.'},{status:400})
   const db=createAdminClient()
   const {data:credential,error}=await db.from('portal_pin_credentials').select('organization_id').eq('id',id).maybeSingle()
   if(error||!credential)return NextResponse.json({error:'Request not found.'},{status:404})
   const auth=await authorizeOrganizationManagement(credential.organization_id)
   if(!auth.ok||(!auth.platform&&!['owner','admin'].includes(auth.role||'')))return NextResponse.json({error:'Only an owner or admin can approve access.'},{status:403})
-  const {error:approveError}=await db.rpc('approve_portal_access',{input_id:id})
-  if(approveError)return NextResponse.json({error:'Unable to approve this request.'},{status:400})
-  after(async()=>{await deliverAccessEmails(id)})
+  if(role==='owner'&&!auth.platform&&auth.role!=='owner')return NextResponse.json({error:'Only an owner can assign another owner.'},{status:403})
+  const {data:changed,error:reviewError}=await db.rpc('review_portal_access',{input_id:id,input_org:credential.organization_id,input_decision:decision,input_role:role})
+  if(reviewError)return NextResponse.json({error:'Unable to review this request.'},{status:400})
+  if(!changed)return NextResponse.json({error:'This request has already been reviewed. Refresh to see its status.'},{status:409})
+  if(decision==='approve')after(async()=>{await deliverAccessEmails(id)})
   return NextResponse.json({ok:true})
  }catch{return NextResponse.json({error:'Unable to approve this request.'},{status:400})}
 }
 
 export async function GET(request:Request){
- const slug=new URL(request.url).searchParams.get('slug')||''
+ const params=new URL(request.url).searchParams
+ const organizationId=params.get('organizationId')
+ if(organizationId){
+  const auth=await authorizeOrganizationManagement(organizationId)
+  if(!auth.ok||(!auth.platform&&!['owner','admin'].includes(auth.role||'')))return NextResponse.json({error:'Not authorized.'},{status:403})
+  const {count,error}=await createAdminClient().from('portal_pin_credentials').select('id',{count:'exact',head:true}).eq('organization_id',organizationId).eq('access_status','pending')
+  if(error)return NextResponse.json({error:'Unable to load requests.'},{status:500})
+  return NextResponse.json({pending:count||0},{headers:{'Cache-Control':'no-store'}})
+ }
+ const slug=params.get('slug')||''
  const {data}=await createAdminClient().from('organizations').select('access_requests_enabled').eq('slug',slug).eq('is_active',true).maybeSingle()
  return NextResponse.json({enabled:!!data?.access_requests_enabled},{headers:{'Cache-Control':'no-store'}})
 }

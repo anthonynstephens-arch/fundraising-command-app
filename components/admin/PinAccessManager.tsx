@@ -19,15 +19,15 @@ type Credential = {
 export default function PinAccessManager({
   organizationId,
   credentials,
-  canApprove = true,
   canAssignCollections = false,
   showLoginActivity = true,
+  canAssignOwner = true,
 }: {
   organizationId: string
   credentials: Credential[]
-  canApprove?: boolean
   canAssignCollections?: boolean
   showLoginActivity?: boolean
+  canAssignOwner?: boolean
 }) {
   const router = useRouter()
   const [displayName, setDisplayName] = useState("")
@@ -58,34 +58,16 @@ export default function PinAccessManager({
     router.refresh()
   }
 
-  async function setActive(id: string, active: boolean) {
-    setBusy(id)
-    setMessage("")
-    const response = await fetch("/api/organizations/pins", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, active }),
-    })
-    const data = await response.json()
-    setBusy("")
-    if (!response.ok) {
-      setMessage(data.error || "Unable to update PIN login.")
-      return
-    }
-    router.refresh()
+  async function updateCredential(id:string,patch:{active?:boolean;role?:string}) {
+    setBusy(id);setMessage("")
+    try {
+      const response=await fetch("/api/organizations/pins",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,...patch})})
+      const data=await response.json()
+      if(!response.ok)throw Error(data.error||"Unable to update PIN access.")
+      setMessage("PIN access updated.");router.refresh()
+    }catch(error){setMessage(error instanceof Error?error.message:"Unable to connect. Please try again.")}finally{setBusy("")}
   }
 
-  async function approve(id: string) {
-    setBusy(id); setMessage("")
-    try {
-      const response = await fetch("/api/access-requests", {method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({id})})
-      const data = await response.json()
-      if(!response.ok) throw new Error(data.error || "Unable to approve request.")
-      setMessage("Access approved. Their PIN is active and the approval email is queued.")
-      router.refresh()
-    } catch(error) { setMessage(error instanceof Error ? error.message : "Unable to approve request.") }
-    finally { setBusy("") }
-  }
 
   async function remove(id: string) {
     if (!confirm("Delete this PIN login and all of its active sessions?")) return
@@ -116,7 +98,7 @@ export default function PinAccessManager({
           <option value="viewer">Viewer</option>
           <option value="manager">Manager</option>
           <option value="admin">Admin</option>
-          <option value="owner">Owner</option>
+          {canAssignOwner&&<option value="owner">Owner</option>}
         </select>
       </div>
       <div className="fc-member-field">
@@ -126,20 +108,20 @@ export default function PinAccessManager({
       <button className="fc-btn fc-btn-primary" disabled={busy === "create"}>{busy === "create" ? "Creating…" : "Create PIN Login"}</button>
     </form>
     <p className="fc-pin-help">Each PIN is unique, encrypted, tied to this department, and creates a 30-day secure session. Five failed attempts lock the device for 15 minutes.</p>
-    {message && <div className="fc-note">{message}</div>}
+    {message && <div className="fc-note" role="status">{message}</div>}
 
     <div className="fc-table-scroll">
       <table className="fc-table">
         <thead><tr><th>Name</th><th>Role</th><th>Status</th>{showLoginActivity&&<><th>Last Login</th><th>Logins</th></>}<th></th></tr></thead>
-        <tbody>{credentials.map(credential =>
+        <tbody>{credentials.filter(c=>c.access_status===undefined||c.access_status==='approved').map(credential =>
           <tr key={credential.id}>
             <td><strong>{credential.display_name}</strong>{credential.email&&<small className="fc-member-id">{credential.email}</small>}<small className="fc-member-id">Created {new Date(credential.created_at).toLocaleDateString()}</small></td>
-            <td><span className="fc-pill">{credential.role}</span>{canAssignCollections&&<PinCollectionAssignments credentialId={credential.id}/>}</td>
+            <td><select aria-label={'Access level for '+credential.display_name} className="fc-inline-select" value={credential.role} disabled={!!busy||(!canAssignOwner&&credential.role==='owner')} onChange={e=>void updateCredential(credential.id,{role:e.target.value})}><option value="viewer">Viewer</option><option value="manager">Manager</option><option value="admin">Admin</option>{(canAssignOwner||credential.role==='owner')&&<option value="owner">Owner</option>}</select>{canAssignCollections&&<PinCollectionAssignments credentialId={credential.id}/>}</td>
             <td><span className={"fc-member-status " + (credential.active ? "active" : "pending")}>{credential.access_status === "pending" ? "Pending approval" : credential.active ? "Active" : "Disabled"}</span></td>
             {showLoginActivity&&<><td>{credential.lastLogin ? new Date(credential.lastLogin).toLocaleString() : "Never"}</td><td>{credential.loginCount}</td></>}
             <td className="fc-table-action">
-              {credential.access_status === "pending" ? canApprove && <button className="fc-btn fc-btn-primary" disabled={busy === credential.id} onClick={() => approve(credential.id)}>{busy === credential.id ? "Approving…" : "Approve"}</button> : <button className="fc-link-secondary" disabled={busy === credential.id} onClick={() => setActive(credential.id, !credential.active)}>{credential.active ? "Disable" : "Enable"}</button>}
-              <button className="fc-link-danger" disabled={busy === credential.id} onClick={() => remove(credential.id)}>Delete</button>
+              {<button className="fc-link-secondary" disabled={!!busy||(!canAssignOwner&&credential.role==='owner')} onClick={() => updateCredential(credential.id, {active:!credential.active})}>{credential.active ? "Disable" : "Enable"}</button>}
+              <button className="fc-link-danger" disabled={!!busy||(!canAssignOwner&&credential.role==='owner')} onClick={() => remove(credential.id)}>Delete</button>
             </td>
           </tr>
         )}</tbody>
