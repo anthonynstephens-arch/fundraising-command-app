@@ -41,14 +41,14 @@ export async function GET(request:Request){
     if(q.get('artwork-settings')==='1'){
       const {data,error}=await a.db.from('organization_graphics')
         .select('id,name,url,collection_name,placement_note,print_width_inches,garment_placement,storefront_enabled')
-        .eq('organization_id',q.get('organizationId')!).order('created_at',{ascending:false}).limit(500)
+        .eq('organization_id',q.get('organizationId')!).is('deleted_at',null).order('created_at',{ascending:false}).limit(500)
       if(error)throw error
       const groups=await a.db.from('store_artwork_collections').select('name').eq('organization_id',q.get('organizationId')!).order('name')
       if(groups.error)throw groups.error
       return NextResponse.json({graphics:data||[],collections:groups.data||[]},{headers:{'Cache-Control':'no-store'}})
     }
     if(q.get('graphics')==='1'){
-      const {data,error}=await a.db.from('organization_graphics').select('id,name,url,collection_name').eq('organization_id',q.get('organizationId')!).order('created_at',{ascending:false}).limit(500)
+      const {data,error}=await a.db.from('organization_graphics').select('id,name,url,collection_name').eq('organization_id',q.get('organizationId')!).is('deleted_at',null).order('created_at',{ascending:false}).limit(500)
       if(error)throw error
       return NextResponse.json({graphics:data||[],featuredProductIds:(await storeFeaturedProducts(a.db,q.get('organizationId')!)).map(p=>p.product_id)},{headers:{'Cache-Control':'no-store'}})
     }
@@ -104,7 +104,7 @@ export async function POST(request:Request){
         if(result.error?.code==='23505')return NextResponse.json({error:'A collection with that name already exists.'},{status:409})
         if(result.error)throw result.error
       }else{
-        const result=await a.db.from('organization_graphics').update({collection_name:name||null}).eq('organization_id',body.organizationId).eq('id',requireBuilderId(body.graphicId)).select('id').maybeSingle()
+        const result=await a.db.from('organization_graphics').update({collection_name:name||null}).eq('organization_id',body.organizationId).eq('id',requireBuilderId(body.graphicId)).is('deleted_at',null).select('id').maybeSingle()
         if(result.error||!result.data)return NextResponse.json({error:'Unable to move artwork into that collection.'},{status:400})
       }
       return NextResponse.json({ok:true})
@@ -228,9 +228,12 @@ export async function PATCH(request: Request) {
     if (request.headers.get('origin') !== new URL(request.url).origin) {
       return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 })
     }
-    const {organizationId, campaignId, graphicId, printWidth, placement:previousPlacement, placementNote, storefrontEnabled} = await request.json()
+    const {organizationId, campaignId, graphicId, printWidth, placement:previousPlacement, placementNote, storefrontEnabled, name} = await request.json()
     const a = await access(organizationId || '', campaignId || '')
     if (!a.ok) return NextResponse.json({error:a.error},{status:a.status})
+    if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.trim().length > 180)) {
+      return NextResponse.json({error:'Enter an artwork name of 1 to 180 characters.'},{status:400})
+    }
     const note=String(placementNote??previousPlacement??'').trim().slice(0,300)
     const placement=suggestedPlacement(note)
     if (typeof printWidth !== 'number' || !Number.isFinite(printWidth) || printWidth < 0.25 || printWidth > 24 ||
@@ -238,13 +241,35 @@ export async function PATCH(request: Request) {
       return NextResponse.json({error:'Set a width between 0.25 and 24 inches and choose a garment placement.'},{status:400})
     }
     const {data,error} = await a.db.from('organization_graphics')
-      .update({print_width_inches:printWidth,garment_placement:placement,placement_note:note,storefront_enabled:storefrontEnabled})
-      .eq('organization_id',organizationId).eq('id',requireBuilderId(graphicId)).select('id').maybeSingle()
+      .update({...(name === undefined ? {} : {name:name.trim()}),print_width_inches:printWidth,garment_placement:placement,placement_note:note,storefront_enabled:storefrontEnabled})
+      .eq('organization_id',organizationId).eq('id',requireBuilderId(graphicId)).is('deleted_at',null).select('id').maybeSingle()
     if (error) throw error
     if (!data) return NextResponse.json({error:'Artwork was not found in this store.'},{status:404})
     return NextResponse.json({ok:true})
   } catch (error) {
     console.error('Store designer artwork settings failed', error)
     return NextResponse.json({error:'Unable to save artwork settings.'},{status:400})
+  }
+}
+
+// Preserve the row and original asset for paid orders and review history.
+export async function DELETE(request: Request) {
+  try {
+    if (request.headers.get('origin') !== new URL(request.url).origin) {
+      return NextResponse.json({error:'Invalid request origin.'},{status:403})
+    }
+    const {organizationId, campaignId, graphicId} = await request.json()
+    const a = await access(organizationId || '', campaignId || '')
+    if (!a.ok) return NextResponse.json({error:a.error},{status:a.status})
+    const {data,error} = await a.db.from('organization_graphics')
+      .update({deleted_at:new Date().toISOString(),storefront_enabled:false})
+      .eq('organization_id',organizationId).eq('id',requireBuilderId(graphicId))
+      .is('deleted_at',null).select('id').maybeSingle()
+    if (error) throw error
+    if (!data) return NextResponse.json({error:'Artwork was not found in this store.'},{status:404})
+    return NextResponse.json({ok:true})
+  } catch (error) {
+    console.error('Store designer artwork deletion failed',error)
+    return NextResponse.json({error:'Unable to delete artwork.'},{status:400})
   }
 }

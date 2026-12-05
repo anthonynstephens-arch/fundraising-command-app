@@ -21,7 +21,8 @@ assert.throws(()=>helpers.assetUrl('https://cdn.shopify.com@localhost/art.png'))
 assert.throws(()=>helpers.assetUrl('http://test.supabase.co/art.png'))
 let denied=false,slug='macac',existing=null,savedInput=null,syncs=0,ruleUpdate=null,paginate=false,deniedWrite=false,clears=0,grantedScopes=['read_products'],catalogUrl=null,graphicSaved=null
 const collection='gid://shopify/Collection/99'
-function dbQuery(table){let update;const q={select:()=>q,eq:()=>q,order:()=>q,limit:()=>q,upsert:value=>{graphicSaved=value;return q},single:async()=>({data:{slug},error:null}),maybeSingle:async()=>({data:{slug},error:null}),update:value=>{update=value;return q},then:resolve=>{if(update)ruleUpdate=update;resolve({data:table==='campaign_shopify_collections'?[{shopify_collection_id:'99',title:'MACAC'}]:table==='organization_graphics'?[{id:'g',name:'MACAC Logo',url:'https://xdlgfhoirpcivtxlxmec.supabase.co/storage/v1/object/public/design-assets/artwork/logo.png'}]:[],error:null})}};return q}
+function dbQuery(table){let update;const q={select:()=>q,eq:(key,value)=>{graphicFilters.push([key,value]);return q},is:(key,value)=>{graphicFilters.push([key,value]);return q},order:()=>q,limit:()=>q,upsert:value=>{graphicSaved=value;return q},single:async()=>({data:{slug},error:null}),maybeSingle:async()=>{if(update)graphicUpdate=update;return {data:missingGraphic?null:{slug},error:null}},update:value=>{update=value;return q},then:resolve=>{if(update)ruleUpdate=update;resolve({data:table==='campaign_shopify_collections'?[{shopify_collection_id:'99',title:'MACAC'}]:table==='organization_graphics'?[{id:'g',name:'MACAC Logo',url:'https://xdlgfhoirpcivtxlxmec.supabase.co/storage/v1/object/public/design-assets/artwork/logo.png'}]:[],error:null})}};return q}
+let graphicFilters=[],graphicUpdate=null,missingGraphic=false
 const db={from:dbQuery}
 async function gql(query,variables){
   if(query.includes('BuilderPermissions'))return {currentAppInstallation:{app:{title:'Connected test app',apiKey:'public-client-id'},accessScopes:grantedScopes.map(handle=>({handle}))}}
@@ -65,6 +66,24 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
   denied=true;assert.equal((await send({action:'save-graphic',url:'https://xdlgfhoirpcivtxlxmec.supabase.co/storage/v1/object/public/design-assets/artwork/logo.png',name:'Logo'})).status,403);denied=false
   assert.equal((await send({action:'save-graphic',url:'https://cdn.shopify.com/foreign.png',name:'Wrong source'})).status,400)
   assert.equal((await send({action:'save-graphic',url:'https://xdlgfhoirpcivtxlxmec.supabase.co/storage/v1/object/public/design-assets/artwork/logo.png',name:'Uploaded logo'})).status,200);assert.equal(graphicSaved.organization_id,'org');assert.equal(graphicSaved.created_by,'manager')
+  const artworkBody={organizationId:'org',campaignId:'campaign',graphicId:draftId,name:'  Renamed logo  ',printWidth:3.5,placementNote:'Left chest',storefrontEnabled:true}
+  async function artwork(method,body=artworkBody,origin='https://www.fundraisercommand.com') {return route[method]({url:origin==='https://evil.example'?'https://www.fundraisercommand.com/api/portal/product-builder':origin+'/api/portal/product-builder',headers:new Headers({origin}),json:async()=>body})}
+  for(const method of ['PATCH','DELETE']){
+    denied=true;assert.equal((await artwork(method)).status,403);denied=false
+    assert.equal((await artwork(method,artworkBody,'https://evil.example')).status,403)
+    assert.equal((await artwork(method,{...artworkBody,graphicId:'invalid'})).status,400)
+    missingGraphic=true;assert.equal((await artwork(method)).status,404);missingGraphic=false
+  }
+  for(const name of ['', '   ', 'a'.repeat(181), 123])assert.equal((await artwork('PATCH',{...artworkBody,name})).status,400)
+  graphicFilters=[];assert.equal((await artwork('PATCH')).status,200)
+  assert.equal(graphicUpdate.name,'Renamed logo');assert.equal(graphicUpdate.print_width_inches,3.5)
+  assert.ok(graphicFilters.some(([key,value])=>key==='organization_id'&&value==='org'))
+  assert.ok(graphicFilters.some(([key,value])=>key==='deleted_at'&&value===null))
+  graphicFilters=[];assert.equal((await artwork('DELETE')).status,200)
+  assert.ok(graphicUpdate.deleted_at);assert.equal(graphicUpdate.storefront_enabled,false)
+  assert.equal(graphicUpdate.url,undefined,'Deletion preserves original artwork assets')
+  assert.ok(graphicFilters.some(([key,value])=>key==='organization_id'&&value==='org'))
+  assert.ok(graphicFilters.some(([key,value])=>key==='id'&&value===draftId))
   const quote=await send({action:'quote'});assert.equal(quote.status,200);assert.equal(quote.value.prices.length,2);assert.equal(quote.value.prices[0].customizerPrice,15);assert.equal(quote.value.prices[0].base,15);assert.equal(quote.value.prices[0].price,25);assert.equal(quote.value.prices[0].donation,7.5);assert.equal(quote.value.prices[1].base,17);assert.equal(quote.value.prices[1].price,28);assert.equal(quote.value.prices[1].donation,8.25)
   assert.equal(savedInput,null,'Quotes must not create a product')
   paginate=true;const paginated=await send({action:'quote'});assert.equal(paginated.value.prices.length,3);assert.equal(paginated.value.prices[2].base,19);assert.equal(paginated.value.prices[2].donation,0);paginate=false

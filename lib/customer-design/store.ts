@@ -15,7 +15,7 @@ export async function designStore(slug:string) {
 }
 export async function graphicsFor(org:string) {
   const {data,error}=await createAdminClient().from('organization_graphics')
-    .select('id,name,url,collection_name,placement_note,print_width_inches,garment_placement').eq('organization_id',org).eq('storefront_enabled',true).order('name')
+    .select('id,name,url,collection_name,placement_note,print_width_inches,garment_placement').eq('organization_id',org).eq('storefront_enabled',true).is('deleted_at',null).order('name')
   if(error)throw error
   return data||[]
 }

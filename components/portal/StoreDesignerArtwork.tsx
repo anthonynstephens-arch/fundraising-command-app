@@ -57,6 +57,7 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
           organizationId,
           campaignId,
           graphicId: graphic.id,
+          name: fields.get('name'),
           printWidth: Number(fields.get('width')),
           placementNote: fields.get('placementNote'),
           storefrontEnabled: fields.has('storefront'),
@@ -64,7 +65,29 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Unable to save artwork.')
+      setGraphics(current => current.map(item => item.id === graphic.id ? {...item, name: String(fields.get('name')).trim()} : item))
       setMessage('Artwork settings saved.')
+    } catch (error) {
+      setMessage((error as Error).message)
+    } finally {
+      setSaving(null)
+    }
+  }
+
+  async function deleteArtwork(graphic: Graphic) {
+    if (!window.confirm(`Delete “${graphic.name}” from the approved artwork library? Customers will no longer be able to select it. Existing designs and orders will keep their artwork.`)) return
+    setSaving(graphic.id)
+    setMessage('')
+    try {
+      const response = await fetch('/api/portal/product-builder', {
+        method: 'DELETE',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({organizationId, campaignId, graphicId: graphic.id}),
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Unable to delete artwork.')
+      setGraphics(current => current.filter(item => item.id !== graphic.id))
+      setMessage('Artwork deleted from the library.')
     } catch (error) {
       setMessage((error as Error).message)
     } finally {
@@ -137,7 +160,7 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
     {graphics.filter(g=>filter===null||g.collection_name===filter).map(graphic => <form key={graphic.id} className="artwork-card" aria-label={graphic.name+' settings'} onSubmit={event => void save(event, graphic)}>
       <div className="artwork-preview"><img src={graphic.url} alt={graphic.name} width={112} height={112} loading="lazy"/></div>
       <div className="artwork-card-body">
-      <h3>{graphic.name}</h3>
+      <label className="artwork-name">Artwork name<input name="name" required maxLength={180} defaultValue={graphic.name} disabled={saving!==null}/></label>
       <div className="artwork-settings">
       <label>Collection<select disabled={saving!==null} value={graphic.collection_name||''} onChange={e=>void organize('move-artwork',e.target.value,graphic.id)}><option value="">Unfiled</option>{options}</select></label>
       <label className="artwork-width">Print width (in)<input name="width" type="number" required min="0.25" max="24" step="0.01" defaultValue={graphic.print_width_inches ?? ''}/></label>
@@ -155,6 +178,7 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
           if(await editAndUpload(new File([blob],graphic.name,{type:blob.type}),graphic.name,graphic.collection_name||'',graphic.id))setMessage('Artwork updated.')
         }catch(error){setMessage((error as Error).message)}finally{setSaving(null)}
       }}>Advanced artwork editor</button>
+      <button className="artwork-delete" type="button" disabled={saving!==null} onClick={()=>void deleteArtwork(graphic)}>Delete artwork</button>
       </div>
       </div>
     </form>)}

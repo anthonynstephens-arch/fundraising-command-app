@@ -38,7 +38,7 @@ export async function POST(request:Request){
     const url=storage.getPublicUrl(finalKey).data.publicUrl
     const graphics=access.db.from('organization_graphics')
     const saved=body.graphicId
-      ? await graphics.update({url}).eq('organization_id',org).eq('id',body.graphicId).select('id').single()
+      ? await graphics.update({url}).eq('organization_id',org).eq('id',body.graphicId).is('deleted_at',null).select('id').single()
       : await graphics.insert({organization_id:org,name,collection_name:body.collectionName||null,placement_note:note,garment_placement:suggestedPlacement(note),print_width_inches:width,storefront_enabled:organization.slug==='play-manakoa',url,created_by:access.actorId})
     if(saved.error){await storage.remove([finalKey]);return fail('Unable to save artwork.',400)}
     return NextResponse.json({ok:true})
