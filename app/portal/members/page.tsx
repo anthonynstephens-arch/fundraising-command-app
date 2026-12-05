@@ -1,3 +1,4 @@
+import ActivityDetails from '@/components/activity/ActivityDetails'
 import Link from "next/link"
 import { departmentActivityPages } from "@/lib/activity/department"
 import { EMMETT_SLUG } from "@/lib/branding/product-builder"
@@ -10,7 +11,7 @@ import PinAccessManager from "@/components/admin/PinAccessManager"
 
 export const dynamic="force-dynamic"
 
-const activityLabels:Record<string,string>={page_view:"Viewed page",download:"Downloaded a file",request:"Portal action",storefront_sign_in:"Signed in to storefront"}
+const activityLabels:Record<string,string>={sign_in:"Signed in",page_view:"Viewed page",download:"Downloaded a file",request:"Portal action",storefront_sign_in:"Signed in to storefront"}
 const activityTime=new Intl.DateTimeFormat("en-US",{timeZone:"America/Detroit",dateStyle:"medium",timeStyle:"short"})
 
 export default async function PortalMembers({searchParams}:{searchParams:Promise<{org?:string}>}){
@@ -69,8 +70,8 @@ export default async function PortalMembers({searchParams}:{searchParams:Promise
   const pages=departmentActivityPages(organizationId)
   if(organization.slug===EMMETT_SLUG)pages["/fundraisers/"+EMMETT_SLUG]="Personnel Storefront"
   const {data:activity,error:activityError}=canViewActivity
-    ?await db.from("portal_activity_log").select("id,created_at,actor_name,auth_type,kind,path")
-      .eq("organization_id",organizationId).in("path",Object.keys(pages)).in("kind",Object.keys(activityLabels))
+    ?await db.from("portal_activity_log").select("id,created_at,actor_name,auth_type,kind,path,detail,context,request_meta")
+      .eq("organization_id",organizationId).in("kind",Object.keys(activityLabels))
       .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(50)
     :{data:null,error:null}
 
@@ -107,11 +108,11 @@ export default async function PortalMembers({searchParams}:{searchParams:Promise
       {activityError?<p role="alert">Unable to load member activity. Refresh to try again.</p>
         :!activity?.length?<p>No department activity has been recorded yet.</p>
         :<div className="fc-table-scroll"><table className="fc-table">
-          <thead><tr><th scope="col">When</th><th scope="col">Member</th><th scope="col">Activity</th><th scope="col">Area</th></tr></thead>
+          <thead><tr><th scope="col">When</th><th scope="col">Member</th><th scope="col">Activity</th><th scope="col">Area &amp; action</th><th scope="col">Device, network &amp; location</th></tr></thead>
           <tbody>{activity.map(event=><tr key={event.id}>
             <td><time dateTime={event.created_at}>{activityTime.format(new Date(event.created_at))}</time></td>
-            <td><strong>{event.actor_name}</strong><small className="fc-member-id">{event.auth_type==="storefront_badge"?"Storefront badge":event.auth_type==="pin"?"PIN":"Account"}</small></td>
-            <td>{activityLabels[event.kind]}</td><td>{pages[event.path]}</td>
+            <td><strong>{event.actor_name}</strong><small className="fc-member-id">{event.auth_type==="storefront_password"?"Store password":event.auth_type==="storefront_badge"?"Storefront badge":event.auth_type==="pin"?"PIN":"Account"}</small></td>
+            <td>{activityLabels[event.kind]}</td><td>{pages[event.path]||event.path}<br/><small>{event.detail||event.context}</small></td><td><ActivityDetails meta={event.request_meta}/></td>
           </tr>)}</tbody>
         </table></div>}
     </section>}

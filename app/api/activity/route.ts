@@ -1,3 +1,4 @@
+import {requestMetadata} from '@/lib/activity/request-meta'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -22,6 +23,7 @@ export async function POST(req:NextRequest) {
       const {data:membership}=await db.from('organization_members').select('organization_id')
         .eq('user_id',user.id).eq('organization_id',requested).maybeSingle()
       organizationId=membership?.organization_id||null
+      if(!organizationId){const {data:platform}=await db.from('platform_admins').select('user_id').eq('user_id',user.id).eq('is_active',true).maybeSingle();if(platform)organizationId=requested}
     }
     const {error}=await db.from('portal_activity_log').insert({
       actor_id:user?.id||`pin:${pin!.credentialId}`,actor_name:user?.email||pin!.displayName,
@@ -29,7 +31,7 @@ export async function POST(req:NextRequest) {
       kind:body.kind,path,
       detail:typeof body.detail==='string'?body.detail.slice(0,300):'',
       context:typeof body.context==='string'?body.context.slice(0,200):'',
-      source:'browser',
+      source:'browser',request_meta:requestMetadata(req.headers,body.client),
     })
     return new NextResponse(null,{status:error?503:204})
   } catch { return new NextResponse(null,{status:400}) }

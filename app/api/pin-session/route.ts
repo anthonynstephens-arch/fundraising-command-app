@@ -1,3 +1,4 @@
+import {requestMetadata} from '@/lib/activity/request-meta'
 import { establishPinIdentity } from "@/lib/admin/pin-login"
 import { createClient } from "@/lib/supabase/server"
 import { createHash } from "crypto"
@@ -58,6 +59,8 @@ export async function POST(request: Request) {
       path: "/",
       expires: new Date(result.expires_at),
     })
+
+    try{await db.from('portal_activity_log').insert({actor_id:'pin:'+result.credential_id,actor_name:result.display_name||'PIN member',auth_type:'pin',organization_id:result.organization_id,kind:'sign_in',path:'/portal',detail:'Successful PIN sign-in',source:'server',request_meta:requestMetadata(requestHeaders)})}catch{console.error('PIN activity could not be recorded')}
 
     return NextResponse.json({
       ok: true,

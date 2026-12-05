@@ -67,7 +67,7 @@ export async function getPortalData(requestedOrg?:string, requestedCampaign?:str
     null
 
   const campaignId=selectedCampaign?.id||null
-  const needsReports=!["product-builder","proofs","contacts","marketing","notifications","settings","help"].includes(section)
+  const needsReports=!["product-builder","proofs","contacts","notifications","settings","help"].includes(section)
   const syncQuery=campaignId ? db.from('campaign_shopify_collections').select('last_synced_at').eq('campaign_id',campaignId).order('last_synced_at',{ascending:false}).limit(1).maybeSingle() : {data:null}
   async function loadProducts(){
   const products:any[]=[]
