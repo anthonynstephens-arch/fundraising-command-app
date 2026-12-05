@@ -7,13 +7,15 @@ export const dynamic = 'force-dynamic'
 
 const pageSize = 100
 const eventLabels: Record<string, string> = {
+  storefront_view:'Storefront page view',
+  storefront_action:'Storefront action',
   sign_in: 'Sign-in',
   page_view: 'Page view',
   download: 'Download',
   request: 'Portal request',
   storefront_sign_in: 'Storefront sign-in',
 }
-const loginLabels: Record<string, string> = { account: 'Account', pin: 'PIN', storefront_badge: 'Storefront badge', storefront_password:'Store password' }
+const loginLabels: Record<string, string> = { visitor:'Store visitor', account: 'Account', pin: 'PIN', storefront_badge: 'Storefront badge', storefront_password:'Store password' }
 const detroitTime = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/Detroit',
   year: 'numeric',
