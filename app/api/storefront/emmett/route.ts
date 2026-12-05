@@ -1,3 +1,4 @@
+import {requestMetadata} from '@/lib/activity/request-meta'
 import {createHash} from 'node:crypto'
 import {NextResponse} from 'next/server'
 import {EMMETT_SLUG} from '@/lib/branding/product-builder'
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
         path: '/fundraisers/' + EMMETT_SLUG,
         detail: 'Successful badge sign-in',
         context: 'Emmett Personnel Store',
-        source: 'server',
+        source: 'server',request_meta:requestMetadata(request.headers),
       })
       if (activityError) console.error('Could not record Emmett storefront sign-in activity')
     } catch {

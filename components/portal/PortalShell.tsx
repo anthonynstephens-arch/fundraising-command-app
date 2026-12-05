@@ -73,7 +73,7 @@ export default function PortalShell({children,welcome,greetingName,departmentChe
         {!manakoa&&<div className="agency-mobile-account"><div className="agency-avatar" title={userEmail}>{(userEmail||"U").slice(0,2).toUpperCase()}</div><button type="button" onClick={signOut}>Sign out</button></div>}
       </div>
 
-  return <DepartmentPortalGate organizationId={organizationId} checkedAt={departmentCheckedAt}><div className={"agency-shell"+(manakoa?" partner-shell":"")+(plymouth?" plymouth-theme":macac||emmett?" macac-theme":dmd?" dmd-theme":"")}>
+  return <DepartmentPortalGate organizationId={organizationId} checkedAt={departmentCheckedAt}><div data-activity-organization={organizationId} data-activity-campaign={campaign?.id||''} className={"agency-shell"+(manakoa?" partner-shell":"")+(plymouth?" plymouth-theme":macac||emmett?" macac-theme":dmd?" dmd-theme":"")}>
     {manakoa&&brandHeader}
     <aside className="agency-sidebar">
       {!manakoa&&brandHeader}
