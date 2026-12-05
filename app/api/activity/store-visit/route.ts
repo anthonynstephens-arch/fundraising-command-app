@@ -1,3 +1,5 @@
+import {emmettStoreMember} from '@/lib/public/emmett-access'
+import {EMMETT_SLUG} from '@/lib/branding/product-builder'
 import {NextResponse} from 'next/server'
 import {createAdminClient} from '@/lib/supabase/admin'
 import {createClient} from '@/lib/supabase/server'
@@ -25,7 +27,8 @@ export async function POST(request:Request){try{
  const {data:attempts,error:rateError}=await db.rpc('count_store_password_attempt',{p_org:organizationId,p_client:client,p_bucket:Math.floor(Date.now()/900000)})
  if(rateError)throw rateError;if(Number(attempts)>300)return reply(429)
  const utm=Object.fromEntries(['utm_source','utm_medium','utm_campaign'].map(k=>[k,typeof body.utm?.[k]==='string'?body.utm[k].slice(0,120):'']))
- const actor=user?{actor_id:user.id,actor_name:user.email||'Account visitor',auth_type:'account'}:pin?{actor_id:'pin:'+pin.credentialId,actor_name:pin.displayName||'PIN visitor',auth_type:'pin'}:{actor_id:'visitor:'+body.visitorId,actor_name:'Visitor '+body.visitorId.slice(0,8),auth_type:'visitor'}
+ const badgeName=scope.campaignSlug===EMMETT_SLUG?await emmettStoreMember():null
+ const actor=badgeName?{actor_id:'emmett-storefront:'+badgeName,actor_name:badgeName,auth_type:'storefront_badge'}:user?{actor_id:user.id,actor_name:user.email||'Account visitor',auth_type:'account'}:pin?{actor_id:'pin:'+pin.credentialId,actor_name:pin.displayName||'PIN visitor',auth_type:'pin'}:{actor_id:'visitor:'+body.visitorId,actor_name:'Visitor '+body.visitorId.slice(0,8),auth_type:'visitor'}
  const {error}=await db.from('portal_activity_log').insert({...actor,organization_id:organizationId,kind:body.kind==='view'?'storefront_view':'storefront_action',path:body.path.split('?')[0],detail:body.kind==='view'?scope.area:typeof body.detail==='string'?body.detail.slice(0,300):'Store interaction',context:scope.campaignSlug||scope.organizationSlug||'',source:'browser',request_meta:{...meta,campaign_id:campaignId,utm}})
  return reply(error?503:204)
 }catch{return reply(400)}}
