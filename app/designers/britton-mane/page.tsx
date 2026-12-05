@@ -1,3 +1,4 @@
+import OverviewFeatureUpdates from '@/components/updates/OverviewFeatureUpdates'
 import DesignerAnalytics from '@/components/designer/DesignerAnalytics'
 import {designerDaily} from '@/lib/designer/analytics'
 import DesignerOnboarding from '@/components/designer/DesignerOnboarding'
@@ -34,6 +35,7 @@ export default async function Page(){
  return <main className="mane-portal">
   <header className="mane-header"><Link href="/designers/britton-mane"><img src="/brand/mane/logo.png" alt="MANE GRFX"/></Link><div><span>DESIGNER PORTAL</span><strong>Britton Mane</strong></div><NotificationInbox organizationId={org.id} settingsHref="#notifications"/><DesignerActions/></header>
   <nav className="mane-nav" aria-label="Designer portal"><a href="#overview">Overview</a><a href="#insights">Insights</a><a href="#shirts">Collection</a><a href="#sales">Customer sales</a><a href="#notifications">Notifications</a><a href="#request-payout">Request payout</a><a href="#payout-profile">Payment details</a><a href="#payments">Payments</a>{d.platform&&<Link href="/dashboard/designers/britton-mane">Admin setup ↗</Link>}</nav>
+  <OverviewFeatureUpdates organizationId={org.id}/>
   <section id="overview" className="mane-intro"><div><p className="mane-eyebrow">YOUR DESIGNS. YOUR NUMBERS.</p><h1>Your creative work.<br/><em>In full view.</em></h1><p>Your collection, your customers, your commissions. All in one place.</p></div><span className="mane-badge">{active?'Setup complete · Tracking sales':d.campaign?.status==='draft'?'Setup pending':d.campaign?.status==='completed'?'Program completed':'Tracking paused'}</span></section>
   {d.campaign?.status==='draft'&&<section className="mane-notice"><strong>Ready when your first shirt is.</strong><p>The shirts and commission terms are still to be decided. Tracking will begin after Detroit Decal & Apparel finishes setup. Past sales will not be imported.</p></section>}
   <section className="mane-metrics" aria-label="Sales and commission totals">{[['Shirts sold',String(units),'Units before returns'],['Commission earned',money2(Number(d.balance.earned||0)),'After commission adjustments'],['Available balance',money2(Number(d.balance.available||0)),'Earned, unpaid, and unreserved'],['Paid to date',money2(Number(d.balance.paid||0)),'Completed payments']].map(([label,value,note])=><article key={label}><p>{label}</p><strong>{value}</strong><small>{note}</small></article>)}</section>
