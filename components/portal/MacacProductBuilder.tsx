@@ -15,6 +15,7 @@ function CatalogProductImage({product}:{product:any}){
 
 export default function MacacProductBuilder({organizationId,campaignId,storeName}:{organizationId:string;campaignId:string;storeName:string}){
   const [tab,setTab]=useState('create')
+  const [canRemoveProducts,setCanRemoveProducts]=useState(false)
   const [artworkVersion,setArtworkVersion]=useState(0)
   const [query,setQuery]=useState(''),[catalog,setCatalog]=useState<any[]>([]),[cursor,setCursor]=useState<string|null>(null)
   const [activeQuery,setActiveQuery]=useState(''),[category,setCategory]=useState(''),[subcategory,setSubcategory]=useState(''),[vendor,setVendor]=useState('')
@@ -30,7 +31,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
   const popup=useRef<Window|null>(null),nonce=useRef('')
   const context=new URLSearchParams({organizationId,campaignId}).toString()
   async function json(url:string,init?:RequestInit){const r=await fetch(url,init);const data=await r.json();if(!r.ok||data.error)throw new Error(data.error||'Request failed.');return data}
-  async function refresh(reconnect=false){const data=await json('/api/portal/product-builder?'+context+(reconnect?'&refresh=1':''));setMissingScopes(data.missingScopes||[]);setProducts(data.products);setCollections(data.collections);setCollectionId(c=>c||data.collections[0]?.shopify_collection_id||'')}
+  async function refresh(reconnect=false){const data=await json('/api/portal/product-builder?'+context+(reconnect?'&refresh=1':''));setCanRemoveProducts(data.canRemoveProducts===true);setMissingScopes(data.missingScopes||[]);setProducts(data.products);setCollections(data.collections);setCollectionId(c=>c||data.collections[0]?.shopify_collection_id||'')}
   useEffect(()=>{void refresh().catch(e=>setMessage(e.message))},[organizationId,campaignId]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(()=>{
     async function receive(e:MessageEvent){
@@ -88,6 +89,17 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
       setMessage(type==='update-pricing'?`Pricing saved. ${storeName} receives 75% of the markup on each size.`:type==='save'?'Shopify draft saved. Review the product below, then publish when ready.':`Published to the ${storeName} store. Your per-item donation is connected to fundraising reports.`)
       await refresh()
     }catch(e){setMessage((e as Error).message)}finally{setBusy('')}
+  }
+  async function removeProduct(product:any){
+    if(!window.confirm(`Delete “${product.title}” from your created products and store? Customers will no longer be able to buy it. Past orders and production artwork will be preserved.`))return
+    setBusy('remove:'+product.id);setMessage('')
+    try{
+      await json('/api/portal/product-builder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({organizationId,campaignId,action:'remove-product',draftId:product.record.draftId})})
+      setProducts(current=>current.filter(p=>p.id!==product.id))
+      if(draftId===product.record.draftId)reset()
+      setMessage('Product deleted from your created products and removed from the store.')
+      recordActivity('request',`${storeName} product removed: ${product.id}`)
+    }catch(error){setMessage((error as Error).message)}finally{setBusy('')}
   }
   function reset(){setDesign(null);setTitle('');setDraftId('');setSaved(false);setPrices([]);setMessage('');setWaiting(false);nonce.current=''}
   const money=(value:number)=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(value)
@@ -148,6 +160,6 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
       </div></div>
     </section>}
     </div>
-    <div hidden={tab!=='products'}><section className="agency-card mb-panel"><h2>Your created products</h2><p>Drafts stay off the storefront until you publish. If publication or sync is interrupted, retry on the same product.</p><div className="mb-catalog">{products.map(p=><article key={p.id}>{p.image&&<img src={p.image} alt=""/>}<strong>{p.title}</strong><span>{p.status==='ACTIVE'?'Active in Shopify':'Shopify draft'} · {earningsLabel(p.record.pricing,p.record.markup||0,p.record.pricingVersion===3?0.75:1)} to {storeName} per sale</span><button disabled={!!busy} onClick={()=>{setTab('create');setMarkupShare(0.75);setPricingDirty(p.record.pricingVersion!==3);setPrices((p.record.pricing||[]).map((row:any)=>({...row,base:p.record.pricingVersion===2?row.customizerPrice:row.base})));setDesign(p.record.design);setTitle(p.title);setCollectionId(collections.find(c=>c.shopify_collection_id.split('/').pop()===p.record.collectionId.split('/').pop())?.shopify_collection_id||'');setDraftId(p.record.draftId);setSaved(true);setMessage(p.record.pricingVersion===3?'Edit selling prices below, then save updated pricing before publishing.':'Pricing recalculated with the new formula. Review your selling prices and save updated pricing before publishing.')}}>Review product</button></article>)}</div>{!products.length&&<p>No products created yet.</p>}</section></div>
+    <div hidden={tab!=='products'}><section className="agency-card mb-panel"><h2>Your created products</h2><p>Drafts stay off the storefront until you publish. Admins can delete a product to remove it from this list and the store; previous orders are kept.</p><div className="mb-catalog">{products.map(p=><article key={p.id}>{p.image&&<img src={p.image} alt=""/>}<strong>{p.title}</strong><span>{p.status==='ACTIVE'?'Active in Shopify':'Shopify draft'} · {earningsLabel(p.record.pricing,p.record.markup||0,p.record.pricingVersion===3?0.75:1)} to {storeName} per sale</span><button disabled={!!busy} onClick={()=>{setTab('create');setMarkupShare(0.75);setPricingDirty(p.record.pricingVersion!==3);setPrices((p.record.pricing||[]).map((row:any)=>({...row,base:p.record.pricingVersion===2?row.customizerPrice:row.base})));setDesign(p.record.design);setTitle(p.title);setCollectionId(collections.find(c=>c.shopify_collection_id.split('/').pop()===p.record.collectionId.split('/').pop())?.shopify_collection_id||'');setDraftId(p.record.draftId);setSaved(true);setMessage(p.record.pricingVersion===3?'Edit selling prices below, then save updated pricing before publishing.':'Pricing recalculated with the new formula. Review your selling prices and save updated pricing before publishing.')}}>Review product</button>{canRemoveProducts&&<button type="button" className="mb-delete-product" disabled={!!busy} onClick={()=>void removeProduct(p)}>{busy==='remove:'+p.id?'Removing…':'Delete product'}</button>}</article>)}</div>{!products.length&&<p>No products created yet.</p>}</section></div>
   </div>
 }

@@ -2,7 +2,7 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const vm=require('node:vm')
 const {stripTypeScriptTypes}=require('node:module')
-function load(path,imports){const exports={};let source=stripTypeScriptTypes(fs.readFileSync(path,'utf8'));const names=[...source.matchAll(/export (?:async )?(?:function|const) (\w+)/g)].map(m=>m[1]);source=source.replace(/import \{([^}]+)\} from '([^']+)'/g,(_,names,path)=>'const {'+names+'}=require('+JSON.stringify(path)+')').replace(/export /g,'')+'\n'+names.map(n=>'exports.'+n+'='+n+';').join('\n');vm.runInNewContext(source,{exports,require:name=>imports[name],process,console:{...console,error:()=>{}},URL,Headers,AbortSignal,Buffer,Error,fetch:imports.fetch||fetch});return exports}
+function load(path,imports){const exports={};let source=stripTypeScriptTypes(fs.readFileSync(path,'utf8'));const names=[...source.matchAll(/export (?:async )?(?:function|const) (\w+)/g)].map(m=>m[1]);source=source.replace(/^import 'server-only'$/m,'').replace(/import \{([^}]+)\} from '([^']+)'/g,(_,names,path)=>'const {'+names+'}=require('+JSON.stringify(path)+')').replace(/export /g,'')+'\n'+names.map(n=>'exports.'+n+'='+n+';').join('\n');vm.runInNewContext(source,{exports,require:name=>imports[name],process,console:{...console,error:()=>{}},URL,Headers,AbortSignal,Buffer,Error,fetch:imports.fetch||fetch});return exports}
 const brands=load('lib/branding/product-builder.ts',{})
 const helpers=load('lib/portal/product-builder.ts',{})
 assert.equal(helpers.catalogImageUrl('/catalog-cutouts/test.webp'),'https://detroit-design-studio.vercel.app/catalog-cutouts/test.webp')
@@ -20,8 +20,9 @@ assert.throws(()=>helpers.assetUrl('https://localhost/art.png'))
 assert.throws(()=>helpers.assetUrl('https://cdn.shopify.com@localhost/art.png'))
 assert.throws(()=>helpers.assetUrl('http://test.supabase.co/art.png'))
 let denied=false,slug='macac',existing=null,savedInput=null,syncs=0,ruleUpdate=null,paginate=false,deniedWrite=false,clears=0,grantedScopes=['read_products'],catalogUrl=null,graphicSaved=null
+let canRemoveProducts=true,removalWrites=[],archiveCalls=0,cleanupFailure=false
 const collection='gid://shopify/Collection/99'
-function dbQuery(table){let update;const q={select:()=>q,eq:(key,value)=>{graphicFilters.push([key,value]);return q},is:(key,value)=>{graphicFilters.push([key,value]);return q},order:()=>q,limit:()=>q,upsert:value=>{graphicSaved=value;return q},single:async()=>({data:{slug},error:null}),maybeSingle:async()=>{if(update)graphicUpdate=update;return {data:missingGraphic?null:{slug},error:null}},update:value=>{update=value;return q},then:resolve=>{if(update)ruleUpdate=update;resolve({data:table==='campaign_shopify_collections'?[{shopify_collection_id:'99',title:'MACAC'}]:table==='organization_graphics'?[{id:'g',name:'MACAC Logo',url:'https://xdlgfhoirpcivtxlxmec.supabase.co/storage/v1/object/public/design-assets/artwork/logo.png'}]:[],error:null})}};return q}
+function dbQuery(table){let update,deleted=false;const q={select:()=>q,eq:(key,value)=>{graphicFilters.push([key,value]);return q},is:(key,value)=>{graphicFilters.push([key,value]);return q},order:()=>q,limit:()=>q,delete:()=>{deleted=true;return q},upsert:value=>{graphicSaved=value;return q},single:async()=>({data:{slug},error:null}),maybeSingle:async()=>{if(update)graphicUpdate=update;return {data:missingGraphic?null:{slug},error:null}},update:value=>{update=value;return q},then:resolve=>{if(update)ruleUpdate=update;if(update||deleted)removalWrites.push({table,update,deleted,filters:[...graphicFilters]});if(cleanupFailure&&table==='campaign_products')return resolve({data:null,error:{message:'Database unavailable'}});resolve({data:table==='campaign_shopify_collections'?[{shopify_collection_id:'99',title:'MACAC'}]:table==='organization_graphics'?[{id:'g',name:'MACAC Logo',url:'https://xdlgfhoirpcivtxlxmec.supabase.co/storage/v1/object/public/design-assets/artwork/logo.png'}]:[],error:null})}};return q}
 let graphicFilters=[],graphicUpdate=null,missingGraphic=false
 const db={from:dbQuery}
 async function gql(query,variables){
@@ -35,7 +36,7 @@ async function gql(query,variables){
   if(query.includes('BuilderMedia'))return {product:{media:{nodes:[{status:'READY'}]}}}
   if(query.includes('BuilderChannels'))return {publications:{nodes:[{id:'gid://shopify/Publication/4',name:'Online Store'}]}}
   if(query.includes('BuilderPublish'))return {publishablePublish:{userErrors:[]}}
-  if(query.includes('BuilderActivate'))return {productUpdate:{product:{id:existing.id,status:'ACTIVE'},userErrors:[]}}
+  if(query.includes('BuilderActivate')){if(variables.product.status==='ARCHIVED')archiveCalls++;existing.status=variables.product.status;return {productUpdate:{product:{id:existing.id,status:existing.status},userErrors:[]}}}
   if(query.includes('BuilderAssignment'))return {product:{inCollection:false}}
   if(query.includes('BuilderAssign'))return {collectionAddProducts:{userErrors:[]}}
   throw new Error('Unexpected query: '+query)
@@ -45,17 +46,36 @@ const route=load('app/api/portal/product-builder/route.ts',{
   '@/lib/artwork/placement':load('lib/artwork/placement.ts',{}),
   fetch:async url=>{catalogUrl=new URL(url);return {ok:true,json:async()=>({products:[{id:'p',title:'Jacket',cardImage:{url:'/catalog-cutouts/jacket.webp'},featuredImage:{url:'https://cdn.shopify.com/jacket.jpg'}}],categories:[{id:'outerwear'}],vendors:['Nike'],totalCount:1})}},
   'next/server':{NextResponse:{json:(value,init)=>({value,status:init?.status||200})}},
-  '@/lib/portal/authorize-campaign':{authorizeCampaignManagement:async()=>denied?{ok:false,status:403,error:'Denied'}:{ok:true,db,campaign:{id:'campaign'},actorId:'manager'}},
+  '@/lib/portal/authorize-campaign':{authorizeCampaignManagement:async()=>denied?{ok:false,status:403,error:'Denied'}:{ok:true,db,campaign:{id:'campaign'},actorId:'manager',canRemoveProducts}},
   '@/lib/shopify/admin':{shopifyGraphQL:gql,stripShopifyGid:value=>value.split('/').pop(),clearShopifyAccessToken:()=>{clears++}},
   '@/lib/shopify/sync-collection':{collectionGid:value=>value.startsWith('gid:')?value:'gid://shopify/Collection/'+value,syncCollection:async()=>{syncs++}},
   '@/lib/portal/product-builder':helpers,
   '@/lib/branding/product-builder':brands,
+})
+let authUser={id:'user'},authPin=null,memberRole='admin',platformAdmin=false,assigned=true
+const authDb={from:table=>{const q={select:()=>q,eq:()=>q,maybeSingle:async()=>({data:table==='campaigns'?{id:'campaign',organization_id:'org'}:table==='platform_admins'?(platformAdmin?{user_id:'user'}:null):table==='organization_members'?{role:memberRole}:null,error:null}),single:async()=>({data:{require_details:false},error:null})};return q}}
+const campaignAccess=load('lib/portal/authorize-campaign.ts',{
+  './collection-access':{assignedCampaignIds:async()=>assigned?['campaign']:[]},
+  '@/lib/supabase/server':{createClient:async()=>({auth:{getUser:async()=>({data:{user:authUser}})}})},
+  '@/lib/supabase/admin':{createAdminClient:()=>authDb},
+  '@/lib/pin-auth':{getPortalPinSession:async()=>authPin},
 })
 const draftId='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
 const design={designId:'saved-design',shopifyProductId:'gid://shopify/Product/1',shopifyVariantId:'gid://shopify/ProductVariant/1',garmentColor:'Black',proofImages:{front:'https://test.supabase.co/proof.png'},placements:{front:{decorationMethod:'Printing',objects:[{type:'image'}]}},artworkFiles:['https://test.supabase.co/original.png']}
 const base={organizationId:'org',campaignId:'campaign',draftId,title:'MACAC Tee',retailPrices:{'gid://shopify/ProductVariant/1':25,'gid://shopify/ProductVariant/2':28},collectionId:'99',design}
 async function send(body,origin='https://www.fundraisercommand.com'){return route.POST({url:'https://www.fundraisercommand.com/api/portal/product-builder',headers:new Headers({origin}),json:async()=>({...base,...body})})}
 ;(async()=>{
+  for(const role of ['owner','admin','manager']){
+    memberRole=role;const access=await campaignAccess.authorizeCampaignManagement('campaign','org');assert.equal(access.ok,true);assert.equal(access.canRemoveProducts,role!=='manager')
+  }
+  memberRole='viewer';assert.equal((await campaignAccess.authorizeCampaignManagement('campaign','org')).ok,false)
+  memberRole='admin';assigned=false;assert.equal((await campaignAccess.authorizeCampaignManagement('campaign','org')).ok,false);assigned=true
+  authUser=null;
+  for(const role of ['owner','admin','manager']){
+    authPin={organizationId:'org',role,campaignIds:['campaign'],credentialId:'pin'};const access=await campaignAccess.authorizeCampaignManagement('campaign','org');assert.equal(access.ok,true);assert.equal(access.canRemoveProducts,role!=='manager')
+  }
+  authPin={organizationId:'foreign',role:'admin',campaignIds:['campaign']};assert.equal((await campaignAccess.authorizeCampaignManagement('campaign','org')).ok,false)
+  authPin=null;authUser={id:'user'};memberRole='viewer';platformAdmin=true;assert.equal((await campaignAccess.authorizeCampaignManagement('campaign','org')).canRemoveProducts,true);platformAdmin=false;memberRole='admin'
   const catalog=await route.GET({url:'https://www.fundraisercommand.com/api/portal/product-builder?organizationId=org&campaignId=campaign&catalog=1&category=outerwear&subcategory=vests&vendor=Nike&query=fleece'});assert.equal(catalog.status,200);assert.equal(catalogUrl.searchParams.get('category'),'outerwear');assert.equal(catalogUrl.searchParams.get('subcategory'),'vests');assert.equal(catalogUrl.searchParams.get('vendor'),'Nike');assert.equal(catalogUrl.searchParams.get('query'),'fleece');assert.equal(catalog.value.products[0].cardImage.url,'https://detroit-design-studio.vercel.app/catalog-cutouts/jacket.webp');assert.equal(catalog.value.totalCount,1)
   const check=await route.GET({url:'https://www.fundraisercommand.com/api/portal/product-builder?organizationId=org&campaignId=campaign&refresh=1'});assert.equal(check.status,200);assert.equal(check.value.missingScopes.join(','),'write_products,read_publications,write_publications');assert.equal(clears,1)
   grantedScopes=['write_products','write_publications'];const writable=await route.GET({url:'https://www.fundraisercommand.com/api/portal/product-builder?organizationId=org&campaignId=campaign'});assert.equal(writable.value.missingScopes.length,0,'Write publication scope also permits publication reads');grantedScopes=['read_products']
@@ -130,5 +150,23 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
   const manakoaPublish=await send({action:'publish'})
   assert.equal(manakoaPublish.status,200)
   assert.equal(manakoaPublish.value.url,'/stores/play-manakoa')
+  canRemoveProducts=false;const beforeArchive=archiveCalls;
+  assert.equal((await send({action:'remove-product'})).status,403,'Managers cannot remove products');assert.equal(archiveCalls,beforeArchive)
+  canRemoveProducts=true;denied=true;assert.equal((await send({action:'remove-product'})).status,403);denied=false
+  assert.equal((await send({action:'remove-product'},'https://evil.example')).status,403)
+  const originalRecord=existing.metafield.value;
+  existing.metafield.value=JSON.stringify({...JSON.parse(originalRecord),organizationId:'foreign'});
+  assert.equal((await send({action:'remove-product'})).status,403,'Never archive another organization’s product');assert.equal(archiveCalls,beforeArchive)
+  existing.metafield.value=JSON.stringify({...JSON.parse(originalRecord),campaignId:'foreign'});
+  assert.equal((await send({action:'remove-product'})).status,400,'Never archive another campaign’s product');assert.equal(archiveCalls,beforeArchive)
+  existing.metafield.value=originalRecord;
+  cleanupFailure=true;assert.equal((await send({action:'remove-product'})).status,400);assert.equal(existing.status,'ARCHIVED');assert.equal(archiveCalls,beforeArchive+1)
+  cleanupFailure=false;removalWrites=[];graphicFilters=[];
+  assert.equal((await send({action:'remove-product'})).status,200,'Retry finishes local cleanup for an already archived product');assert.equal(archiveCalls,beforeArchive+1,'Retry does not archive twice')
+  const hidden=removalWrites.find(w=>w.table==='campaign_products');assert.equal(hidden.update.is_active,false);assert.ok(hidden.filters.some(([key,value])=>key==='campaign_id'&&value==='campaign'));assert.ok(hidden.filters.some(([key,value])=>key==='shopify_product_id'&&value==='100'))
+  assert.ok(removalWrites.some(w=>w.table==='store_featured_products'&&w.deleted),'Remove stale designer featuring too')
+  const removedList=await route.GET({url:'https://www.fundraisercommand.com/api/portal/product-builder?organizationId=org&campaignId=campaign'});assert.equal(removedList.value.products.length,0);assert.equal(removedList.value.canRemoveProducts,true)
+  assert.equal((await send({action:'publish'})).status,409,'A stale browser cannot republish a removed product')
+  existing=null;assert.equal((await send({action:'remove-product'})).status,404)
   console.log('PASS product builder: manager/tenant/origin gates, live quote pricing, selected color and size upcharges, draft isolation, production assets, idempotent saves, publication sync and donations.')
 })().catch(e=>{console.error(e);process.exitCode=1})
