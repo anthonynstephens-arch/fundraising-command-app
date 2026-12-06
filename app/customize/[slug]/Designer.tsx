@@ -1,9 +1,11 @@
 'use client'
 import {useEffect,useRef,useState} from 'react'
 import {STUDIO_ORIGIN} from '@/lib/portal/product-builder'
+import { isManakoaDesigner, MANAKOA_DESIGNER_NAME } from '@/lib/branding/manakoa-designer'
 import Proof from '@/components/storefront/CustomerDesignProof'
 
 export default function Designer({slug,storeName,graphics,initialProduct,featuredProductIds}:{slug:string;storeName:string;graphics:any[];initialProduct:string;featuredProductIds:string[]}){
+  const designerName = isManakoaDesigner(slug) ? MANAKOA_DESIGNER_NAME : storeName + ' Apparel Designer'
   const frame=useRef<HTMLIFrameElement>(null)
   const [target,setTarget]=useState<{url:string;nonce:string}|null>(null)
   const [error,setError]=useState('')
@@ -67,8 +69,8 @@ export default function Designer({slug,storeName,graphics,initialProduct,feature
     return()=>window.removeEventListener('message',receive)
   },[target,graphics,slug,featuredProductIds])
   if(loading)return <main className="custom-apparel"><p role="status">Opening your store designer…</p></main>
-  if(error)return <main className="custom-apparel"><h1>{storeName}</h1><p role="alert">{error}</p></main>
+  if(error)return <main className="custom-apparel"><h1>{designerName}</h1><p role="alert">{error}</p></main>
   if(review&&review.status!=='revision_requested')return <main className="custom-apparel"><h1>Your design review</h1><p>{review.proof.garment} · {review.proof.variant} · Quantity {review.quantity}</p><strong>{review.status.replaceAll('_',' ')}</strong>{review.revision_note&&<p>{review.revision_note}</p>}<Proof proof={review.proof}/></main>
-  if(!graphics.length)return <main className="custom-apparel"><h1>{storeName}</h1><p>The store hasn’t released artwork for custom orders yet.</p></main>
-  return <main className="store-studio"><h1 className="store-studio-title">{storeName} Apparel Designer</h1>{target&&<iframe ref={frame} title={storeName+' apparel designer'} src={target.url} className="store-studio-frame" allow="clipboard-write"/>}</main>
+  if(!graphics.length)return <main className="custom-apparel"><h1>{designerName}</h1><p>The store hasn’t released artwork for custom orders yet.</p></main>
+  return <main className="store-studio"><h1 className="store-studio-title">{designerName}</h1>{target&&<iframe ref={frame} title={designerName} src={target.url} className="store-studio-frame" allow="clipboard-write"/>}</main>
 }
