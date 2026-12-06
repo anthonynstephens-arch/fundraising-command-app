@@ -17,7 +17,7 @@ export default function DesignerPromo({ slug }: { slug: string }) {
         </h1>
         <p className="mk-designer-description">Pick your gear and make it yours with official Manakoa artwork.</p>
         <a className="mk-designer-action" href={'/customize/' + slug}>
-          Start designing <span aria-hidden="true">↗</span>
+          Start designing
         </a>
         <small>Pay at checkout · Club approval before production</small>
       </div>
