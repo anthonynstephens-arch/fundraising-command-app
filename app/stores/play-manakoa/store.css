@@ -64,7 +64,7 @@
 .manakoa-store .mk-designer-promo h1 {
   margin: 0;
   color: #fff;
-  font: 900 clamp(35px, 5.7vw, 76px)/1.04 Manakoa Winner, Arial, sans-serif;
+  font: 900 clamp(32px, 5.2vw, 74px)/1.04 system-ui, sans-serif;
   letter-spacing: -.045em;
   text-transform: none;
 }
