@@ -3,8 +3,12 @@ import {createAdminClient} from '@/lib/supabase/admin'
 import './designer.css'
 import {notFound} from 'next/navigation'
 import {designStore,graphicsFor,garments} from '@/lib/customer-design/store'
+import { isManakoaDesigner, MANAKOA_DESIGNER_NAME } from '@/lib/branding/manakoa-designer'
 import Designer from './Designer'
 export const dynamic='force-dynamic'
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  return isManakoaDesigner((await params).slug) ? { title: MANAKOA_DESIGNER_NAME } : {}
+}
 export default async function Page({params}:{params:Promise<{slug:string}>}){
   const {slug}=await params
   const store=await designStore(slug)
