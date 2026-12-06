@@ -1,12 +1,7 @@
-'use client'
-
 import Image from 'next/image'
-import { useState } from 'react'
 import { MANAKOA_DESIGNER_NAME } from '@/lib/branding/manakoa-designer'
 
 export default function DesignerPromo({ slug }: { slug: string }) {
-  const [paused, setPaused] = useState(false)
-
   return (
     <section className="mk-designer-promo" aria-labelledby="mk-designer-title">
       <div className="mk-designer-copy">
@@ -21,15 +16,10 @@ export default function DesignerPromo({ slug }: { slug: string }) {
         </a>
         <small>Pay at checkout · Club approval before production</small>
       </div>
-      <div className="mk-designer-art" data-paused={paused}>
-        <div className="mk-designer-current" aria-hidden="true" />
-        <div className="mk-designer-swimmer" aria-hidden="true">
-          <Image className="mk-designer-shark" src="/brand/manakoa/shark-mascot.webp" width={1337} height={1176}
-          sizes="(max-width: 740px) 45vw, 280px" alt="" />
-        </div>
-        <button type="button" className="mk-designer-motion" onClick={() => setPaused(!paused)}>
-          {paused ? 'Play animation' : 'Pause animation'}
-        </button>
+      <div className="mk-designer-art">
+        <Image className="mk-designer-devices" src="/brand/manakoa/my-manakoa-fit-devices.webp"
+          width={1280} height={771} sizes="(max-width: 740px) 90vw, (max-width: 1240px) 52vw, 640px"
+          alt="MyManakoaFit on a desktop monitor and iPhone, customizing a blue Manakoa Volleyball hoodie" />
       </div>
     </section>
   )
