@@ -30,6 +30,7 @@ export default function Designer({slug,storeName,graphics,initialProduct,feature
       const nonce=crypto.randomUUID()
       const url=new URL('/design',STUDIO_ORIGIN)
       url.search=new URLSearchParams({product:productId,fundraiserOrigin:location.origin,fundraiserNonce:nonce,fundraiserStoreName:storeName,storeCustomer:'1'}).toString()
+      if(isManakoaDesigner(slug))url.searchParams.set('storeBrand','my-manakoa-fit')
       if(alive){setTarget({url:url.href,nonce});setLoading(false)}
     }
     void start().catch(e=>{if(alive){setError(e.message);setLoading(false)}})
