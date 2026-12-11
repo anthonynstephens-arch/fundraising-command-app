@@ -239,6 +239,15 @@ export function selectGarmentOption(product:StoreProduct,selected:Record<string,
   return next
 }
 
+export function selectedColorImage(product:StoreProduct, selected:Record<string,string>){
+  const color=product.options.find(option=>/^colou?r$/i.test(option.name))
+  if(!color||!selected[color.name])return null
+  return product.variants.find(variant=>variant.image&&
+    variant.selectedOptions.some(option=>option.name===color.name&&option.value===selected[color.name])&&
+    variant.selectedOptions.every(option=>option.name!=="Fit"||!selected.Fit||option.value===selected.Fit)
+  )?.image
+}
+
 export function StorefrontProductPage({campaign,product,welcomeName}:{campaign:Campaign;product:StoreProduct;welcomeName?:string}){
   const cart=useCampaignCart(campaign)
   const [cartOpen,setCartOpen]=useState(false)
@@ -250,7 +259,7 @@ export function StorefrontProductPage({campaign,product,welcomeName}:{campaign:C
   const messageRef=useRef<HTMLDivElement>(null)
   const zoomRef=useDialogAccessibility<HTMLDivElement>(zoomed,()=>setZoomed(false))
   const variant=findVariant(product,selected)
-  const activeImage=imageIndex >= 0 ? product.images[imageIndex]||product.images[0] : variant?.image||product.images[0]
+  const activeImage=imageIndex >= 0 ? product.images[imageIndex]||product.images[0] : variant?.image||selectedColorImage(product,selected)||product.images[0]
   function valueAvailable(optionName:string,value:string){
     if(garmentOptionIndex(product,optionName)>=0)return garmentChoices(product,optionName,[value],selected).length>0
     return product.variants.some(candidate=>candidate.available&&candidate.selectedOptions.every(option=>option.name===optionName?option.value===value:!selected[option.name]||selected[option.name]===option.value))

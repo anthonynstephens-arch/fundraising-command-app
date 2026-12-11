@@ -59,3 +59,17 @@ export function builderContribution(record:any,campaignId:string,variant:{sku?:s
   }
   return Number.isFinite(record.markup)&&record.markup>=0?record.markup:null
 }
+
+// Shopify preserves the source option order, which can put newly added sizes last.
+export function apparelSizeRank(value: string | undefined) {
+  const size = value?.trim().toUpperCase().replace(/\s+/g, '') || ''
+  const standard = ['XXXS', 'XXS', 'XS', 'S', 'M', 'L', 'XL']
+  const aliases: Record<string, string> = { XSMALL: 'XS', SMALL: 'S', MEDIUM: 'M', LARGE: 'L', XLARGE: 'XL' }
+  const label = aliases[size] || size
+  const rank = standard.indexOf(label)
+  if (rank >= 0) return rank
+  const extended = /^(\d{1,2})XL$/.exec(label)
+  if (extended) return 5 + Number(extended[1])
+  if (/^X{2,}L$/.test(label)) return 4 + label.length
+  return 100
+}

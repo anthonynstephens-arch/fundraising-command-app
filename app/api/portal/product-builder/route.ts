@@ -5,7 +5,7 @@ import {NextResponse} from 'next/server'
 import {authorizeCampaignManagement} from '@/lib/portal/authorize-campaign'
 import {shopifyGraphQL,clearShopifyAccessToken} from '@/lib/shopify/admin'
 import {collectionGid,syncCollection} from '@/lib/shopify/sync-collection'
-import {STUDIO_ORIGIN,BUILDER_NAMESPACE,requireBuilderId,assetUrl,validateDesign,contributionPrice,MACAC_BASE_MULTIPLIER,normalizeCatalogProduct} from '@/lib/portal/product-builder'
+import {STUDIO_ORIGIN,BUILDER_NAMESPACE,requireBuilderId,assetUrl,validateDesign,contributionPrice,MACAC_BASE_MULTIPLIER,normalizeCatalogProduct,apparelSizeRank} from '@/lib/portal/product-builder'
 
 export const dynamic='force-dynamic'
 export const maxDuration=120
@@ -264,18 +264,32 @@ export async function POST(request:Request){
       }
     }
     if(variants.length>250)throw new Error('Select fewer colors to stay within 250 storefront variants.')
+
     const locations=Object.keys(design.proofImages).length
     const retailPrices=body.retailPrices||{}
     if(typeof retailPrices!=='object'||Array.isArray(retailPrices))throw new Error('Invalid selling prices.')
-    const pricing=variants.map((v:any)=>{
+    const pricing=[...variants].sort((a:any,b:any)=>apparelSizeRank(getSize(a))-apparelSizeRank(getSize(b))).map((v:any)=>{
       if(body.action==='save'&&!Object.prototype.hasOwnProperty.call(retailPrices,v.id))throw new Error('Set a selling price for every size before saving.')
       return {sourceVariantId:v.id,title:v.selectedOptions.map((o:any)=>o.value).join(' / '),sku:`${a.brand.skuPrefix}-${id.slice(0,8)}-${v.id.split('/').pop()}`,sourceSku:v.sku||null,sourceProductId:v.sourceProductId||source.id,...contributionPrice(v.price,locations,retailPrices[v.id],fee())}
     })
     if(body.action==='quote')return NextResponse.json({prices:pricing,baseMultiplier:MACAC_BASE_MULTIPLIER})
-    const record={campaignId:a.campaign.id,organizationId:body.organizationId,draftId:id,collectionId:collectionGid(target!.shopify_collection_id),pricingVersion:3,markupShare:0.75,baseMultiplier:MACAC_BASE_MULTIPLIER,locationFee:fee(),pricing,design,createdBy:a.actorId,createdAt:new Date().toISOString()}
+    const previews:{fit:string;color:string;url:string}[]=[]
+    const offered=new Set(variants.map((variant:any)=>JSON.stringify([optionValue(variant,/^fit$/i),getColor(variant)])))
+    if(Array.isArray(design.variantPreviews)){
+      for(const preview of design.variantPreviews.slice(0,250)){
+        if(preview&&offered.has(JSON.stringify([preview.fit,preview.color]))){
+          previews.push({fit:preview.fit,color:preview.color,url:assetUrl(preview.url)})
+        }
+      }
+    }
+    const record={previews,campaignId:a.campaign.id,organizationId:body.organizationId,draftId:id,collectionId:collectionGid(target!.shopify_collection_id),pricingVersion:3,markupShare:0.75,baseMultiplier:MACAC_BASE_MULTIPLIER,locationFee:fee(),pricing,design,createdBy:a.actorId,createdAt:new Date().toISOString()}
+    const pricingByVariant=new Map(pricing.map((row:any)=>[row.sourceVariantId,row] as const))
     const input={title,handle,status:'DRAFT',vendor:'Detroit Decal & Apparel',tags:[`fc-${a.brand.slug}-builder`,`fc-builder-${a.campaign.id}`],descriptionHtml:`<p>Made to order for ${a.brand.name}.</p>`,
-      productOptions:options.map((o:any)=>({name:o.name,values:[...new Set(variants.map((v:any)=>v.selectedOptions.find((s:any)=>s.name===o.name)?.value))].map(name=>({name}))})),
-      variants:variants.map((v:any,i:number)=>({price:pricing[i].price.toFixed(2),inventoryPolicy:'CONTINUE',optionValues:v.selectedOptions.map((o:any)=>({optionName:o.name,name:o.value})),inventoryItem:{sku:pricing[i].sku,tracked:false,requiresShipping:true}})),
+      productOptions:options.map((o:any)=>({name:o.name,values:[...new Set<string>(variants.map((v:any)=>v.selectedOptions.find((s:any)=>s.name===o.name)?.value))].sort((a,b)=>/^size$/i.test(o.name)?apparelSizeRank(a)-apparelSizeRank(b):0).map(name=>({name}))})),
+      variants:variants.map((v:any)=>{
+        const row=pricingByVariant.get(v.id)!
+        return {price:row.price.toFixed(2),inventoryPolicy:'CONTINUE',optionValues:v.selectedOptions.map((o:any)=>({optionName:o.name,name:o.value})),inventoryItem:{sku:row.sku,tracked:false,requiresShipping:true}}
+      }),
       files:Object.entries(design.proofImages).map(([placement,url])=>({originalSource:url,contentType:'IMAGE',alt:`${title} — ${placement}`})),
       metafields:[{namespace:BUILDER_NAMESPACE,key:'record',type:'json',value:JSON.stringify(record)}]}
     const result=errors((await shopifyGraphQL(setProduct,{input,identifier:{handle}})).productSet)

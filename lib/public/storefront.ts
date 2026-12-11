@@ -1,4 +1,5 @@
 import "server-only"
+import {apparelSizeRank} from "@/lib/portal/product-builder"
 import {cache} from "react"
 import {unstable_cache} from "next/cache"
 import {getProductSizeGuide, productDescriptionWithoutSizeGuide, type ProductSizeGuide} from "./product-size-guide"
@@ -11,6 +12,7 @@ export type StoreProduct={vendor?:string|null;id:string;handle:string;title:stri
 
 type ShopifyProduct={
   id:string;title:string;handle:string;vendor:string;description:string;descriptionHtml:string;status:string
+  builderRecord?:{value:string}|null
   featuredImage:StoreImage|null
   images:{nodes:StoreImage[]}
   options:{name:string;values:string[]}[]
@@ -21,6 +23,7 @@ const productQuery=`query CampaignStoreProducts($ids: [ID!]!) {
   nodes(ids: $ids) {
     ... on Product {
       id title handle vendor description descriptionHtml status
+      builderRecord: metafield(namespace:"fundraiser_builder",key:"record") { value }
       featuredImage { url altText width height }
       images(first: 20) { nodes { url altText width height } }
       options { name values }
@@ -56,7 +59,7 @@ function fallbackProducts(campaign:any):StoreProduct[]{
 // Share catalog reads across page visits; checkout still validates live pricing.
 const getStoreProducts = unstable_cache(
   async (ids:string[]) => shopifyGraphQL<{nodes:Array<ShopifyProduct|null>}>(productQuery,{ids}),
-  ["public-store-products-v2"],
+  ["public-store-products-v3"],
   {revalidate:30},
 )
 
@@ -71,16 +74,25 @@ export const getCampaignStorefront = cache(async (slug:string)=>{
     const data=await getStoreProducts(ids)
     const assignedVariants=new Set(campaign.products.flatMap((product:any)=>product.variants.map((variant:any)=>String(variant.shopifyVariantId))))
     const products=(data.nodes||[]).filter((node):node is ShopifyProduct=>!!node&&node.status==="ACTIVE").map(product=>{
+      const proofs=new Map<string,StoreImage>()
+      if(product.builderRecord?.value){
+        try{
+          const record=JSON.parse(product.builderRecord.value)
+          for(const proof of record.previews||[]){
+            proofs.set(JSON.stringify([proof.fit,proof.color]),{url:proof.url,altText:product.title+" in "+proof.color,width:null,height:null})
+          }
+        }catch{ /* Keep the existing gallery if the listing has no valid previews. */ }
+      }
       const variants=product.variants.nodes.filter(variant=>assignedVariants.has(numericId(variant.id))).map(variant=>({
         id:numericId(variant.id),title:variant.title,price:Number(variant.price),
         available:variant.inventoryPolicy==="CONTINUE"||variant.inventoryQuantity===null||variant.inventoryQuantity>0,
-        selectedOptions:variant.selectedOptions,image:variant.image,
+        selectedOptions:variant.selectedOptions,image:proofs.get(JSON.stringify(["Fit","Color"].map(name=>variant.selectedOptions.find(option=>option.name===name)?.value)))||variant.image,
       }))
       const images=product.images.nodes.length?product.images.nodes:(product.featuredImage?[product.featuredImage]:[])
       const prices=variants.map(variant=>variant.price)
       const sizeGuide=getProductSizeGuide(product.descriptionHtml || "")
       return {id:numericId(product.id),handle:product.handle,title:product.title,vendor:product.vendor,description:productDescriptionWithoutSizeGuide(product.description,sizeGuide),sizeGuide,images,
-        options:product.options.filter(option=>!(option.name==="Title"&&option.values.length===1&&option.values[0]==="Default Title")),
+        options:product.options.filter(option=>!(option.name==="Title"&&option.values.length===1&&option.values[0]==="Default Title")).map(option=>/^size$/i.test(option.name)?{...option,values:[...option.values].sort((a,b)=>apparelSizeRank(a)-apparelSizeRank(b))}:option),
         variants,minPrice:prices.length?Math.min(...prices):0,maxPrice:prices.length?Math.max(...prices):0,available:variants.some(variant=>variant.available)}
     }).filter(product=>product.variants.length)
     return {...campaign,products,shopifyConnected:true}
