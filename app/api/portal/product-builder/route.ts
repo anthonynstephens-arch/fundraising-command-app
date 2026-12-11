@@ -56,6 +56,11 @@ async function manakoaDestinations(a:BuilderAccess, choice:unknown, collectionId
   return destinations
 }
 
+async function assignProduct(productId:string,collectionId:string){
+  const assignment=await shopifyGraphQL(`query BuilderAssignment($id:ID!,$collection:ID!){product(id:$id){inCollection(id:$collection)}}`,{id:productId,collection:collectionId})
+  if(!assignment.product?.inCollection)errors((await shopifyGraphQL(`mutation BuilderAssign($id:ID!,$products:[ID!]!){collectionAddProducts(id:$id,productIds:$products){userErrors{field message}}}`,{id:collectionId,products:[productId]})).collectionAddProducts)
+}
+
 function savedDestinations(record:any):PublishDestination[] {
   return record.destinations || [{campaignId:record.campaignId,collectionId:record.collectionId}]
 }
@@ -196,6 +201,57 @@ export async function POST(request:Request){
       return NextResponse.json({ok:true,productId:existing.id,status:'ARCHIVED'})
     }
     if(existing?.status==='ARCHIVED')return NextResponse.json({error:'This product has been removed from the store.'},{status:409})
+    if(body.action==='update-destination'){
+      if(a.brand.slug!=='play-manakoa'||!existing||existing.record.organizationId!==body.organizationId){
+        return NextResponse.json({error:'Choose a saved Manakoa product.'},{status:404})
+      }
+      const record=existing.record
+      const destinations=await manakoaDestinations(a,body.storeDestination,body.collectionId)
+      const previous=[...savedDestinations(record),...(record.visibilityCleanup||[])] as PublishDestination[]
+      const cleanup=[...new Map(previous
+        .filter(item=>!destinations.some(destination=>destination.campaignId===item.campaignId&&destination.collectionId===item.collectionId))
+        .map(item=>[item.campaignId+':'+item.collectionId,item])).values()]
+      for(const item of cleanup){
+        if(item.campaignId===a.campaign.id)continue
+        const permission=await authorizeCampaignManagement(item.campaignId,body.organizationId)
+        if(!permission.ok)throw new Error('You need permission to update all affected stores.')
+      }
+      const writeRecord=async (value:any)=>{
+        const result=await shopifyGraphQL(`mutation BuilderVisibility($metafields:[MetafieldsSetInput!]!){metafieldsSet(metafields:$metafields){userErrors{field message}}}`,{
+          metafields:[{ownerId:existing.id,namespace:BUILDER_NAMESPACE,key:'record',type:'json',value:JSON.stringify(value)}],
+        })
+        errors(result.metafieldsSet)
+      }
+      const active=existing.status==='ACTIVE'
+      const updated={...record,collectionId:destinations[0].collectionId,destinations,storeDestination:body.storeDestination,visibilityCleanup:active?cleanup:[]}
+      await writeRecord(updated)
+      if(active){
+        const productId=existing.id.split('/').pop()
+        const selectedCollections=new Set(destinations.map(destination=>destination.collectionId))
+        const selectedCampaigns=new Set(destinations.map(destination=>destination.campaignId))
+        for(const item of cleanup){
+          if(!selectedCampaigns.has(item.campaignId)){
+            const {error}=await a.db.from('campaign_products').update({is_active:false}).eq('campaign_id',item.campaignId).eq('shopify_product_id',productId)
+            if(error)throw error
+          }
+          if(!selectedCollections.has(item.collectionId)){
+            const assignment=await shopifyGraphQL(`query BuilderAssignment($id:ID!,$collection:ID!){product(id:$id){inCollection(id:$collection)}}`,{id:existing.id,collection:item.collectionId})
+            if(assignment.product?.inCollection){
+              const removed=await shopifyGraphQL(`mutation BuilderRemoveAssignment($id:ID!,$products:[ID!]!){collectionRemoveProducts(id:$id,productIds:$products){job{id} userErrors{field message}}}`,{id:item.collectionId,products:[existing.id]})
+              errors(removed.collectionRemoveProducts)
+            }
+          }
+        }
+        for(const destination of destinations){
+          await assignProduct(existing.id,destination.collectionId)
+          await syncCollection(destination.campaignId,destination.collectionId,body.organizationId)
+          const {error}=await a.db.from('campaign_products').update({is_active:true}).eq('campaign_id',destination.campaignId).eq('shopify_product_id',productId)
+          if(error)throw error
+        }
+        if(cleanup.length)await writeRecord({...updated,visibilityCleanup:[]})
+      }
+      return NextResponse.json({ok:true,productId:existing.id,storeDestination:body.storeDestination})
+    }
     if(body.action==='update-pricing'){
       if(!existing)throw new Error('Save this product before updating its pricing.')
       const record=existing.record
@@ -247,8 +303,7 @@ export async function POST(request:Request){
         throw error
       }
       for(const destination of destinations){
-        const assignment=await shopifyGraphQL(`query BuilderAssignment($id:ID!,$collection:ID!){product(id:$id){inCollection(id:$collection)}}`,{id:existing.id,collection:destination.collectionId})
-        if(!assignment.product?.inCollection)errors((await shopifyGraphQL(`mutation BuilderAssign($id:ID!,$products:[ID!]!){collectionAddProducts(id:$id,productIds:$products){userErrors{field message}}}`,{id:destination.collectionId,products:[existing.id]})).collectionAddProducts)
+        await assignProduct(existing.id,destination.collectionId)
         // Sync is retryable. If it fails, the UI retains the existing Shopify product.
         await syncCollection(destination.campaignId,destination.collectionId,body.organizationId)
       }

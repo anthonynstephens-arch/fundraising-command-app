@@ -41,6 +41,10 @@ async function gql(query,variables){
     variants:{pageInfo:{hasNextPage:false},nodes:[{id:'gid://shopify/ProductVariant/31',price:'11',sku:'WOMEN-31',selectedOptions:[{name:'Color',value:'White'},{name:'Size',value:'M'}]}]}
   }}
   if(query.includes('BuilderSource'))return {product:{id:'gid://shopify/Product/1',title:'Tee',status:'ACTIVE',inCollection:true,options:[{name:'Color'},{name:'Size'}],variants:{pageInfo:{hasNextPage:paginate,endCursor:paginate?'next':null},nodes:[['1','Black','S',10],['2','Black','2XL',12],['3','White','S',10]].map(([id,color,size,price])=>({id:'gid://shopify/ProductVariant/'+id,price:String(price),selectedOptions:[{name:'Color',value:color},{name:'Size',value:size}],sku:'BLANK-'+id}))}}}
+  if(query.includes('BuilderVisibility')){
+    existing.metafield.value=variables.metafields[0].value
+    return {metafieldsSet:{userErrors:[]}}
+  }
   if(query.includes('BuilderProduct')){if(deniedWrite)throw new Error('Shopify GraphQL ACCESS_DENIED write_products access scope');savedInput=variables.input;existing={id:'gid://shopify/Product/100',handle:variables.input.handle||existing?.handle,status:existing?.status||'DRAFT',metafield:{value:variables.input.metafields[0].value}};return {productSet:{product:existing,userErrors:[]}}}
   if(query.includes('BuilderMedia'))return {product:{media:{nodes:[{status:'READY'}]}}}
   if(query.includes('BuilderChannels'))return {publications:{nodes:[{id:'gid://shopify/Publication/4',name:'Online Store'}]}}
@@ -209,6 +213,18 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
     assert.deepEqual(syncedCampaigns,clubs)
     for(const club of clubs)assert.equal(helpers.builderContribution(record,club,{title:'Black / S',price:25}),7.5)
   }
+  existing=null
+  assert.equal((await send({action:'save'})).status,200)
+  syncedCampaigns=[]
+  assert.equal((await send({action:'update-destination',storeDestination:'both'})).status,200)
+  assert.deepEqual(syncedCampaigns,[],'Editing a draft keeps it off both storefronts')
+  assert.equal((await send({action:'publish'})).status,200)
+  assert.deepEqual(syncedCampaigns,['campaign','flag'])
+  syncedCampaigns=[]
+  removalWrites=[]
+  assert.equal((await send({action:'update-destination',storeDestination:'flag-football'})).status,200)
+  assert.deepEqual(syncedCampaigns,['flag'])
+  assert.ok(removalWrites.some(write=>write.update?.is_active===false&&write.filters.some(([key,value])=>key==='campaign_id'&&value==='campaign')))
   existing=null;denyFlag=true
   assert.equal((await send({action:'save',storeDestination:'both'})).status,400)
   console.log('PASS product builder: manager/tenant/origin gates, live quote pricing, selected color and size upcharges, draft isolation, production assets, idempotent saves, publication sync and donations.')
