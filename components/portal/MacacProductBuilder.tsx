@@ -26,6 +26,8 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
   const [categories,setCategories]=useState<CatalogCategory[]>([]),[vendors,setVendors]=useState<string[]>([]),[totalCount,setTotalCount]=useState<number|null>(null)
   const catalogRequest=useRef<AbortController|null>(null)
   const [products,setProducts]=useState<any[]>([]),[collections,setCollections]=useState<any[]>([]),[collectionId,setCollectionId]=useState('')
+  const isManakoa=storeName==='Play Manakoa'
+  const [storeDestination,setStoreDestination]=useState('')
   const [design,setDesign]=useState<any>(null),[title,setTitle]=useState('')
   const [missingScopes,setMissingScopes]=useState<string[]>([])
   const [prices,setPrices]=useState<any[]>([])
@@ -35,6 +37,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
   const [markupShare,setMarkupShare]=useState(0.75)
   const [pricingDirty,setPricingDirty]=useState(false)
   const [draftId,setDraftId]=useState(''),[saved,setSaved]=useState(false),[busy,setBusy]=useState(''),[message,setMessage]=useState(''),[waiting,setWaiting]=useState(false)
+  const hasDestination=isManakoa?Boolean(storeDestination||(saved&&collectionId)):Boolean(collectionId)
   const popup=useRef<Window|null>(null),nonce=useRef('')
   const context=new URLSearchParams({organizationId,campaignId}).toString()
   async function json(url:string,init?:RequestInit){const r=await fetch(url,init);const data=await r.json();if(!r.ok||data.error)throw new Error(data.error||'Request failed.');return data}
@@ -55,7 +58,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
         return
       }
       if(e.data?.type!=='fc:design-export')return
-      setTab('create');setPrices([]);setStartingPriceInput(null);setGarments(e.data.design.garments||[]);setChoosingFit(null);setMarkupShare(0.75);setDesign(e.data.design);setTitle(storeName+' '+(e.data.design.productTitle||'Custom apparel'));setDraftId(crypto.randomUUID());setSaved(false);setWaiting(false);setMessage('Design received. Review the proofs, get your base pricing, and set your selling prices.')
+      setTab('create');setStoreDestination('');setPrices([]);setStartingPriceInput(null);setGarments(e.data.design.garments||[]);setChoosingFit(null);setMarkupShare(0.75);setDesign(e.data.design);setTitle(storeName+' '+(e.data.design.productTitle||'Custom apparel'));setDraftId(crypto.randomUUID());setSaved(false);setWaiting(false);setMessage('Design received. Review the proofs, get your base pricing, and set your selling prices.')
       popup.current?.postMessage({type:'fc:design-received',nonce:nonce.current},STUDIO_ORIGIN)
     }
     window.addEventListener('message',receive);return()=>window.removeEventListener('message',receive)
@@ -112,7 +115,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
   async function action(type:'save'|'publish'|'quote'|'update-pricing',id=draftId){
     setBusy(type);setMessage('')
     try{
-      const data=await json('/api/portal/product-builder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({organizationId,campaignId,action:type,draftId:id,title,retailPrices:Object.fromEntries(prices.map(p=>[p.sourceVariantId,p.price])),collectionId,design,garments:garments.length?garments.map(({fit,productId,colors})=>({fit,productId,colors})):undefined})})
+      const data=await json('/api/portal/product-builder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({organizationId,campaignId,action:type,draftId:id,title,retailPrices:Object.fromEntries(prices.map(p=>[p.sourceVariantId,p.price])),collectionId,storeDestination:isManakoa?storeDestination||undefined:undefined,design,garments:garments.length?garments.map(({fit,productId,colors})=>({fit,productId,colors})):undefined})})
       if(type==='quote'){setStartingPriceInput(null);setMarkupShare(0.75);setPrices(data.prices);setMessage('Live retail prices calculated below.');return}
       if(type==='save')setSaved(true)
       if(type==='save'||type==='update-pricing'){setStartingPriceInput(null);setPricingDirty(false);if(data.prices)setPrices(data.prices)}
@@ -178,9 +181,16 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
     {design&&!choosingFit&&<section className="agency-card mb-panel"><div className="mb-heading"><h2>Name and price your {storeName} product</h2><button type="button" onClick={reset} disabled={!!busy}>Create another</button></div><p>{design.productTitle} · {design.garmentColor||'Selected garment color'} · {proofs.length} print placement{proofs.length===1?'':'s'}</p>
       <div className="mb-review"><div className="mb-proofs">{proofs.map(([side,url])=><figure key={side}><img src={url} alt={side+' proof'}/><figcaption>{side.replace(/([A-Z])/g,' $1')}</figcaption><a href={url} target="_blank" rel="noreferrer">View full-size proof</a></figure>)}</div><div className="mb-fields">
         <label>What should this item be called?<input value={title} maxLength={150} disabled={saved||!!busy} onChange={e=>setTitle(e.target.value)}/></label>
-        <label>{storeName} collection<select value={collectionId} disabled={saved||!!busy} onChange={e=>setCollectionId(e.target.value)}>{collections.map(c=><option key={c.shopify_collection_id} value={c.shopify_collection_id}>{c.title||storeName+' collection'}</option>)}</select></label>
+        {isManakoa&&(!saved||storeDestination)?<label>Display in
+          <select value={storeDestination} disabled={saved||!!busy} onChange={event=>setStoreDestination(event.target.value)}>
+            <option value="" disabled>Choose a Manakoa store</option>
+            <option value="volleyball">Manakoa Volleyball</option>
+            <option value="flag-football">Manakoa Flag Football</option>
+            <option value="both">Both stores</option>
+          </select>
+        </label>:<label>{storeName} collection<select value={collectionId} disabled={saved||!!busy} onChange={e=>setCollectionId(e.target.value)}>{collections.map(c=><option key={c.shopify_collection_id} value={c.shopify_collection_id}>{c.title||storeName+' collection'}</option>)}</select></label>}
         <p>The base price covers fulfillment, printing, and platform costs. Set your customer-facing selling price. Add your markup to the base price to set the selling price. {storeName} keeps 75% of the added markup; Detroit Decal receives 25% of the markup.</p>
-        {!saved&&<button disabled={!!busy||!title.trim()||!collectionId||garments.some(garment=>!garment.colors.length)} onClick={()=>void action('quote')}>{busy==='quote'?'Calculating…':prices.length?'Refresh base pricing':'Get base pricing'}</button>}
+        {!saved&&<button disabled={!!busy||!title.trim()||!hasDestination||garments.some(garment=>!garment.colors.length)} onClick={()=>void action('quote')}>{busy==='quote'?'Calculating…':prices.length?'Refresh base pricing':'Get base pricing'}</button>}
         {starting&&<div className="mb-price-summary">
           <div><span>BASE PRICE</span><strong>{money(starting.base)}</strong></div>
           <label><span>Your starting selling price</span><input aria-label="Starting selling price" inputMode="decimal" value={startingPriceInput??starting.price} disabled={!!busy} onChange={e=>setStartingPrice(e.target.value)}/></label>
@@ -190,11 +200,11 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
         {!!prices.length&&<div className="mb-price-table"><table><caption>Customer pricing by variant</caption><thead><tr><th>Variant</th><th>Our base</th><th>Your selling price</th><th>{storeName} receives</th></tr></thead><tbody>{prices.map((p,i)=><tr key={p.sourceVariantId}><td>{p.title}</td><td>{money(p.base)}</td><td><input aria-label={p.title+' selling price'} inputMode="decimal" value={p.price} disabled={!!busy} onChange={e=>{setStartingPriceInput(null);setPricingDirty(true);setPrices(current=>current.map((row,index)=>index===i?{...row,price:e.target.value}:row))}}/></td><td>{p.price!==''&&Number(p.price)>=p.base?money(Math.round((Math.round(Number(p.price)*100)-Math.round(p.base*100))*markupShare)/100):'Below base'}</td></tr>)}</tbody></table></div>}
         {!!prices.length&&!validPrices&&<p role="alert">Each selling price must be at least the Detroit Decal base price for that size.</p>}
         <p>Original artwork, placement details, and proofs are saved with the Shopify product for production. Self-service products use printing; contact us for embroidery.</p>
-        <button disabled={!!busy||missingScopes.includes('write_products')||(saved&&!pricingDirty)||!validPrices||!title.trim()||!collectionId} onClick={()=>void action(saved?'update-pricing':'save')}>{busy==='save'||busy==='update-pricing'?'Saving…':saved?pricingDirty?'Save updated pricing':'Pricing saved':'Save Shopify draft'}</button>
+        <button disabled={!!busy||missingScopes.includes('write_products')||(saved&&!pricingDirty)||!validPrices||!title.trim()||!hasDestination} onClick={()=>void action(saved?'update-pricing':'save')}>{busy==='save'||busy==='update-pricing'?'Saving…':saved?pricingDirty?'Save updated pricing':'Pricing saved':'Save Shopify draft'}</button>
         {saved&&<button disabled={!!busy||!!missingScopes.length||pricingDirty} onClick={()=>void action('publish')}>{busy==='publish'?'Publishing…':`Publish to ${storeName} store`}</button>}
       </div></div>
     </section>}
     </div>
-    <div hidden={tab!=='products'}><section className="agency-card mb-panel"><h2>Your created products</h2><p>Drafts stay off the storefront until you publish. Admins can delete a product to remove it from this list and the store; previous orders are kept.</p><div className="mb-catalog">{products.map(p=><article key={p.id}>{p.image&&<img src={p.image} alt=""/>}<strong>{p.title}</strong><span>{p.status==='ACTIVE'?'Active in Shopify':'Shopify draft'} · {earningsLabel(p.record.pricing,p.record.markup||0,p.record.pricingVersion===3?0.75:1)} to {storeName} per sale</span><button disabled={!!busy} onClick={()=>{setTab('create');setGarments([]);setChoosingFit(null);setStartingPriceInput(null);setMarkupShare(0.75);setPricingDirty(p.record.pricingVersion!==3);setPrices((p.record.pricing||[]).map((row:any)=>({...row,base:p.record.pricingVersion===2?row.customizerPrice:row.base})));setDesign(p.record.design);setTitle(p.title);setCollectionId(collections.find(c=>c.shopify_collection_id.split('/').pop()===p.record.collectionId.split('/').pop())?.shopify_collection_id||'');setDraftId(p.record.draftId);setSaved(true);setMessage(p.record.pricingVersion===3?'Edit selling prices below, then save updated pricing before publishing.':'Pricing recalculated with the new formula. Review your selling prices and save updated pricing before publishing.')}}>Review product</button>{canRemoveProducts&&<button type="button" className="mb-delete-product" disabled={!!busy} onClick={()=>void removeProduct(p)}>{busy==='remove:'+p.id?'Removing…':'Delete product'}</button>}</article>)}</div>{!products.length&&<p>No products created yet.</p>}</section></div>
+    <div hidden={tab!=='products'}><section className="agency-card mb-panel"><h2>Your created products</h2><p>Drafts stay off the storefront until you publish. Admins can delete a product to remove it from this list and the store; previous orders are kept.</p><div className="mb-catalog">{products.map(p=><article key={p.id}>{p.image&&<img src={p.image} alt=""/>}<strong>{p.title}</strong><span>{p.status==='ACTIVE'?'Active in Shopify':'Shopify draft'} · {earningsLabel(p.record.pricing,p.record.markup||0,p.record.pricingVersion===3?0.75:1)} to {storeName} per sale</span><button disabled={!!busy} onClick={()=>{setTab('create');setStoreDestination(p.record.storeDestination||'');setGarments([]);setChoosingFit(null);setStartingPriceInput(null);setMarkupShare(0.75);setPricingDirty(p.record.pricingVersion!==3);setPrices((p.record.pricing||[]).map((row:any)=>({...row,base:p.record.pricingVersion===2?row.customizerPrice:row.base})));setDesign(p.record.design);setTitle(p.title);setCollectionId(collections.find(c=>c.shopify_collection_id.split('/').pop()===p.record.collectionId.split('/').pop())?.shopify_collection_id||'');setDraftId(p.record.draftId);setSaved(true);setMessage(p.record.pricingVersion===3?'Edit selling prices below, then save updated pricing before publishing.':'Pricing recalculated with the new formula. Review your selling prices and save updated pricing before publishing.')}}>Review product</button>{canRemoveProducts&&<button type="button" className="mb-delete-product" disabled={!!busy} onClick={()=>void removeProduct(p)}>{busy==='remove:'+p.id?'Removing…':'Delete product'}</button>}</article>)}</div>{!products.length&&<p>No products created yet.</p>}</section></div>
   </div>
 }

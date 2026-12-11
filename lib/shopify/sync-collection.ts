@@ -74,7 +74,13 @@ export async function syncCollection(campaignId:string,collectionId:string,organ
   // Refresh the union so products shared by two assigned collections remain present.
   const collections:Collection[]=[]
   for(const id of ids) collections.push(preloaded && preloaded.id===id ? preloaded : await fetchCollection(id))
-  const products=[...new Map(collections.flatMap(c=>c.products.nodes).map(p=>[p.id,p])).values()]
+  const records=new Map<string,any>()
+  const products=[...new Map(collections.flatMap(c=>c.products.nodes).map(p=>[p.id,p])).values()].filter(product=>{
+    let record=null
+    try { record=product.builderRecord?.value?JSON.parse(product.builderRecord.value):null } catch {}
+    records.set(product.id,record)
+    return !Array.isArray(record?.destinations)||record.destinations.some((destination:{campaignId:string})=>destination.campaignId===campaignId)
+  })
   const now=new Date().toISOString()
   const savedProducts:any[]=[]
   for(let i=0;i<products.length;i+=200) {
@@ -105,8 +111,7 @@ export async function syncCollection(campaignId:string,collectionId:string,organ
   const rows=variants.map(({product:p,variant:v})=>{
     const vid=stripShopifyGid(v.id)!
     const old=byVariant.get(vid)
-    let builder:any=null
-    try { builder=p.builderRecord?.value?JSON.parse(p.builderRecord.value):null } catch {}
+    const builder=records.get(p.id)
     const builderMarkup=builderContribution(builder,campaignId,v,campaign.slug===EMMETT_SLUG)
     return {id:old?.id||stableVariantId(campaignId,vid),campaign_id:campaignId,shopify_product_id:stripShopifyGid(p.id),shopify_variant_id:vid,title:p.title,variant_title:v.title,sku:v.sku||null,image_url:p.featuredImage?.url||null,retail_price:Number(v.price),
       contribution_type:builderMarkup!==null?'fixed':old?.contribution_type||(Number(campaign.fundraising_percentage)>0?'percentage':'fixed'),contribution_value:builderMarkup!==null?builderMarkup:old?.contribution_value||(old ? 0 : Number(campaign.fundraising_percentage)||Number(campaign.flat_amount_per_item)||0),is_active:old?.is_active??true,

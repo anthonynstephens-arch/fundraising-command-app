@@ -48,7 +48,7 @@ export function contributionPrice(blankPrice:unknown,locations:number,retailPric
   return {customizerPrice:customizerCents/100,base:baseCents/100,price:retailCents/100,donation:Math.round((retailCents-baseCents)*MACAC_MARKUP_SHARE)/100}
 }
 export function builderContribution(record:any,campaignId:string,variant:{sku?:string|null;title:string;price?:string|number},allowBelowBase=false) {
-  if(record?.campaignId!==campaignId)return null
+  if(record?.campaignId!==campaignId&&!record?.destinations?.some((destination:{campaignId:string})=>destination.campaignId===campaignId))return null
   if(record.pricingVersion===2||record.pricingVersion===3){
     const pricing=record.pricing?.find((p:any)=>p.sku&&p.sku===variant.sku)||record.pricing?.find((p:any)=>p.title===variant.title)
     const price=variant.price===undefined?pricing?.price:Number(variant.price)

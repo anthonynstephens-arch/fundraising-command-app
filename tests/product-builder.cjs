@@ -22,7 +22,8 @@ assert.throws(()=>helpers.assetUrl('http://test.supabase.co/art.png'))
 let denied=false,slug='macac',existing=null,savedInput=null,syncs=0,ruleUpdate=null,paginate=false,deniedWrite=false,clears=0,grantedScopes=['read_products'],catalogUrl=null,graphicSaved=null
 let canRemoveProducts=true,removalWrites=[],archiveCalls=0,cleanupFailure=false
 const collection='gid://shopify/Collection/99'
-function dbQuery(table){let update,deleted=false;const q={select:()=>q,eq:(key,value)=>{graphicFilters.push([key,value]);return q},is:(key,value)=>{graphicFilters.push([key,value]);return q},order:()=>q,limit:()=>q,delete:()=>{deleted=true;return q},upsert:value=>{graphicSaved=value;return q},single:async()=>({data:{slug},error:null}),maybeSingle:async()=>{if(update)graphicUpdate=update;return {data:missingGraphic?null:{slug},error:null}},update:value=>{update=value;return q},then:resolve=>{if(update)ruleUpdate=update;if(update||deleted)removalWrites.push({table,update,deleted,filters:[...graphicFilters]});if(cleanupFailure&&table==='campaign_products')return resolve({data:null,error:{message:'Database unavailable'}});resolve({data:table==='campaign_shopify_collections'?[{shopify_collection_id:'99',title:'MACAC'}]:table==='organization_graphics'?[{id:'g',name:'MACAC Logo',url:'https://xdlgfhoirpcivtxlxmec.supabase.co/storage/v1/object/public/design-assets/artwork/logo.png'}]:[],error:null})}};return q}
+let syncedCampaigns=[],denyFlag=false
+function dbQuery(table){let update,deleted=false;const filters={};const q={select:()=>q,eq:(key,value)=>{filters[key]=value;graphicFilters.push([key,value]);return q},is:(key,value)=>{graphicFilters.push([key,value]);return q},order:()=>q,limit:()=>q,delete:()=>{deleted=true;return q},upsert:value=>{graphicSaved=value;return q},single:async()=>({data:{slug},error:null}),maybeSingle:async()=>{if(update)graphicUpdate=update;return {data:table==='campaigns'?{id:filters.slug==='manakoa-flag-football'?'flag':'campaign'}:missingGraphic?null:{slug},error:null}},update:value=>{update=value;return q},then:resolve=>{if(update)ruleUpdate=update;if(update||deleted)removalWrites.push({table,update,deleted,filters:[...graphicFilters]});if(cleanupFailure&&table==='campaign_products')return resolve({data:null,error:{message:'Database unavailable'}});resolve({data:table==='campaign_shopify_collections'?[{shopify_collection_id:filters.campaign_id==='flag'?'100':'99',title:'Collection'}]:table==='organization_graphics'?[{id:'g',name:'MACAC Logo',url:'https://xdlgfhoirpcivtxlxmec.supabase.co/storage/v1/object/public/design-assets/artwork/logo.png'}]:[],error:null})}};return q}
 let graphicFilters=[],graphicUpdate=null,missingGraphic=false
 const db={from:dbQuery}
 async function gql(query,variables){
@@ -54,9 +55,9 @@ const route=load('app/api/portal/product-builder/route.ts',{
   '@/lib/artwork/placement':load('lib/artwork/placement.ts',{}),
   fetch:async url=>{catalogUrl=new URL(url);return {ok:true,json:async()=>({products:[{id:'p',title:'Jacket',cardImage:{url:'/catalog-cutouts/jacket.webp'},featuredImage:{url:'https://cdn.shopify.com/jacket.jpg'}}],categories:[{id:'outerwear'}],vendors:['Nike'],totalCount:1})}},
   'next/server':{NextResponse:{json:(value,init)=>({value,status:init?.status||200})}},
-  '@/lib/portal/authorize-campaign':{authorizeCampaignManagement:async()=>denied?{ok:false,status:403,error:'Denied'}:{ok:true,db,campaign:{id:'campaign'},actorId:'manager',canRemoveProducts}},
+  '@/lib/portal/authorize-campaign':{authorizeCampaignManagement:async id=>denied||denyFlag&&id==='flag'?{ok:false,status:403,error:'Denied'}:{ok:true,db,campaign:{id,organization_id:'org'},actorId:'manager',canRemoveProducts}},
   '@/lib/shopify/admin':{shopifyGraphQL:gql,stripShopifyGid:value=>value.split('/').pop(),clearShopifyAccessToken:()=>{clears++}},
-  '@/lib/shopify/sync-collection':{collectionGid:value=>value.startsWith('gid:')?value:'gid://shopify/Collection/'+value,syncCollection:async()=>{syncs++}},
+  '@/lib/shopify/sync-collection':{collectionGid:value=>value.startsWith('gid:')?value:'gid://shopify/Collection/'+value,syncCollection:async(id)=>{syncs++;syncedCampaigns.push(id)}},
   '@/lib/portal/product-builder':helpers,
   '@/lib/branding/product-builder':brands,
 })
@@ -197,5 +198,18 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
   assert.equal(fitRecord.pricing.find(row=>row.title==='Youth / Black / YM').sourceSku,'YOUTH-21')
   assert.equal(fitRecord.pricing.find(row=>row.title==='Women’s / White / M').price,26)
   assert.equal((await send({action:'publish'})).status,200)
+  slug='play-manakoa'
+  for(const [storeDestination,clubs] of [['volleyball',['campaign']],['flag-football',['flag']],['both',['campaign','flag']]]){
+    existing=null
+    assert.equal((await send({action:'save',storeDestination})).status,200)
+    const record=JSON.parse(savedInput.metafields[0].value)
+    assert.deepEqual(record.destinations.map(row=>row.campaignId),clubs)
+    syncedCampaigns=[]
+    assert.equal((await send({action:'publish'})).status,200)
+    assert.deepEqual(syncedCampaigns,clubs)
+    for(const club of clubs)assert.equal(helpers.builderContribution(record,club,{title:'Black / S',price:25}),7.5)
+  }
+  existing=null;denyFlag=true
+  assert.equal((await send({action:'save',storeDestination:'both'})).status,400)
   console.log('PASS product builder: manager/tenant/origin gates, live quote pricing, selected color and size upcharges, draft isolation, production assets, idempotent saves, publication sync and donations.')
 })().catch(e=>{console.error(e);process.exitCode=1})

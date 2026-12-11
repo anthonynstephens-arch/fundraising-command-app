@@ -24,6 +24,42 @@ async function access(organizationId:string,campaignId:string){
   if(!brand)return {ok:false as const,status:403,error:'Product builder is unavailable for this organization.'}
   return {...a,brand}
 }
+type PublishDestination = {campaignId:string; collectionId:string}
+type BuilderAccess = Extract<Awaited<ReturnType<typeof access>>, {ok:true}>
+
+async function manakoaDestinations(a:BuilderAccess, choice:unknown, collectionId:string):Promise<PublishDestination[]> {
+  if(choice!=='volleyball'&&choice!=='flag-football'&&choice!=='both'){
+    throw new Error('Choose Volleyball, Flag Football, or Both stores.')
+  }
+  const clubs=choice==='both'?['volleyball','flag-football']:[choice]
+  const destinations=[]
+  for(const club of clubs){
+    const slug='manakoa-'+club
+    const label=club==='volleyball'?'Volleyball':'Flag Football'
+    const {data:campaign,error}=await a.db.from('campaigns').select('id')
+      .eq('organization_id',a.campaign.organization_id).eq('slug',slug).maybeSingle()
+    if(error)throw error
+    if(!campaign)throw new Error(label+' campaign is unavailable.')
+    if(campaign.id!==a.campaign.id){
+      const permission=await authorizeCampaignManagement(campaign.id,a.campaign.organization_id)
+      if(!permission.ok)throw new Error('You need permission to manage the '+label+' store.')
+    }
+    const {data:links,error:linkError}=await a.db.from('campaign_shopify_collections')
+      .select('shopify_collection_id,handle').eq('campaign_id',campaign.id)
+    if(linkError)throw linkError
+    const collection=links?.find(link=>link.handle===slug+'-club')
+      ||(links?.length===1?links[0]:null)
+      ||(campaign.id===a.campaign.id?links?.find(link=>collectionGid(link.shopify_collection_id)===collectionGid(collectionId)):null)
+    if(!collection)throw new Error(label+' needs a linked Shopify collection.')
+    destinations.push({campaignId:campaign.id,collectionId:collectionGid(collection.shopify_collection_id)})
+  }
+  return destinations
+}
+
+function savedDestinations(record:any):PublishDestination[] {
+  return record.destinations || [{campaignId:record.campaignId,collectionId:record.collectionId}]
+}
+
 async function getDraft(handle:string,campaignId:string){
   const data=await shopifyGraphQL(queryDraft,{query:`handle:${handle}`})
   const p=data.products.nodes.find((p:any)=>p.handle===handle)
@@ -151,8 +187,10 @@ export async function POST(request:Request){
         if(archived.product?.id!==existing.id||archived.product?.status!=='ARCHIVED')throw Error('Shopify did not confirm product removal. Please retry.')
       }
       const productId=existing.id.split('/').pop()
-      const hidden=await a.db.from('campaign_products').update({is_active:false}).eq('campaign_id',a.campaign.id).eq('shopify_product_id',productId)
-      if(hidden.error)throw Error('Product archived in Shopify. Store cleanup needs another attempt; select Delete product again.')
+      for(const destination of savedDestinations(existing.record)){
+        const hidden=await a.db.from('campaign_products').update({is_active:false}).eq('campaign_id',destination.campaignId).eq('shopify_product_id',productId)
+        if(hidden.error)throw Error('Product archived in Shopify. Store cleanup needs another attempt; select Delete product again.')
+      }
       const featured=await a.db.from('store_featured_products').delete().eq('organization_id',body.organizationId).eq('product_id',existing.id)
       if(featured.error)throw Error('Product archived and removed from the store. Retry Delete product to finish designer cleanup.')
       return NextResponse.json({ok:true,productId:existing.id,status:'ARCHIVED'})
@@ -177,16 +215,26 @@ export async function POST(request:Request){
       })
       const updated={...record,pricingVersion:3,markupShare:0.75,baseMultiplier:1,pricing,updatedAt:new Date().toISOString(),updatedBy:a.actorId}
       errors((await shopifyGraphQL(setProduct,{identifier:{id:existing.id},input:{productOptions:current.product.options.map((o:any)=>({name:o.name,values:[...new Set(current.product.variants.nodes.map((v:any)=>v.selectedOptions.find((x:any)=>x.name===o.name)?.value))].map(name=>({name}))})),variants,metafields:[{namespace:BUILDER_NAMESPACE,key:'record',type:'json',value:JSON.stringify(updated)}]}})).productSet)
-      if(existing.status==='ACTIVE')await syncCollection(a.campaign.id,record.collectionId,body.organizationId)
+      if(existing.status==='ACTIVE'){
+        for(const destination of savedDestinations(record))await syncCollection(destination.campaignId,destination.collectionId,body.organizationId)
+      }
       return NextResponse.json({ok:true,productId:existing.id,prices:pricing})
     }
     if(body.action==='publish'){
       if(!existing)throw new Error('Save the Shopify draft before publishing.')
       if(existing.record.pricingVersion!==3)throw new Error('Save the updated 75% markup pricing before publishing.')
-      const {data:links,error}=await a.db.from('campaign_shopify_collections').select('shopify_collection_id').eq('campaign_id',a.campaign.id)
-      if(error)throw error
-      const collection=links?.find((l:any)=>collectionGid(l.shopify_collection_id)===existing.record.collectionId)
-      if(!collection)throw new Error('The saved collection is no longer assigned to this campaign.')
+      const destinations=savedDestinations(existing.record)
+      for(const destination of destinations){
+        if(destination.campaignId!==a.campaign.id){
+          const permission=await authorizeCampaignManagement(destination.campaignId,body.organizationId)
+          if(!permission.ok)throw new Error('You need permission to publish to each selected store.')
+        }
+        const {data:links,error}=await a.db.from('campaign_shopify_collections').select('shopify_collection_id').eq('campaign_id',destination.campaignId)
+        if(error)throw error
+        if(!links?.some(link=>collectionGid(link.shopify_collection_id)===destination.collectionId)){
+          throw new Error('A saved collection is no longer assigned to its campaign.')
+        }
+      }
       const media=await shopifyGraphQL(`query BuilderMedia($id:ID!){product(id:$id){media(first:10){nodes{status}}}}`,{id:existing.id})
       if(!media.product?.media.nodes.length||media.product.media.nodes.some((m:any)=>m.status!=='READY'))throw new Error('Shopify is still processing the proof images. Wait a moment and publish again.')
       const channels=await shopifyGraphQL(`query BuilderChannels{publications(first:50){nodes{id name}}}`)
@@ -198,10 +246,12 @@ export async function POST(request:Request){
         if(existing.status==='DRAFT')errors((await shopifyGraphQL(updateProduct,{product:{id:existing.id,status:'DRAFT'}})).productUpdate)
         throw error
       }
-      const assignment=await shopifyGraphQL(`query BuilderAssignment($id:ID!,$collection:ID!){product(id:$id){inCollection(id:$collection)}}`,{id:existing.id,collection:existing.record.collectionId})
-      if(!assignment.product?.inCollection)errors((await shopifyGraphQL(`mutation BuilderAssign($id:ID!,$products:[ID!]!){collectionAddProducts(id:$id,productIds:$products){userErrors{field message}}}`,{id:existing.record.collectionId,products:[existing.id]})).collectionAddProducts)
-      // Sync is retryable. If it fails, the UI retains the existing Shopify product.
-      await syncCollection(a.campaign.id,collection.shopify_collection_id,body.organizationId)
+      for(const destination of destinations){
+        const assignment=await shopifyGraphQL(`query BuilderAssignment($id:ID!,$collection:ID!){product(id:$id){inCollection(id:$collection)}}`,{id:existing.id,collection:destination.collectionId})
+        if(!assignment.product?.inCollection)errors((await shopifyGraphQL(`mutation BuilderAssign($id:ID!,$products:[ID!]!){collectionAddProducts(id:$id,productIds:$products){userErrors{field message}}}`,{id:destination.collectionId,products:[existing.id]})).collectionAddProducts)
+        // Sync is retryable. If it fails, the UI retains the existing Shopify product.
+        await syncCollection(destination.campaignId,destination.collectionId,body.organizationId)
+      }
       return NextResponse.json({ok:true,productId:existing.id,status:'ACTIVE',url:a.brand.storefront})
     }
     if(!['save','quote','garment-options'].includes(body.action))throw new Error('Invalid product action.')
@@ -209,11 +259,20 @@ export async function POST(request:Request){
     const design=validateDesign(body.design)
     const title=typeof body.title==='string'?body.title.trim():''
     if(body.action!=='garment-options'&&(!title||title.length>150))throw new Error('Enter a product name of 1–150 characters.')
-    const {data:links,error}=await a.db.from('campaign_shopify_collections').select('shopify_collection_id').eq('campaign_id',a.campaign.id)
-    if(error)throw error
-    if(!links?.length)throw new Error('Assign a Shopify collection to this campaign before creating products.')
-    const target=links.find((l:any)=>collectionGid(l.shopify_collection_id)===collectionGid(String(body.collectionId)))
-    if(!target&&body.action!=='garment-options')throw new Error('Choose a collection assigned to this campaign.')
+    const selection=a.brand.slug==='play-manakoa'?body.storeDestination:undefined
+    let destinations:PublishDestination[]|undefined
+    let collectionId:string|undefined
+    if(selection!==undefined){
+      destinations=await manakoaDestinations(a,selection,body.collectionId)
+      collectionId=destinations[0].collectionId
+    }else{
+      const {data:links,error}=await a.db.from('campaign_shopify_collections').select('shopify_collection_id').eq('campaign_id',a.campaign.id)
+      if(error)throw error
+      if(!links?.length)throw new Error('Assign a Shopify collection to this campaign before creating products.')
+      const target=links.find((l:any)=>collectionGid(l.shopify_collection_id)===collectionGid(String(body.collectionId)))
+      if(!target&&body.action!=='garment-options')throw new Error('Choose a collection assigned to this campaign.')
+      if(target)collectionId=collectionGid(target.shopify_collection_id)
+    }
     const catalog=await shopifyGraphQL(`query BuilderCatalog($query:String!){collections(first:2,query:$query){nodes{id handle}}}`,{query:`handle:${process.env.SHOPIFY_CUSTOMIZABLE_COLLECTION_HANDLE||'customizable-apparel'}`})
     const catalogId=catalog.collections.nodes.find((c:any)=>c.handle===(process.env.SHOPIFY_CUSTOMIZABLE_COLLECTION_HANDLE||'customizable-apparel'))?.id
     if(!catalogId)throw new Error('The approved blank garment catalog is unavailable.')
@@ -282,7 +341,7 @@ export async function POST(request:Request){
         }
       }
     }
-    const record={previews,campaignId:a.campaign.id,organizationId:body.organizationId,draftId:id,collectionId:collectionGid(target!.shopify_collection_id),pricingVersion:3,markupShare:0.75,baseMultiplier:MACAC_BASE_MULTIPLIER,locationFee:fee(),pricing,design,createdBy:a.actorId,createdAt:new Date().toISOString()}
+    const record={previews,campaignId:a.campaign.id,organizationId:body.organizationId,draftId:id,collectionId,destinations,storeDestination:selection,pricingVersion:3,markupShare:0.75,baseMultiplier:MACAC_BASE_MULTIPLIER,locationFee:fee(),pricing,design,createdBy:a.actorId,createdAt:new Date().toISOString()}
     const pricingByVariant=new Map(pricing.map((row:any)=>[row.sourceVariantId,row] as const))
     const input={title,handle,status:'DRAFT',vendor:'Detroit Decal & Apparel',tags:[`fc-${a.brand.slug}-builder`,`fc-builder-${a.campaign.id}`],descriptionHtml:`<p>Made to order for ${a.brand.name}.</p>`,
       productOptions:options.map((o:any)=>({name:o.name,values:[...new Set<string>(variants.map((v:any)=>v.selectedOptions.find((s:any)=>s.name===o.name)?.value))].sort((a,b)=>/^size$/i.test(o.name)?apparelSizeRank(a)-apparelSizeRank(b):0).map(name=>({name}))})),
