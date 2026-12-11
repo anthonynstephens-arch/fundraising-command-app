@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { useDialogAccessibility } from '@/components/public/useDialogAccessibility'
 import type { StoreProduct } from '@/lib/public/storefront'
-import { type Campaign, useCampaignCart, CartDrawer, findVariant, campaignIsOpen, money } from './BaseStorefront'
+import { type Campaign, useCampaignCart, CartDrawer, findVariant, garmentChoices, selectGarmentOption, campaignIsOpen, money } from './BaseStorefront'
 
 const collection = [
   { key: 'polo', name: 'The signature polo', category: 'Apparel', color: 'Navy', description: 'A clean, professional staple. The navy polo pairs a classic silhouette with the MACAC mark at the chest.' },
@@ -36,7 +36,7 @@ function ProductDetails({ item, campaign, onClose, onAdd }: { item: Item; campai
     <div className="macac-detail-image"><Image src={variant?.image?.url||imageFor(item)} alt={item.name} fill sizes="(max-width: 700px) 100vw, 50vw" unoptimized /></div>
     <div className="macac-detail-copy"><p className="macac-label">MACAC / {item.category}</p><h2 id="macac-product-title">{product?.title||item.name}</h2><p>{product?.description||item.description}</p><p className="macac-color">{item.color}</p>
       {product && <strong className="macac-price">{variant?money(variant.price):`From ${money(product.minPrice)}`}</strong>}
-      {canBuy ? <><div className="macac-options">{product!.options.map(option=><fieldset key={option.name}><legend>{option.name}</legend>{option.values.map(value=><button key={value} aria-pressed={selected[option.name]===value} onClick={()=>{setSelected({...selected,[option.name]:value});setMessage('')}}>{value}</button>)}</fieldset>)}</div><label className="macac-quantity">Quantity <input type="number" min="1" max="100" value={quantity} onChange={e=>setQuantity(Math.min(100,Math.max(1,Number(e.target.value)||1)))}/></label><button className="macac-cta" disabled={!variant?.available} onClick={add}>{!variant?'Choose your options':variant.available?'Add to cart':'Selection unavailable'}</button><p role="status">{message}</p></> : <div className="macac-availability"><strong>{product?'Ordering is currently unavailable':'Coming soon'}</strong><p>{product?'Please check back for ordering availability.':'Pricing and available options will be announced when the collection opens.'}</p></div>}
+      {canBuy ? <><div className="macac-options">{product!.options.map(option=><fieldset key={option.name}><legend>{option.name}</legend>{garmentChoices(product!,option.name,option.values,selected).map(value=><button key={value} aria-pressed={selected[option.name]===value} onClick={()=>{setSelected(current=>selectGarmentOption(product!,current,option.name,value));setMessage('')}}>{value}</button>)}</fieldset>)}</div><label className="macac-quantity">Quantity <input type="number" min="1" max="100" value={quantity} onChange={e=>setQuantity(Math.min(100,Math.max(1,Number(e.target.value)||1)))}/></label><button className="macac-cta" disabled={!variant?.available} onClick={add}>{!variant?'Choose your options':variant.available?'Add to cart':'Selection unavailable'}</button><p role="status">{message}</p></> : <div className="macac-availability"><strong>{product?'Ordering is currently unavailable':'Coming soon'}</strong><p>{product?'Please check back for ordering availability.':'Pricing and available options will be announced when the collection opens.'}</p></div>}
     </div></div></div>
 }
 

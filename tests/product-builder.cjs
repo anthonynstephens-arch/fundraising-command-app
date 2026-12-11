@@ -31,6 +31,14 @@ async function gql(query,variables){
   if(query.includes('BuilderSavedVariants'))return {product:{options:[{name:'Color'},{name:'Size'}],variants:{pageInfo:{hasNextPage:false},nodes:JSON.parse(existing.metafield.value).pricing.map((p,i)=>({id:'gid://shopify/ProductVariant/'+(100+i),sku:p.sku,selectedOptions:[{name:'Color',value:'Black'},{name:'Size',value:i?'2XL':'S'}]}))}}}
   if(query.includes('BuilderCatalog'))return {collections:{nodes:[{id:collection,handle:'customizable-apparel'}]}}
   if(query.includes('BuilderSourcePage'))return {product:{variants:{pageInfo:{hasNextPage:false,endCursor:'end'},nodes:[{id:'gid://shopify/ProductVariant/4',price:'14',selectedOptions:[{name:'Color',value:'Black'},{name:'Size',value:'3XL'}],sku:'BLANK-4'}]}}}
+  if(query.includes('BuilderSource')&&variables.id==='gid://shopify/Product/2')return {product:{
+    id:variables.id,title:'Youth Tee',status:'ACTIVE',inCollection:true,options:[{name:'Colour'},{name:'Size'}],
+    variants:{pageInfo:{hasNextPage:false},nodes:[{id:'gid://shopify/ProductVariant/21',price:'8',sku:'YOUTH-21',selectedOptions:[{name:'Colour',value:'Black'},{name:'Size',value:'YM'}]}]}
+  }}
+  if(query.includes('BuilderSource')&&variables.id==='gid://shopify/Product/3')return {product:{
+    id:variables.id,title:'Women’s Tee',status:'ACTIVE',inCollection:true,options:[{name:'Color'},{name:'Size'}],
+    variants:{pageInfo:{hasNextPage:false},nodes:[{id:'gid://shopify/ProductVariant/31',price:'11',sku:'WOMEN-31',selectedOptions:[{name:'Color',value:'White'},{name:'Size',value:'M'}]}]}
+  }}
   if(query.includes('BuilderSource'))return {product:{id:'gid://shopify/Product/1',title:'Tee',status:'ACTIVE',inCollection:true,options:[{name:'Color'},{name:'Size'}],variants:{pageInfo:{hasNextPage:paginate,endCursor:paginate?'next':null},nodes:[['1','Black','S',10],['2','Black','2XL',12],['3','White','S',10]].map(([id,color,size,price])=>({id:'gid://shopify/ProductVariant/'+id,price:String(price),selectedOptions:[{name:'Color',value:color},{name:'Size',value:size}],sku:'BLANK-'+id}))}}}
   if(query.includes('BuilderProduct')){if(deniedWrite)throw new Error('Shopify GraphQL ACCESS_DENIED write_products access scope');savedInput=variables.input;existing={id:'gid://shopify/Product/100',handle:variables.input.handle||existing?.handle,status:existing?.status||'DRAFT',metafield:{value:variables.input.metafields[0].value}};return {productSet:{product:existing,userErrors:[]}}}
   if(query.includes('BuilderMedia'))return {product:{media:{nodes:[{status:'READY'}]}}}
@@ -168,5 +176,26 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
   const removedList=await route.GET({url:'https://www.fundraisercommand.com/api/portal/product-builder?organizationId=org&campaignId=campaign'});assert.equal(removedList.value.products.length,0);assert.equal(removedList.value.canRemoveProducts,true)
   assert.equal((await send({action:'publish'})).status,409,'A stale browser cannot republish a removed product')
   existing=null;assert.equal((await send({action:'remove-product'})).status,404)
+  const garments=[
+    {fit:'Unisex',productId:design.shopifyProductId,colors:['Black','White']},
+    {fit:'Youth',productId:'gid://shopify/Product/2',colors:['Black']},
+    {fit:'Women’s',productId:'gid://shopify/Product/3',colors:['White']},
+  ]
+  const youthColors=await send({action:'garment-options',productId:garments[1].productId})
+  assert.equal(youthColors.status,200)
+  assert.equal(youthColors.value.colors.join(','),'Black')
+  assert.equal((await send({action:'quote',garments:[garments[0],{...garments[1],colors:['White']}]})).status,400)
+  assert.equal((await send({action:'quote',garments:[{...garments[0],colors:['White']}]})).status,400)
+  const fitQuote=await send({action:'quote',garments})
+  assert.equal(fitQuote.status,200)
+  assert.equal(fitQuote.value.prices.length,5,'Only combinations carried by the selected blanks are sold')
+  const fitPrices=Object.fromEntries(fitQuote.value.prices.map(row=>[row.sourceVariantId,row.base+10]))
+  assert.equal((await send({action:'save',garments,retailPrices:fitPrices})).status,200)
+  assert.equal(savedInput.productOptions.map(option=>option.name).join(','),'Fit,Color,Size')
+  assert.equal(savedInput.variants.length,5)
+  const fitRecord=JSON.parse(savedInput.metafields[0].value)
+  assert.equal(fitRecord.pricing.find(row=>row.title==='Youth / Black / YM').sourceSku,'YOUTH-21')
+  assert.equal(fitRecord.pricing.find(row=>row.title==='Women’s / White / M').price,26)
+  assert.equal((await send({action:'publish'})).status,200)
   console.log('PASS product builder: manager/tenant/origin gates, live quote pricing, selected color and size upcharges, draft isolation, production assets, idempotent saves, publication sync and donations.')
 })().catch(e=>{console.error(e);process.exitCode=1})

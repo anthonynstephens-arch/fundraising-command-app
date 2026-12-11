@@ -211,6 +211,34 @@ export function findVariant(product:StoreProduct,selected:Record<string,string>)
   return product.variants.find(variant=>product.options.every(option=>variant.selectedOptions.some(selectedOption=>selectedOption.name===option.name&&selected[option.name]===selectedOption.value)))
 }
 
+const garmentOptionOrder=['Fit','Color','Size']
+function garmentOptionIndex(product:StoreProduct,name:string){
+  return garmentOptionOrder.every(option=>product.options.some(entry=>entry.name===option))
+    ? garmentOptionOrder.indexOf(name)
+    : -1
+}
+export function garmentChoices(product:StoreProduct,name:string,values:string[],selected:Record<string,string>){
+  const index=garmentOptionIndex(product,name)
+  if(index<0)return values
+  return values.filter(value=>product.variants.some(variant=>variant.available&&variant.selectedOptions.every(option=>{
+    const position=garmentOptionOrder.indexOf(option.name)
+    if(position===index)return option.value===value
+    return position>index||!selected[option.name]||selected[option.name]===option.value
+  })))
+}
+export function selectGarmentOption(product:StoreProduct,selected:Record<string,string>,name:string,value:string){
+  const index=garmentOptionIndex(product,name)
+  if(index<0)return {...selected,[name]:value}
+  const next={...selected,[name]:value}
+  for(const optionName of garmentOptionOrder.slice(index+1)){
+    const option=product.options.find(entry=>entry.name===optionName)!
+    const choices=garmentChoices(product,optionName,option.values,next)
+    if(!choices.includes(next[optionName]))delete next[optionName]
+    if(choices.length===1)next[optionName]=choices[0]
+  }
+  return next
+}
+
 export function StorefrontProductPage({campaign,product,welcomeName}:{campaign:Campaign;product:StoreProduct;welcomeName?:string}){
   const cart=useCampaignCart(campaign)
   const [cartOpen,setCartOpen]=useState(false)
@@ -224,6 +252,7 @@ export function StorefrontProductPage({campaign,product,welcomeName}:{campaign:C
   const variant=findVariant(product,selected)
   const activeImage=imageIndex >= 0 ? product.images[imageIndex]||product.images[0] : variant?.image||product.images[0]
   function valueAvailable(optionName:string,value:string){
+    if(garmentOptionIndex(product,optionName)>=0)return garmentChoices(product,optionName,[value],selected).length>0
     return product.variants.some(candidate=>candidate.available&&candidate.selectedOptions.every(option=>option.name===optionName?option.value===value:!selected[option.name]||selected[option.name]===option.value))
   }
   function add(){
@@ -237,7 +266,7 @@ export function StorefrontProductPage({campaign,product,welcomeName}:{campaign:C
   return <main className={"store-page"+(isDmdOrganization(campaign.organization)?" dmd-theme":" fundraiser-theme")+(campaign.slug===EMMETT_SLUG?" "+styles.winterStore:"")}><StoreHeader campaign={campaign} count={cart.count} onCart={()=>setCartOpen(true)} welcomeName={welcomeName}/><div className="store-product-page"><Link className="store-back" href={`/fundraisers/${campaign.slug}`}>← Back to all products</Link><div className="store-product-layout">
     <section className="store-gallery"><button className="store-main-image" onClick={()=>activeImage&&setZoomed(true)} aria-label="View larger product image"><ProductImage image={activeImage} title={product.title}/></button>{product.images.length>1&&<div className="store-thumbnails" aria-label="Product images">{product.images.map((image,index)=><button key={image.url} className={index===imageIndex?"active":""} onClick={()=>setImageIndex(index)} aria-label={`View image ${index+1}`}><ProductImage image={image} title={product.title}/></button>)}</div>}</section>
     <section className="store-product-info">{campaign.slug!==EMMETT_SLUG&&<small>SUPPORTING {campaign.organization.name.toUpperCase()}</small>}<h1>{product.title}</h1>{campaign.slug===EMMETT_SLUG&&product.vendor&&<span className={styles.vendor}>{product.vendor}</span>}<div className="store-detail-price">{money(variant?.price??product.minPrice)}{!variant&&product.minPrice!==product.maxPrice&&<span> – {money(product.maxPrice)}</span>}</div>{product.description&&<p className="store-description">{product.description}</p>}
-      {product.options.map(option=><fieldset className={message&& !selected[option.name]?"store-option missing":"store-option"} key={option.name}><legend>{option.name}{selected[option.name]&&<b>{selected[option.name]}</b>}</legend><div>{option.values.map(value=><button type="button" key={value} className={selected[option.name]===value?"selected":""} disabled={!valueAvailable(option.name,value)} aria-pressed={selected[option.name]===value} onClick={()=>{setSelected(current=>({...current,[option.name]:value}));setImageIndex(-1);setMessage("")}}>{value}</button>)}</div></fieldset>)}
+      {product.options.map(option=><fieldset className={message&& !selected[option.name]?"store-option missing":"store-option"} key={option.name}><legend>{option.name}{selected[option.name]&&<b>{selected[option.name]}</b>}</legend><div>{option.values.map(value=><button type="button" key={value} className={selected[option.name]===value?"selected":""} disabled={!valueAvailable(option.name,value)} aria-pressed={selected[option.name]===value} onClick={()=>{setSelected(current=>selectGarmentOption(product,current,option.name,value));setImageIndex(-1);setMessage("")}}>{value}</button>)}</div></fieldset>)}
       <label className="store-detail-quantity">Quantity <select value={quantity} onChange={event=>setQuantity(Number(event.target.value))}>{[1,2,3,4,5,6,7,8,9,10].map(value=><option key={value}>{value}</option>)}</select></label>
       <div className="store-add-area"><button className="store-add" disabled={!product.available||!campaignIsOpen(campaign)} onClick={add}>{!campaignIsOpen(campaign)?"Fundraiser unavailable":product.available?`Add to cart · ${money((variant?.price??product.minPrice)*quantity)}`:"Sold out"}</button></div><div className="store-product-message" ref={messageRef} tabIndex={-1} aria-live="polite">{message}{message.includes("added")&&<span><button onClick={()=>setCartOpen(true)}>View cart</button><Link href={`/fundraisers/${campaign.slug}`}>Continue shopping</Link></span>}</div><div className="store-secure">Secure payment, taxes, and shipping completed through Shopify.</div>
     </section></div></div><StoreFooter campaign={campaign}/><CartDrawer campaign={campaign} cart={cart} open={cartOpen} onClose={()=>setCartOpen(false)}/>

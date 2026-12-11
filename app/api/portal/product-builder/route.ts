@@ -32,6 +32,26 @@ async function getDraft(handle:string,campaignId:string){
   if(record.campaignId!==campaignId)throw new Error('This draft belongs to another campaign.')
   return {...p,record}
 }
+async function loadSource(id:string,catalogId:string){
+  if(!/^gid:\/\/shopify\/Product\/\d+$/.test(id))throw new Error('Choose a valid garment from the catalog.')
+  const data=await shopifyGraphQL(`query BuilderSource($id:ID!,$collection:ID!,$after:String){product(id:$id){id title status inCollection(id:$collection) options{name} variants(first:250,after:$after){pageInfo{hasNextPage endCursor} nodes{id price selectedOptions{name value} sku}}}}`,{id,collection:catalogId})
+  const source=data.product
+  if(!source||source.status!=='ACTIVE'||!source.inCollection)throw new Error('Choose an active garment from the approved customizer catalog.')
+  while(source.variants.pageInfo.hasNextPage){
+    const after=source.variants.pageInfo.endCursor
+    if(!after||source.variants.nodes.length>2500)throw new Error('Unable to finish loading garment sizes. Try again.')
+    const more=await shopifyGraphQL(`query BuilderSourcePage($id:ID!,$after:String!){product(id:$id){variants(first:250,after:$after){pageInfo{hasNextPage endCursor} nodes{id price selectedOptions{name value} sku}}}}`,{id:source.id,after})
+    if(!more.product||more.product.variants.pageInfo.endCursor===after)throw new Error('Unable to finish loading garment sizes. Try again.')
+    source.variants.nodes.push(...more.product.variants.nodes)
+    source.variants.pageInfo=more.product.variants.pageInfo
+  }
+  return source
+}
+
+function optionValue(variant:any,pattern:RegExp):string|undefined {
+  return variant.selectedOptions.find((option:any)=>pattern.test(option.name))?.value
+}
+
 export async function GET(request:Request){
   try{
     const q=new URL(request.url).searchParams
@@ -184,46 +204,77 @@ export async function POST(request:Request){
       await syncCollection(a.campaign.id,collection.shopify_collection_id,body.organizationId)
       return NextResponse.json({ok:true,productId:existing.id,status:'ACTIVE',url:a.brand.storefront})
     }
-    if(!['save','quote'].includes(body.action))throw new Error('Invalid product action.')
+    if(!['save','quote','garment-options'].includes(body.action))throw new Error('Invalid product action.')
     if(existing&&body.action==='save')return NextResponse.json({ok:true,productId:existing.id,status:existing.status,existing:true})
     const design=validateDesign(body.design)
     const title=typeof body.title==='string'?body.title.trim():''
-    if(!title||title.length>150)throw new Error('Enter a product name of 1–150 characters.')
+    if(body.action!=='garment-options'&&(!title||title.length>150))throw new Error('Enter a product name of 1–150 characters.')
     const {data:links,error}=await a.db.from('campaign_shopify_collections').select('shopify_collection_id').eq('campaign_id',a.campaign.id)
     if(error)throw error
     if(!links?.length)throw new Error('Assign a Shopify collection to this campaign before creating products.')
     const target=links.find((l:any)=>collectionGid(l.shopify_collection_id)===collectionGid(String(body.collectionId)))
-    if(!target)throw new Error('Choose a collection assigned to this campaign.')
+    if(!target&&body.action!=='garment-options')throw new Error('Choose a collection assigned to this campaign.')
     const catalog=await shopifyGraphQL(`query BuilderCatalog($query:String!){collections(first:2,query:$query){nodes{id handle}}}`,{query:`handle:${process.env.SHOPIFY_CUSTOMIZABLE_COLLECTION_HANDLE||'customizable-apparel'}`})
     const catalogId=catalog.collections.nodes.find((c:any)=>c.handle===(process.env.SHOPIFY_CUSTOMIZABLE_COLLECTION_HANDLE||'customizable-apparel'))?.id
     if(!catalogId)throw new Error('The approved blank garment catalog is unavailable.')
-    const data=await shopifyGraphQL(`query BuilderSource($id:ID!,$collection:ID!,$after:String){product(id:$id){id title status inCollection(id:$collection) options{name} variants(first:250,after:$after){pageInfo{hasNextPage endCursor} nodes{id price selectedOptions{name value} sku}}}}`,{id:design.shopifyProductId,collection:catalogId})
-    const source=data.product
-    if(!source||source.status!=='ACTIVE'||!source.inCollection)throw new Error('Choose an active garment from the approved customizer catalog.')
-    while(source.variants.pageInfo.hasNextPage){
-      const after=source.variants.pageInfo.endCursor
-      if(!after||source.variants.nodes.length>2500)throw new Error('Unable to finish loading garment sizes. Try again.')
-      const more=await shopifyGraphQL(`query BuilderSourcePage($id:ID!,$after:String!){product(id:$id){variants(first:250,after:$after){pageInfo{hasNextPage endCursor} nodes{id price selectedOptions{name value} sku}}}}`,{id:source.id,after})
-      if(!more.product||more.product.variants.pageInfo.endCursor===after)throw new Error('Unable to finish loading garment sizes. Try again.')
-      source.variants.nodes.push(...more.product.variants.nodes)
-      source.variants.pageInfo=more.product.variants.pageInfo
-    }
+    const source=await loadSource(design.shopifyProductId,catalogId)
     const selected=source.variants.nodes.find((v:any)=>v.id===design.shopifyVariantId)
     if(!selected)throw new Error('The selected garment variant no longer exists.')
     const color=selected.selectedOptions.find((o:any)=>/colou?r/i.test(o.name))
-    const variants=source.variants.nodes.filter((v:any)=>!color||v.selectedOptions.some((o:any)=>o.name===color.name&&o.value===color.value))
+    let variants=source.variants.nodes.filter((v:any)=>!color||v.selectedOptions.some((o:any)=>o.name===color.name&&o.value===color.value))
     if(color?.value!==design.garmentColor&&color)throw new Error('Proof color does not match the selected garment.')
+    let options=source.options
+    const getColor=(variant:any)=>optionValue(variant,/^colou?r$/i)
+    const getSize=(variant:any)=>optionValue(variant,/^size$/i)
+    if(body.action==='garment-options'){
+      const garment=body.productId===source.id||!body.productId?source:await loadSource(body.productId,catalogId)
+      const colors=[...new Set(garment.variants.nodes.filter((variant:any)=>getSize(variant)).map(getColor).filter(Boolean))]
+      return NextResponse.json({title:garment.title,colors})
+    }
+    if(body.garments!==undefined){
+      if(!Array.isArray(body.garments)||!body.garments.length||body.garments.length>3)throw new Error('Choose up to three garment fits.')
+      const fits=new Set<string>()
+      const sourceIds=new Set<string>()
+      const configured=[]
+      for(const [index,selection] of body.garments.entries()){
+        const {fit,productId,colors}=selection||{}
+        if(!['Unisex',"Women’s",'Youth'].includes(fit)||fits.has(fit)||typeof productId!=='string'||sourceIds.has(productId)||(!index&&productId!==source.id)){
+          throw new Error('Choose a different catalog garment for each fit.')
+        }
+        if(!Array.isArray(colors)||!colors.length||colors.length>250||colors.some(color=>typeof color!=='string')||(!index&&!colors.includes(color?.value))){
+          throw new Error('Select colors for each fit and keep the original proof color.')
+        }
+        fits.add(fit)
+        sourceIds.add(productId)
+        const garment=index===0?source:await loadSource(productId,catalogId)
+        const matches=garment.variants.nodes.filter((variant:any)=>getSize(variant)&&colors.includes(getColor(variant)))
+        if(colors.some(color=>!matches.some((variant:any)=>getColor(variant)===color)))throw new Error('A selected color is no longer available for this fit.')
+        for(const variant of matches){
+          configured.push({...variant,sourceProductId:productId,selectedOptions:[
+            {name:'Fit',value:fit},
+            {name:'Color',value:getColor(variant)},
+            {name:'Size',value:getSize(variant)},
+          ]})
+        }
+      }
+      variants=configured
+      options=[{name:'Fit'},{name:'Color'},{name:'Size'}]
+      if(new Set(variants.map((variant:any)=>JSON.stringify(variant.selectedOptions))).size!==variants.length){
+        throw new Error('A selected garment has multiple variants with the same fit, color, and size. Choose another blank.')
+      }
+    }
+    if(variants.length>250)throw new Error('Select fewer colors to stay within 250 storefront variants.')
     const locations=Object.keys(design.proofImages).length
     const retailPrices=body.retailPrices||{}
     if(typeof retailPrices!=='object'||Array.isArray(retailPrices))throw new Error('Invalid selling prices.')
-    const pricing=variants.map((v:any,i:number)=>{
+    const pricing=variants.map((v:any)=>{
       if(body.action==='save'&&!Object.prototype.hasOwnProperty.call(retailPrices,v.id))throw new Error('Set a selling price for every size before saving.')
-      return {sourceVariantId:v.id,title:v.selectedOptions.map((o:any)=>o.value).join(' / '),sku:`${a.brand.skuPrefix}-${id.slice(0,8)}-${v.id.split('/').pop()}`,sourceSku:v.sku||null,...contributionPrice(v.price,locations,retailPrices[v.id],fee())}
+      return {sourceVariantId:v.id,title:v.selectedOptions.map((o:any)=>o.value).join(' / '),sku:`${a.brand.skuPrefix}-${id.slice(0,8)}-${v.id.split('/').pop()}`,sourceSku:v.sku||null,sourceProductId:v.sourceProductId||source.id,...contributionPrice(v.price,locations,retailPrices[v.id],fee())}
     })
     if(body.action==='quote')return NextResponse.json({prices:pricing,baseMultiplier:MACAC_BASE_MULTIPLIER})
-    const record={campaignId:a.campaign.id,organizationId:body.organizationId,draftId:id,collectionId:collectionGid(target.shopify_collection_id),pricingVersion:3,markupShare:0.75,baseMultiplier:MACAC_BASE_MULTIPLIER,locationFee:fee(),pricing,design,createdBy:a.actorId,createdAt:new Date().toISOString()}
+    const record={campaignId:a.campaign.id,organizationId:body.organizationId,draftId:id,collectionId:collectionGid(target!.shopify_collection_id),pricingVersion:3,markupShare:0.75,baseMultiplier:MACAC_BASE_MULTIPLIER,locationFee:fee(),pricing,design,createdBy:a.actorId,createdAt:new Date().toISOString()}
     const input={title,handle,status:'DRAFT',vendor:'Detroit Decal & Apparel',tags:[`fc-${a.brand.slug}-builder`,`fc-builder-${a.campaign.id}`],descriptionHtml:`<p>Made to order for ${a.brand.name}.</p>`,
-      productOptions:source.options.map((o:any)=>({name:o.name,values:[...new Set(variants.map((v:any)=>v.selectedOptions.find((s:any)=>s.name===o.name)?.value))].map(name=>({name}))})),
+      productOptions:options.map((o:any)=>({name:o.name,values:[...new Set(variants.map((v:any)=>v.selectedOptions.find((s:any)=>s.name===o.name)?.value))].map(name=>({name}))})),
       variants:variants.map((v:any,i:number)=>({price:pricing[i].price.toFixed(2),inventoryPolicy:'CONTINUE',optionValues:v.selectedOptions.map((o:any)=>({optionName:o.name,name:o.value})),inventoryItem:{sku:pricing[i].sku,tracked:false,requiresShipping:true}})),
       files:Object.entries(design.proofImages).map(([placement,url])=>({originalSource:url,contentType:'IMAGE',alt:`${title} — ${placement}`})),
       metafields:[{namespace:BUILDER_NAMESPACE,key:'record',type:'json',value:JSON.stringify(record)}]}
