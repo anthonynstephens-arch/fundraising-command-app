@@ -55,7 +55,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
         return
       }
       if(e.data?.type!=='fc:design-export')return
-      setTab('create');setPrices([]);setStartingPriceInput(null);setGarments([]);setChoosingFit(null);setMarkupShare(0.75);setDesign(e.data.design);setTitle(storeName+' '+(e.data.design.productTitle||'Custom apparel'));setDraftId(crypto.randomUUID());setSaved(false);setWaiting(false);setMessage('Design received. Review the proofs, get your base pricing, and set your selling prices.')
+      setTab('create');setPrices([]);setStartingPriceInput(null);setGarments(e.data.design.garments||[]);setChoosingFit(null);setMarkupShare(0.75);setDesign(e.data.design);setTitle(storeName+' '+(e.data.design.productTitle||'Custom apparel'));setDraftId(crypto.randomUUID());setSaved(false);setWaiting(false);setMessage('Design received. Review the proofs, get your base pricing, and set your selling prices.')
       popup.current?.postMessage({type:'fc:design-received',nonce:nonce.current},STUDIO_ORIGIN)
     }
     window.addEventListener('message',receive);return()=>window.removeEventListener('message',receive)
@@ -179,27 +179,6 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
       <div className="mb-review"><div className="mb-proofs">{proofs.map(([side,url])=><figure key={side}><img src={url} alt={side+' proof'}/><figcaption>{side.replace(/([A-Z])/g,' $1')}</figcaption><a href={url} target="_blank" rel="noreferrer">View full-size proof</a></figure>)}</div><div className="mb-fields">
         <label>What should this item be called?<input value={title} maxLength={150} disabled={saved||!!busy} onChange={e=>setTitle(e.target.value)}/></label>
         <label>{storeName} collection<select value={collectionId} disabled={saved||!!busy} onChange={e=>setCollectionId(e.target.value)}>{collections.map(c=><option key={c.shopify_collection_id} value={c.shopify_collection_id}>{c.title||storeName+' collection'}</option>)}</select></label>
-        {!saved&&<fieldset className="mb-variants" disabled={!!busy}>
-          <legend>Colors and fits</legend>
-          {!garments.length&&<button type="button" onClick={()=>void chooseGarment('Unisex',design.shopifyProductId)}>Add colors or fits</button>}
-          {garments.map((garment,index)=><fieldset key={garment.productId}>
-            <legend>{garment.fit} · {garment.title}</legend>
-            {index===0&&<label>Original garment fit<select value={garment.fit} onChange={event=>changeGarments(garments.map((row,i)=>i===0?{...row,fit:event.target.value as Fit}:row))}>
-              {fits.filter(fit=>!garments.slice(1).some(row=>row.fit===fit)).map(fit=><option key={fit}>{fit}</option>)}
-            </select></label>}
-            <div className="mb-color-options">{garment.availableColors.map(color=><label key={color}>
-              <input type="checkbox" checked={garment.colors.includes(color)} disabled={index===0&&color===design.garmentColor}
-                onChange={event=>changeGarments(garments.map((row,i)=>i!==index?row:{...row,colors:event.target.checked?[...row.colors,color]:row.colors.filter(value=>value!==color)}))}/>
-              {color}
-            </label>)}</div>
-            {index>0&&<button type="button" onClick={()=>changeGarments(garments.filter((_,i)=>i!==index))}>Remove {garment.fit}</button>}
-          </fieldset>)}
-          {!!garments.length&&<>
-            <p>All catalog sizes for each selected color will be offered. The listing uses the original decorated proof.</p>
-            {fits.filter(fit=>!garments.some(row=>row.fit===fit)).map(fit=><button key={fit} type="button" onClick={()=>setChoosingFit(fit)}>Add {fit}</button>)}
-            <button type="button" onClick={()=>changeGarments([])}>Use original garment only</button>
-          </>}
-        </fieldset>}
         <p>The base price covers fulfillment, printing, and platform costs. Set your customer-facing selling price. Add your markup to the base price to set the selling price. {storeName} keeps 75% of the added markup; Detroit Decal receives 25% of the markup.</p>
         {!saved&&<button disabled={!!busy||!title.trim()||!collectionId||garments.some(garment=>!garment.colors.length)} onClick={()=>void action('quote')}>{busy==='quote'?'Calculating…':prices.length?'Refresh base pricing':'Get base pricing'}</button>}
         {starting&&<div className="mb-price-summary">
