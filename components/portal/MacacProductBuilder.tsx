@@ -2,8 +2,9 @@
 import {savedViews} from '@/lib/portal/saved-products'
 import StoreSectionsEditor from './StoreSectionsEditor'
 import FeaturedDesignerProducts from './FeaturedDesignerProducts'
+import CatalogBasePrice from './CatalogBasePrice'
 import {useEffect,useRef,useState} from 'react'
-import {STUDIO_ORIGIN,catalogImageUrl} from '@/lib/portal/product-builder'
+import {STUDIO_ORIGIN,catalogImageUrl,catalogBasePrice} from '@/lib/portal/product-builder'
 import {recordActivity} from '@/lib/activity/client'
 import StoreDesignerArtwork from './StoreDesignerArtwork'
 import './product-builder.css'
@@ -27,6 +28,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
   const [activeQuery,setActiveQuery]=useState(''),[category,setCategory]=useState(''),[subcategory,setSubcategory]=useState(''),[vendor,setVendor]=useState('')
   const [categories,setCategories]=useState<CatalogCategory[]>([]),[vendors,setVendors]=useState<string[]>([]),[totalCount,setTotalCount]=useState<number|null>(null)
   const catalogRequest=useRef<AbortController|null>(null)
+  const [printFee,setPrintFee]=useState<number|null>(null)
   const [products,setProducts]=useState<any[]>([]),[collections,setCollections]=useState<any[]>([]),[collectionId,setCollectionId]=useState('')
   const isManakoa=storeName==='Play Manakoa'
   const [storeDestination,setStoreDestination]=useState('')
@@ -106,7 +108,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
             setArtworkVersion(version=>version+1)
           }
           const data=await json('/api/portal/product-builder?'+context+'&graphics=1')
-          popup.current?.postMessage({type:'fc:graphics',nonce:nonce.current,graphics:data.graphics,featuredProductIds:data.featuredProductIds},STUDIO_ORIGIN)
+          popup.current?.postMessage({type:'fc:graphics',nonce:nonce.current,graphics:data.graphics,featuredProductIds:data.featuredProductIds,catalogPricing:data.catalogPricing},STUDIO_ORIGIN)
         }catch(error){popup.current?.postMessage({type:'fc:graphics-error',nonce:nonce.current,error:(error as Error).message},STUDIO_ORIGIN)}
         return
       }
@@ -126,6 +128,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
       const data=await json('/api/portal/product-builder?'+params,{signal:controller.signal})
       if(controller.signal.aborted)return
       if(data.demo)throw new Error('The customizer catalog is in demo mode. Live products are required.')
+      setPrintFee(Number.isFinite(data.locationFee)?data.locationFee:null)
       setCatalog(current=>more?[...current,...data.products]:data.products);setCursor(data.nextCursor||null)
       setCategories(data.categories||[]);setVendors(data.vendors||[]);setTotalCount(data.totalCount??data.products.length)
       if(!data.products.length)setMessage('No matching garments. Try another category, subcategory, brand, or search term.')
@@ -225,6 +228,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
   const validPrices=prices.length>0&&prices.every(p=>isPrice(p.price)&&Math.round(Number(p.price)*100)>=Math.round(p.base*100))
   const starting=prices.length?prices.reduce((a,b)=>a.base<=b.base?a:b):null
   const proofs=Object.entries(design?.proofImages||{}) as [string,string][]
+  const catalogLocations=choosingFit?Math.max(1,proofs.length):1
   const confirmed=(design?.variantPreviews||[]).filter((row:any)=>row.confirmed)
   const reviewPhotos:[string,string][]=confirmed.length?confirmed.flatMap((row:any)=>
     Object.entries(row.proofImages).map(([side,url])=>{
@@ -246,7 +250,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
     <ol className="mb-steps"><li>1. Choose a garment</li><li>2. Customize & review</li><li>3. Price & publish</li></ol>
     {(!design||choosingFit)&&<section className="agency-card mb-panel"><h2>{choosingFit?'Choose a '+choosingFit+' blank':'Start with a blank garment'}</h2>
       {choosingFit&&<button type="button" disabled={!!busy} onClick={()=>setChoosingFit(null)}>Back to product options</button>}
-      <p>Browse by category and subcategory, choose a brand, or search by garment name and style number.</p>
+      <p>Base prices include {catalogLocations===1?'one print location':`all ${catalogLocations} print locations in your design`}.{printFee!==null&&<> Each additional location adds {money(printFee)}.</>} The final price depends on the size and color you choose.</p>
       <div className="mb-filters">
         <label>Category<select value={category} onChange={e=>{setCategory(e.target.value);setSubcategory('')}}><option value="">All categories</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name} ({c.count})</option>)}</select></label>
         <label>Subcategory<select value={subcategory} disabled={!category||!currentCategory?.children.length} onChange={e=>setSubcategory(e.target.value)}><option value="">{category?'All subcategories':'Choose a category first'}</option>{currentCategory?.children.map(c=><option key={c.id} value={c.id}>{c.name} ({c.count})</option>)}</select></label>
@@ -255,7 +259,12 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
       <form onSubmit={e=>{e.preventDefault();if(activeQuery===query.trim())void search();else setActiveQuery(query.trim())}} className="mb-search"><label htmlFor="mb-query">Search garments<input id="mb-query" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Garment name or style number…" maxLength={100}/></label><button disabled={!!busy}>{busy==='catalog'?'Searching…':'Search catalog'}</button><button type="button" className="mb-clear" disabled={!!busy} onClick={()=>{setQuery('');setActiveQuery('');setCategory('');setSubcategory('');setVendor('')}}>Clear filters</button></form>
       <p className="mb-result-count" role="status">{busy==='catalog'?'Loading garments…':totalCount!==null?`${totalCount.toLocaleString()} matching items · ${catalog.length} shown`:''}</p>
       {waiting&&<button type="button" onClick={()=>popup.current?.focus()}>Return to open customizer</button>}
-      <div className="mb-catalog">{catalog.map(p=><article key={p.id}><CatalogProductImage product={p}/><small>{p.vendor}</small><strong>{p.title}</strong><button type="button" disabled={!!busy||!!choosingFit&&garments.some(g=>g.productId===p.id)} onClick={()=>choosingFit?void chooseGarment(choosingFit,p.id):launch(p)}>{choosingFit?'Use this blank':'Customize'}</button></article>)}</div>
+      <div className="mb-catalog">{catalog.map(p=><article key={p.id}>
+        <CatalogProductImage product={p}/>
+        <CatalogBasePrice locations={catalogLocations} price={catalogLocations===1?p.basePrice:printFee===null?null:catalogBasePrice(p,printFee,catalogLocations)}/>
+        <small>{p.vendor}</small><strong>{p.title}</strong>
+        <button type="button" disabled={!!busy||!!choosingFit&&garments.some(g=>g.productId===p.id)} onClick={()=>choosingFit?void chooseGarment(choosingFit,p.id):launch(p)}>{choosingFit?'Use this blank':'Customize'}</button>
+      </article>)}</div>
       {cursor&&<button type="button" disabled={!!busy} onClick={()=>void search(true)}>Load more garments</button>}
     </section>}
     {design&&!choosingFit&&<section className="agency-card mb-panel"><div className="mb-heading"><h2>Name and price your {storeName} product</h2><button type="button" onClick={reset} disabled={!!busy}>Create another</button></div><p>{design.productTitle} · {design.garmentColor||'Selected garment color'} · {proofs.length} print placement{proofs.length===1?'':'s'}</p>

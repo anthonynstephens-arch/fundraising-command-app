@@ -81,6 +81,22 @@ export function contributionPrice(blankPrice:unknown,locations:number,retailPric
   if(retailCents<baseCents)throw new Error('Your selling price cannot be below the Detroit Decal base price.')
   return {customizerPrice:customizerCents/100,base:baseCents/100,price:retailCents/100,donation:Math.round((retailCents-baseCents)*MACAC_MARKUP_SHARE)/100}
 }
+
+// The catalog's variant prices already include the blank markup. Quote one
+// printed location until the manager chooses a size, color and design.
+export function catalogBasePrice(product:any,locationFee:number,locations=1) {
+  const minimum=product.priceRange?.minVariantPrice
+  const maximum=product.priceRange?.maxVariantPrice
+  if(minimum?.currencyCode!=='USD' || !['string','number'].includes(typeof minimum.amount) || !String(minimum.amount).trim() ||
+    !Number.isFinite(Number(minimum.amount)) || Number(minimum.amount)<0 ||
+    !Number.isFinite(locationFee) || locationFee<0 || !Number.isInteger(locations) || locations<1 || locations>4)return null
+  // A single unquotable garment should not prevent browsing other results.
+  let base:number
+  try { base=contributionPrice(minimum.amount,locations,undefined,locationFee).base }
+  catch { return null }
+  const varies=maximum?.currencyCode!=='USD'||Number(maximum.amount)!==Number(minimum.amount)
+  return {base,varies}
+}
 export function builderContribution(record:any,campaignId:string,variant:{sku?:string|null;title:string;price?:string|number},allowBelowBase=false) {
   if(record?.campaignId!==campaignId&&!record?.destinations?.some((destination:{campaignId:string})=>destination.campaignId===campaignId))return null
   if(record.pricingVersion===2||record.pricingVersion===3){

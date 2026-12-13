@@ -32,7 +32,7 @@ function load(file){
   if(name==='@/lib/shopify/admin')return {toShopifyGid:(_,id)=>id,shopifyGraphQL:async()=>({nodes:[shopProduct]})}
   if(name==='./product-size-guide')return {getProductSizeGuide:()=>null,productDescriptionWithoutSizeGuide:()=>''}
   if(name==='@/lib/activity/client')return {recordActivity(){}}
-  if(name==='./FeaturedDesignerProducts'||name==='./StoreDesignerArtwork')return {default:()=>null,__esModule:true}
+  if(name==='./StoreDesignerArtwork')return {default:()=>null,__esModule:true}
   if(name==='@/components/storefront/BaseStorefront')return {
     useCampaignCart:()=>({count:0}), CartDrawer:()=>null, money:String
   }
@@ -110,9 +110,16 @@ async function add(title,index){
     assignedStores:['Volleyball','Flag Football'],liveStores:['Volleyball','Flag Football'],destination:'both'}
   const goods=[example,{...example,id:'tee',status:'DRAFT',title:'Volleyball tee',assignedStores:['Volleyball'],liveStores:[],destination:'volleyball'},
     {...example,id:'extra',title:'Cap',assignedStores:[],liveStores:[],destination:''}]
+  const choices=[
+    {id:'blank',title:'Adult hoodie',cardImage:{url:'shirt.webp'},basePrice:{base:29.47,varies:true}},
+    {id:'child',title:'Youth hoodie',featuredImage:{url:'youth.webp'},basePrice:{base:24.7,varies:false}},
+    {id:'unknown',title:'No price yet',basePrice:null}
+  ]
   const changes=[],sent=[]
   global.fetch=async (url,opts)=>{
-    if(!opts?.body)return {ok:true,json:async()=>({collections:[],products:url.includes('catalog=1')?[]:goods})}
+    if(url.includes('catalog=1'))return {ok:true,json:async()=>({locationFee:5,products:choices,totalCount:3})}
+    if(url.includes('featured=1'))return {ok:true,json:async()=>({products:[]})}
+    if(!opts?.body)return {ok:true,json:async()=>({collections:[],products:goods})}
     changes.push(JSON.parse(opts.body))
     return {ok:true,json:async()=>({ok:true,revision:'r2',record:{...exampleRecord,previews:[{url:'new'}]}})}
   }
@@ -120,6 +127,18 @@ async function add(title,index){
   let target
   window.open=url=>{target=new URL(url);return editor}
   await act(async()=>root.render(React.createElement(Builder,{campaignId:'volleyball',organizationId:'org',storeName:'Play Manakoa'})))
+  const list=document.querySelectorAll('.mb-catalog:not(.mb-created) article')
+  assert.equal(list.length,3)
+  assert.match(list[0].querySelector('img').nextElementSibling.textContent,/Base from\s*\$29.47Includes 1 print location/)
+  assert.match(list[1].querySelector('img').nextElementSibling.textContent,/Base price\s*\$24.70/)
+  assert.match(list[2].textContent,/Base price unavailable/)
+  assert.match(document.body.textContent,/Each additional location adds \$5.00/)
+  assert.equal(target,undefined)
+  await click(btn('Featured items'))
+  await click(btn('Search garments'))
+  assert.equal(document.querySelector('.featured-results article img').nextElementSibling.querySelector('b').textContent,'$29.47')
+  assert.equal(changes.length,0)
+  console.log('PASS: manager catalog and featured search display formatted base prices below photos before a product is selected.')
   await click(btn('Created products'))
   const cards=[...document.querySelectorAll('.mb-created article')]
   assert.equal(cards.length,3)

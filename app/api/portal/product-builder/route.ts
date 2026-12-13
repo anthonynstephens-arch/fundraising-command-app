@@ -8,7 +8,7 @@ import {revalidateTag} from 'next/cache'
 import {authorizeCampaignManagement} from '@/lib/portal/authorize-campaign'
 import {shopifyGraphQL,clearShopifyAccessToken} from '@/lib/shopify/admin'
 import {collectionGid,syncCollection} from '@/lib/shopify/sync-collection'
-import {STUDIO_ORIGIN,BUILDER_NAMESPACE,requireBuilderId,assetUrl,validateDesign,checkedGarmentProofs,contributionPrice,MACAC_BASE_MULTIPLIER,normalizeCatalogProduct,apparelSizeRank} from '@/lib/portal/product-builder'
+import {STUDIO_ORIGIN,BUILDER_NAMESPACE,requireBuilderId,assetUrl,validateDesign,checkedGarmentProofs,contributionPrice,MACAC_BASE_MULTIPLIER,normalizeCatalogProduct,catalogBasePrice,apparelSizeRank} from '@/lib/portal/product-builder'
 
 export const dynamic='force-dynamic'
 export const maxDuration=120
@@ -190,7 +190,8 @@ export async function GET(request:Request){
     if(q.get('graphics')==='1'){
       const {data,error}=await a.db.from('organization_graphics').select('id,name,url,collection_name').eq('organization_id',q.get('organizationId')!).is('deleted_at',null).order('created_at',{ascending:false}).limit(500)
       if(error)throw error
-      return NextResponse.json({graphics:data||[],featuredProductIds:(await storeFeaturedProducts(a.db,q.get('organizationId')!)).map(p=>p.product_id)},{headers:{'Cache-Control':'no-store'}})
+      return NextResponse.json({graphics:data||[],featuredProductIds:(await storeFeaturedProducts(a.db,q.get('organizationId')!)).map(p=>p.product_id),
+        catalogPricing:{locationFee:fee(),baseMultiplier:MACAC_BASE_MULTIPLIER}},{headers:{'Cache-Control':'no-store'}})
     }
     if(q.get('catalog')==='1'){
       const url=new URL('/api/shopify/collection',STUDIO_ORIGIN)
@@ -200,7 +201,10 @@ export async function GET(request:Request){
       const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(30000)})
       if(!response.ok)throw new Error('Unable to load the Design Studio catalog. Retry search.')
       const data=await response.json()
-      return NextResponse.json({...data,products:(data.products||[]).map(normalizeCatalogProduct)})
+      const locationFee=fee()
+      return NextResponse.json({...data,locationFee,products:(data.products||[]).map((product:any)=>({
+        ...normalizeCatalogProduct(product),basePrice:catalogBasePrice(product,locationFee),
+      }))},{headers:{'Cache-Control':'no-store'}})
     }
     if(q.get('refresh')==='1')clearShopifyAccessToken()
     const scopeData=await shopifyGraphQL(`query BuilderPermissions{currentAppInstallation{accessScopes{handle}}}`)

@@ -57,3 +57,10 @@
 .macac-builder button.mb-outline{background:white;color:#204b81;border:1px solid #bfcfdf}
 .macac-builder button.mb-outline:hover{background:#edf4fc}
 @media(max-width:640px){.mb-created strong{font-size:15px}.mb-store-list span{font-size:12px;padding:5px 8px}.mb-created article button{padding:10px 5px;font-weight:650;font-size:14px}.mb-created img{height:130px}}
+
+.mb-catalog-price{display:grid;gap:3px;padding:10px 12px;border-radius:9px;background:#edf6f3;color:#124c40;line-height:1.25}
+.mb-catalog-price>div{display:flex;align-items:center;justify-content:space-between;gap:3px 8px;flex-wrap:wrap;font-size:13px;font-weight:650}
+.mb-catalog-price b{color:#0d4438;font-size:20px;font-weight:800;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.mb-catalog-price>span,.mb-base-unavailable{color:#435f5b;font-size:12px;line-height:1.4}
+.mb-base-unavailable{background:#f5f7fa;padding:10px;border-radius:9px}
+@media(max-width:600px){.mb-catalog-price{padding:8px}.mb-catalog-price b{font-size:18px}.mb-catalog-price>span{font-size:11px}}

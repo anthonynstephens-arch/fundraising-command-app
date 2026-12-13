@@ -9,6 +9,18 @@ const blanks=load('lib/portal/manakoa-blanks.ts',{})
 assert.equal(helpers.catalogImageUrl('/catalog-cutouts/test.webp'),'https://detroit-design-studio.vercel.app/catalog-cutouts/test.webp')
 assert.equal(helpers.catalogImageUrl('https://cdn.shopify.com/test.jpg'),'https://cdn.shopify.com/test.jpg')
 assert.equal(helpers.catalogImageUrl('javascript:alert(1)'),null)
+const catalogRange=(min,max=min)=>({priceRange:{minVariantPrice:{amount:min,currencyCode:'USD'},maxVariantPrice:{amount:max,currencyCode:'USD'}}})
+const single=helpers.catalogBasePrice(catalogRange('19.70'),5)
+assert.equal(single.base,24.70)
+assert.equal(single.varies,false)
+const mixed=helpers.catalogBasePrice({...catalogRange('24.47','33.95'),cost:11.66},5)
+assert.equal(mixed.base,29.47)
+assert.equal(mixed.varies,true)
+assert.equal(helpers.catalogBasePrice(catalogRange('24.47'),6.25).base,30.72)
+assert.equal(helpers.catalogBasePrice(catalogRange('24.47'),5,2).base,34.47)
+assert.equal(helpers.catalogBasePrice(catalogRange('19.70'),5,2).base,29.70)
+for(const bad of [null,undefined,true,'',' ','N/A','-1',10000])assert.equal(helpers.catalogBasePrice(catalogRange(bad),5),null)
+assert.equal(helpers.catalogBasePrice({priceRange:{minVariantPrice:{amount:'24.47',currencyCode:'CAD'}}},5),null)
 const card=helpers.normalizeCatalogProduct({id:'p',cardImage:{url:'/catalog-cutouts/test.webp'},featuredImage:{url:'https://cdn.shopify.com/test.jpg'}})
 assert.equal(card.cardImage.url,'https://detroit-design-studio.vercel.app/catalog-cutouts/test.webp')
 assert.equal(card.featuredImage.url,'https://cdn.shopify.com/test.jpg')
@@ -91,7 +103,7 @@ const route=load('app/api/portal/product-builder/route.ts',{
   '@/lib/portal/manakoa-blanks':blanks,
   '@/lib/portal/featured-products':{storeFeaturedProducts:async()=>[]},
   '@/lib/artwork/placement':load('lib/artwork/placement.ts',{}),
-  fetch:async url=>{catalogUrl=new URL(url);return {ok:true,json:async()=>({products:[{id:'p',title:'Jacket',cardImage:{url:'/catalog-cutouts/jacket.webp'},featuredImage:{url:'https://cdn.shopify.com/jacket.jpg'}}],categories:[{id:'outerwear'}],vendors:['Nike'],totalCount:1})}},
+  fetch:async url=>{catalogUrl=new URL(url);return {ok:true,json:async()=>({products:[{id:'p',title:'Jacket',...catalogRange('24.47','33.95'),cardImage:{url:'/catalog-cutouts/jacket.webp'},featuredImage:{url:'https://cdn.shopify.com/jacket.jpg'}}],categories:[{id:'outerwear'}],vendors:['Nike'],totalCount:1})}},
   'next/server':{NextResponse:{json:(value,init)=>({value,status:init?.status||200})}},
   '@/lib/portal/authorize-campaign':{authorizeCampaignManagement:async id=>denied||denyFlag&&id==='flag'?{ok:false,status:403,error:'Denied'}:{ok:true,db,campaign:{id,organization_id:'org'},actorId:'manager',canRemoveProducts}},
   '@/lib/shopify/admin':{shopifyGraphQL:gql,stripShopifyGid:value=>value.split('/').pop(),clearShopifyAccessToken:()=>{clears++}},
@@ -124,12 +136,17 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
   authPin={organizationId:'foreign',role:'admin',campaignIds:['campaign']};assert.equal((await campaignAccess.authorizeCampaignManagement('campaign','org')).ok,false)
   authPin=null;authUser={id:'user'};memberRole='viewer';platformAdmin=true;assert.equal((await campaignAccess.authorizeCampaignManagement('campaign','org')).canRemoveProducts,true);platformAdmin=false;memberRole='admin'
   const catalog=await route.GET({url:'https://www.fundraisercommand.com/api/portal/product-builder?organizationId=org&campaignId=campaign&catalog=1&category=outerwear&subcategory=vests&vendor=Nike&query=fleece'});assert.equal(catalog.status,200);assert.equal(catalogUrl.searchParams.get('category'),'outerwear');assert.equal(catalogUrl.searchParams.get('subcategory'),'vests');assert.equal(catalogUrl.searchParams.get('vendor'),'Nike');assert.equal(catalogUrl.searchParams.get('query'),'fleece');assert.equal(catalog.value.products[0].cardImage.url,'https://detroit-design-studio.vercel.app/catalog-cutouts/jacket.webp');assert.equal(catalog.value.totalCount,1)
+  assert.equal(catalog.value.products[0].basePrice.base,helpers.contributionPrice('24.47',1,undefined,catalog.value.locationFee).base)
+  assert.equal(catalog.value.products[0].basePrice.varies,true)
   const check=await route.GET({url:'https://www.fundraisercommand.com/api/portal/product-builder?organizationId=org&campaignId=campaign&refresh=1'});assert.equal(check.status,200);assert.equal(check.value.missingScopes.join(','),'write_products,read_publications,write_publications');assert.equal(clears,1)
   grantedScopes=['write_products','write_publications'];const writable=await route.GET({url:'https://www.fundraisercommand.com/api/portal/product-builder?organizationId=org&campaignId=campaign'});assert.equal(writable.value.missingScopes.length,0,'Write publication scope also permits publication reads');grantedScopes=['read_products']
   denied=true;assert.equal((await send({action:'save'})).status,403);denied=false
   slug='other';assert.equal((await send({action:'save'})).status,403);slug='macac'
   assert.equal((await send({action:'save'},'https://evil.example')).status,403)
   const gallery=await route.GET({url:'https://www.fundraisercommand.com/api/portal/product-builder?organizationId=org&campaignId=campaign&graphics=1'});assert.equal(gallery.value.graphics[0].name,'MACAC Logo')
+  assert.equal(gallery.value.catalogPricing.locationFee,catalog.value.locationFee)
+  assert.equal(gallery.value.catalogPricing.baseMultiplier,helpers.MACAC_BASE_MULTIPLIER)
+  console.log('PASS catalog prices: existing quote formula, one placement, mixed sizes, fee configuration and missing prices.')
   denied=true;assert.equal((await send({action:'save-graphic',url:'https://xdlgfhoirpcivtxlxmec.supabase.co/storage/v1/object/public/design-assets/artwork/logo.png',name:'Logo'})).status,403);denied=false
   assert.equal((await send({action:'save-graphic',url:'https://cdn.shopify.com/foreign.png',name:'Wrong source'})).status,400)
   assert.equal((await send({action:'save-graphic',url:'https://xdlgfhoirpcivtxlxmec.supabase.co/storage/v1/object/public/design-assets/artwork/logo.png',name:'Uploaded logo'})).status,200);assert.equal(graphicSaved.organization_id,'org');assert.equal(graphicSaved.created_by,'manager')
