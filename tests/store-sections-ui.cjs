@@ -25,6 +25,14 @@ function load(file){
  const mod=new Module(file,module);mod.filename=file;mod.paths=Module._nodeModulePaths(path.dirname(file));cache.set(file,mod)
  mod.require=function(name){
   if(name.endsWith('.css'))return {}
+  if(name==='server-only')return {}
+  if(name==='next/cache')return {unstable_cache:fn=>fn}
+  if(name==='react')return {...React,cache:fn=>fn}
+  if(name==='@/lib/public/campaigns')return {getPublicCampaign:async()=>({organization_id:'org',products:[{productId:'123',variants:[{shopifyVariantId:'345'}]}]})}
+  if(name==='@/lib/shopify/admin')return {toShopifyGid:(_,id)=>id,shopifyGraphQL:async()=>({nodes:[shopProduct]})}
+  if(name==='./product-size-guide')return {getProductSizeGuide:()=>null,productDescriptionWithoutSizeGuide:()=>''}
+  if(name==='@/lib/activity/client')return {recordActivity(){}}
+  if(name==='./FeaturedDesignerProducts'||name==='./StoreDesignerArtwork')return {default:()=>null,__esModule:true}
   if(name==='@/components/storefront/BaseStorefront')return {
     useCampaignCart:()=>({count:0}), CartDrawer:()=>null, money:String
   }
@@ -45,6 +53,11 @@ function load(file){
 
 
 
+const shopProduct={id:'123',title:'Sample tee',status:'ACTIVE',options:[{name:'color',values:['Black']}],
+  variants:{nodes:[{id:'345',price:'29',inventoryPolicy:'CONTINUE',image:{url:'stale'},selectedOptions:[{name:'color',value:'Black'}]}]},
+  builderRecord:{value:JSON.stringify({placementUpdatedAt:'today',previews:[
+    {fit:'',color:'Black',url:'new-front',proofImages:{back:'new-back',front:'new-front'}}
+  ]})},images:{nodes:[{url:'stale'}]}}
 const StoreSectionsEditor=load('components/portal/StoreSectionsEditor.tsx').default
 const Club=load('app/stores/play-manakoa/Volleyball.tsx').default
 const products=['Polo','Tee','Hoodie'].map((title,i)=>({title,id:String(100+i),images:[],minPrice:25,maxPrice:25}))
@@ -90,6 +103,64 @@ async function add(title,index){
   await act(async()=>root.render(React.createElement(Club,{campaign:view})))
   assert.equal(document.querySelectorAll('article').length,3)
   assert.equal(document.querySelector('nav[aria-label="Shop by section"]'),null)
+  const Builder=load('components/portal/MacacProductBuilder.tsx').default
+  const exampleRecord={campaignId:'flag',draftId:'draft',pricing:[{sourceVariantId:'v1',base:10,price:20}],pricingVersion:3,
+    design:{shopifyProductId:'source',shopifyVariantId:'v1',garmentColor:'Black',proofImages:{front:'old'}}}
+  const example={id:'hoodie',title:'Shared hoodie',record:exampleRecord,canAdjust:true,status:'ACTIVE',revision:'r1',image:'old',
+    assignedStores:['Volleyball','Flag Football'],liveStores:['Volleyball','Flag Football'],destination:'both'}
+  const goods=[example,{...example,id:'tee',status:'DRAFT',title:'Volleyball tee',assignedStores:['Volleyball'],liveStores:[],destination:'volleyball'},
+    {...example,id:'extra',title:'Cap',assignedStores:[],liveStores:[],destination:''}]
+  const changes=[],sent=[]
+  global.fetch=async (url,opts)=>{
+    if(!opts?.body)return {ok:true,json:async()=>({collections:[],products:url.includes('catalog=1')?[]:goods})}
+    changes.push(JSON.parse(opts.body))
+    return {ok:true,json:async()=>({ok:true,revision:'r2',record:{...exampleRecord,previews:[{url:'new'}]}})}
+  }
+  const editor={postMessage:(data,origin)=>sent.push({data,origin})}
+  let target
+  window.open=url=>{target=new URL(url);return editor}
+  await act(async()=>root.render(React.createElement(Builder,{campaignId:'volleyball',organizationId:'org',storeName:'Play Manakoa'})))
+  await click(btn('Created products'))
+  const cards=[...document.querySelectorAll('.mb-created article')]
+  assert.equal(cards.length,3)
+  assert.deepEqual([...cards[0].querySelectorAll('.mb-store-list span')].map(i=>i.textContent),example.assignedStores)
+  assert.match(cards[1].textContent,/Draft · Assigned storeVolleyball/)
+  assert.match(cards[2].textContent,/No store assigned/)
+  await click(btn('Adjust artwork'))
+  assert.equal(target.pathname,'/design/placement')
+  const nonce=target.searchParams.get('fundraiserNonce')
+  const deliver=async (data,origin=target.origin)=>act(async()=>{
+    const evt=new window.Event('message')
+    Object.assign(evt,{origin,source:editor,data:{nonce,...data}})
+    window.dispatchEvent(evt)
+  })
+  await deliver({type:'fc:placement-ready'},'https://wrong.example')
+  await deliver({type:'fc:placement-ready',nonce:'stale'})
+  assert.equal(sent.length,0)
+  await deliver({type:'fc:placement-ready'})
+  assert.equal(sent[0].origin,target.origin)
+  assert.equal(sent[0].data.views.length,1)
+  await deliver({type:'fc:placement-save',designId:'revision',layouts:[],productId:'wrong-product'})
+  assert.equal(changes.length,1)
+  assert.equal(changes[0].action,'update-placement')
+  assert.equal(changes[0].campaignId,'flag')
+  assert.equal(changes[0].productId,'hoodie')
+  assert.equal(changes[0].revision,'r1')
+  assert.equal(cards[0].querySelector('img').getAttribute('src'),'new')
+  assert.equal(cards[1].querySelector('img').getAttribute('src'),'old')
+  assert.equal(sent.at(-1).data.ok,true)
+  await deliver({type:'fc:placement-save',layouts:[]})
+  assert.equal(changes.length,1)
+  await click(btn('Review product'))
+  assert.equal(document.querySelector('.mb-fields select').value,'both')
+  console.log('PASS: created product badges, popup handoff, same-product artwork revision, card refresh and both club selection.')
+  const {getCampaignStorefront}=load('lib/public/storefront.ts')
+  for(const slug of ['manakoa-volleyball','manakoa-flag-football']){
+    const shop=await getCampaignStorefront(slug)
+    assert.deepEqual(shop.products[0].images.map(i=>i.url),['new-front','new-back'])
+    assert.equal(shop.products[0].variants[0].image.url,'new-front')
+  }
+  console.log('PASS: both stores show the updated cover and back for a legacy lowercase color without a Fit option.')
   await act(()=>root.unmount())
   console.log('PASS: create sections, select items, reorder, save, discard, jump links and fallback grid.')
 })().catch(e=>{console.error(e);process.exitCode=1})

@@ -58,10 +58,10 @@ function fallbackProducts(campaign:any):StoreProduct[]{
 }
 
 // Share catalog reads across page visits; checkout still validates live pricing.
-const getStoreProducts = unstable_cache(
+const getStoreProducts = (organizationId:string) => unstable_cache(
   async (ids:string[]) => shopifyGraphQL<{nodes:Array<ShopifyProduct|null>}>(productQuery,{ids}),
-  ["public-store-products-v3"],
-  {revalidate:30},
+  ["public-store-products-v4",organizationId],
+  {revalidate:30,tags:['builder-proofs-'+organizationId]},
 )
 
 // Metadata and the page share one request instead of loading everything twice.
@@ -72,7 +72,7 @@ export const getCampaignStorefront = cache(async (slug:string)=>{
 
   try{
     const ids=campaign.products.map((product:any)=>toShopifyGid("Product",product.productId)).filter(Boolean) as string[]
-    const data=await getStoreProducts(ids)
+    const data=await getStoreProducts(campaign.organization_id)(ids)
     const assignedVariants=new Set(campaign.products.flatMap((product:any)=>product.variants.map((variant:any)=>String(variant.shopifyVariantId))))
     const products=(data.nodes||[]).filter((node):node is ShopifyProduct=>!!node&&node.status==="ACTIVE").map(product=>{
       const assigned=product.variants.nodes.filter(variant=>assignedVariants.has(numericId(variant.id)))
@@ -82,11 +82,13 @@ export const getCampaignStorefront = cache(async (slug:string)=>{
         try{
           const record=JSON.parse(product.builderRecord.value)
           for(const proof of record.previews||[]){
-            const label=product.title+" · "+proof.fit+" in "+proof.color
+            const label=product.title+" · "+[proof.fit,proof.color].filter(Boolean).join(" in ")
             const views:StoreImage[]=Object.entries(proof.proofImages||{}).flatMap(([side,url])=>
               typeof url==='string' ? [{url,altText:label+" — "+side.replace(/([A-Z])/g,' $1').toLowerCase(),width:null,height:null}] : [])
             const primary=views.find(view=>view.url===proof.url)
-            proofs.set(JSON.stringify([proof.fit,proof.color]),primary?{...primary,views}:{url:proof.url,altText:label,width:null,height:null})
+            const image=primary?{...primary,views:[primary,...views.filter(v=>v!==primary)]}:{url:proof.url,altText:label,width:null,height:null}
+            proofs.set(JSON.stringify([proof.fit||'',proof.color]),image)
+            if(record.placementUpdatedAt && primary && proof.url===record.previews[0].url)cover=image
           }
           if(product.options.some(o=>o.name==="Color" && o.values.length>1)){
             const fallback=manakoaPreviewMap(slug,campaign.organization_id,record,assigned.filter(v=>!v.image))
@@ -103,7 +105,9 @@ export const getCampaignStorefront = cache(async (slug:string)=>{
         }catch{ /* Keep the existing gallery if the listing has no valid previews. */ }
       }
       const variants=assigned.map(variant=>{
-        const proof=proofs.get(JSON.stringify(["Fit","Color"].map(name=>variant.selectedOptions.find(option=>option.name===name)?.value)))
+        const fit=variant.selectedOptions.find(o=>/^fit$/i.test(o.name))?.value||''
+        const color=variant.selectedOptions.find(o=>/^colou?r$/i.test(o.name))?.value
+        const proof=proofs.get(JSON.stringify([fit,color]))
         return {
           id:numericId(variant.id),title:variant.title,price:Number(variant.price),
           available:variant.inventoryPolicy==="CONTINUE"||variant.inventoryQuantity===null||variant.inventoryQuantity>0,
@@ -111,7 +115,7 @@ export const getCampaignStorefront = cache(async (slug:string)=>{
         }
       })
       const gallery=product.images.nodes.length?product.images.nodes:(product.featuredImage?[product.featuredImage]:[])
-      const images=cover?[cover,...gallery.slice(1)]:gallery
+      const images=cover?.views || (cover?[cover,...gallery.slice(1)]:gallery)
       const prices=variants.map(variant=>variant.price)
       const sizeGuide=getProductSizeGuide(product.descriptionHtml || "")
       return {id:numericId(product.id),handle:product.handle,title:product.title,vendor:product.vendor,description:productDescriptionWithoutSizeGuide(product.description,sizeGuide),sizeGuide,images,

@@ -1,8 +1,10 @@
+import {storeAssignment,revisePlacement,type Club,type Listing} from '@/lib/portal/saved-products'
 import {storeFeaturedProducts} from '@/lib/portal/featured-products'
 import {suggestedPlacement} from '@/lib/artwork/placement'
 import {productBuilderBrand} from '@/lib/branding/product-builder'
 import {manakoaBlankQuery,manakoaSourcing} from '@/lib/portal/manakoa-blanks'
 import {NextResponse} from 'next/server'
+import {revalidateTag} from 'next/cache'
 import {authorizeCampaignManagement} from '@/lib/portal/authorize-campaign'
 import {shopifyGraphQL,clearShopifyAccessToken} from '@/lib/shopify/admin'
 import {collectionGid,syncCollection} from '@/lib/shopify/sync-collection'
@@ -11,7 +13,7 @@ import {STUDIO_ORIGIN,BUILDER_NAMESPACE,requireBuilderId,assetUrl,validateDesign
 export const dynamic='force-dynamic'
 export const maxDuration=120
 const fee=()=>Number(process.env.CUSTOMIZER_DECORATION_LOCATION_FEE||5)
-const queryDraft=`query BuilderDraft($query:String!){ products(first:30,query:$query,sortKey:CREATED_AT,reverse:true){nodes{id title handle status featuredImage{url} metafield(namespace:"fundraiser_builder",key:"record"){value}}}}`
+const queryDraft=`query BuilderDraft($query:String!,$after:String){ products(first:20,after:$after,query:$query,sortKey:CREATED_AT,reverse:true){pageInfo{hasNextPage endCursor} nodes{id title handle status featuredMedia{preview{image{url}}} metafield(namespace:"fundraiser_builder",key:"record"){value compareDigest}}}}`
 const setProduct=`mutation BuilderProduct($input:ProductSetInput!,$identifier:ProductSetIdentifiers!){productSet(input:$input,identifier:$identifier,synchronous:true){product{id handle status} userErrors{field message}}}`
 const updateProduct=`mutation BuilderActivate($product:ProductUpdateInput!){productUpdate(product:$product){product{id status} userErrors{field message}}}`
 const publishProduct=`mutation BuilderPublish($id:ID!,$input:[PublicationInput!]!){publishablePublish(id:$id,input:$input){userErrors{field message}}}`
@@ -64,6 +66,72 @@ async function assignProduct(productId:string,collectionId:string){
 
 function savedDestinations(record:any):PublishDestination[] {
   return record.destinations || [{campaignId:record.campaignId,collectionId:record.collectionId}]
+}
+
+async function clubCatalog(a:BuilderAccess) {
+  const clubs:Club[]=[]
+  const managers=new Map([[a.campaign.id,a.canRemoveProducts===true]])
+  if(a.brand.slug!=='play-manakoa')return {clubs,managers}
+  for(const slug of ['manakoa-volleyball','manakoa-flag-football']){
+    const {data,error}=await a.db.from('campaigns').select('id,name,slug')
+      .eq('organization_id',a.campaign.organization_id).eq('slug',slug).maybeSingle()
+    if(error)throw error
+    if(!data)continue
+    const links=await a.db.from('campaign_shopify_collections').select('shopify_collection_id').eq('campaign_id',data.id)
+    if(links.error)throw links.error
+    clubs.push({id:data.id,name:data.name,slug,collections:(links.data||[]).map(link=>String(link.shopify_collection_id).split('/').pop()!)})
+    if(!managers.has(data.id)){
+      const auth=await authorizeCampaignManagement(data.id,a.campaign.organization_id)
+      if(auth.ok)managers.set(data.id,auth.canRemoveProducts===true)
+    }
+  }
+  return {clubs,managers}
+}
+
+async function liveListings(a:BuilderAccess,clubs:Club[],ids:string[]) {
+  const rows:Listing[]=[]
+  if(!clubs.length)return rows
+  // Include a listing just once even when the product has many sizes.
+  for(let i=0;i<ids.length;i+=40){
+    const batch=ids.slice(i,i+40).map(id=>id.split('/').pop()!)
+    for(let offset=0;;offset+=500){
+      const {data,error}=await a.db.from('campaign_products').select('campaign_id,shopify_product_id')
+        .in('campaign_id',clubs.map(c=>c.id)).in('shopify_product_id',batch).eq('is_active',true)
+        .order('id').range(offset,offset+499)
+      if(error)throw error
+      rows.push(...(data||[]))
+      if(!data || data.length<500)break
+    }
+  }
+  return rows
+}
+
+async function createdProducts(a:BuilderAccess){
+  const {clubs,managers}=await clubCatalog(a)
+  const products=new Map<string,any>()
+  const tags=[...managers.keys()].map(id=>'tag:fc-builder-'+id).join(' OR ')
+  const query='('+tags+') AND (status:active OR status:draft)'
+  let after:string|undefined
+  do {
+    const result=await shopifyGraphQL(queryDraft,{query,after})
+    for(const p of result.products.nodes){
+      if(!['ACTIVE','DRAFT'].includes(p.status))continue
+      const record=JSON.parse(p.metafield?.value||'{}')
+      if(!managers.has(record.campaignId)||record.organizationId!==a.campaign.organization_id)continue
+      products.set(p.id,{id:p.id,title:p.title,handle:p.handle,status:p.status,record,revision:p.metafield.compareDigest,
+        image:record.placementUpdatedAt?record.previews[0].url:p.featuredMedia?.preview?.image?.url,canRemove:managers.get(record.campaignId)})
+    }
+    const page=result.products.pageInfo
+    if(!page?.hasNextPage)break
+    if(!page.endCursor||page.endCursor===after)throw Error('Could not finish loading created products.')
+    after=page.endCursor
+  }while(after)
+  const rows=await liveListings(a,clubs,[...products.keys()])
+  return [...products.values()].map(p=>{
+    if(!clubs.length)return {...p,assignedStores:[a.campaign.name||a.brand.name],liveStores:p.status==='ACTIVE'?[a.campaign.name||a.brand.name]:[],canAdjust:true}
+    const {campaignIds,...assignment}=storeAssignment(p,p.record,clubs,rows)
+    return {...p,...assignment,canAdjust:campaignIds.every(id=>managers.has(id))}
+  })
 }
 
 async function getDraft(handle:string,campaignId:string){
@@ -140,8 +208,8 @@ export async function GET(request:Request){
     const missingScopes=['write_products','read_publications','write_publications'].filter(s=>!scopes.has(s)&&!(s==='read_publications'&&scopes.has('write_publications')))
     const {data:collections,error:collectionError}=await a.db.from('campaign_shopify_collections').select('shopify_collection_id,title').eq('campaign_id',a.campaign.id)
     if(collectionError)throw collectionError
-    const result=await shopifyGraphQL(queryDraft,{query:`tag:fc-builder-${a.campaign.id} AND (status:active OR status:draft)`})
-    return NextResponse.json({canRemoveProducts:a.canRemoveProducts===true,missingScopes,collections:collections||[],products:result.products.nodes.filter((p:any)=>p.status!=='ARCHIVED').map((p:any)=>({id:p.id,title:p.title,handle:p.handle,status:p.status,image:p.featuredImage?.url,record:JSON.parse(p.metafield?.value||'{}')})),locationFee:fee()},{headers:{'Cache-Control':'no-store'}})
+    const products=await createdProducts(a)
+    return NextResponse.json({canRemoveProducts:a.canRemoveProducts===true,missingScopes,collections:collections||[],products,locationFee:fee()},{headers:{'Cache-Control':'no-store'}})
   }catch(e){console.error('Product builder read failed',e);return NextResponse.json({error:'Unable to load the product builder. Check Shopify product permissions and try again.'},{status:400})}
 }
 export async function POST(request:Request){
@@ -212,6 +280,30 @@ export async function POST(request:Request){
       return NextResponse.json({ok:true,productId:existing.id,status:'ARCHIVED'})
     }
     if(existing?.status==='ARCHIVED')return NextResponse.json({error:'This product has been removed from the store.'},{status:409})
+    if(body.action==='update-placement'){
+      if(!existing || existing.id!==body.productId || existing.record.organizationId!==body.organizationId ||
+         existing.record.draftId!==id || !['ACTIVE','DRAFT'].includes(existing.status))
+        return NextResponse.json({error:'Choose a saved product in this store.'},{status:404})
+      if(!existing.metafield.compareDigest || body.revision!==existing.metafield.compareDigest || body.status!==existing.status)
+        return NextResponse.json({error:'The product changed. Reload Created products before updating the artwork.'},{status:409})
+      const {clubs,managers}=await clubCatalog(a)
+      const rows=await liveListings(a,clubs,[existing.id])
+      const assignment=storeAssignment(existing,existing.record,clubs,rows)
+      if(assignment.campaignIds.some(id=>!managers.has(id)))
+        return NextResponse.json({error:'You need permission to edit this product in every assigned store.'},{status:403})
+      if(clubs.length && JSON.stringify(assignment.assignedStores)!==JSON.stringify(body.stores))
+        return NextResponse.json({error:'Store assignments changed. Reopen this product before saving.'},{status:409})
+      const record=revisePlacement(existing.record,body,a.actorId)
+      const updated=await shopifyGraphQL(`mutation BuilderPlacement($fields:[MetafieldsSetInput!]!){
+        metafieldsSet(metafields:$fields){metafields{compareDigest} userErrors{field message code}}
+      }`,{fields:[{ownerId:existing.id,namespace:BUILDER_NAMESPACE,key:'record',type:'json',
+        compareDigest:existing.metafield.compareDigest,value:JSON.stringify(record)}]})
+      const result=errors(updated.metafieldsSet)
+      const revision=result?.metafields?.[0]?.compareDigest
+      if(!revision)throw Error('Shopify did not confirm this update. Reload Created products before retrying.')
+      revalidateTag('builder-proofs-'+body.organizationId,{expire:0})
+      return NextResponse.json({ok:true,productId:existing.id,record,revision})
+    }
     if(body.action==='update-destination'){
       if(a.brand.slug!=='play-manakoa'||!existing||existing.record.organizationId!==body.organizationId){
         return NextResponse.json({error:'Choose a saved Manakoa product.'},{status:404})

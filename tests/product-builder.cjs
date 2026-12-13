@@ -24,11 +24,22 @@ let denied=false,slug='macac',existing=null,savedInput=null,syncs=0,ruleUpdate=n
 let canRemoveProducts=true,removalWrites=[],archiveCalls=0,cleanupFailure=false
 const collection='gid://shopify/Collection/99'
 let syncedCampaigns=[],denyFlag=false
-function dbQuery(table){let update,deleted=false;const filters={};const q={select:()=>q,eq:(key,value)=>{filters[key]=value;graphicFilters.push([key,value]);return q},is:(key,value)=>{graphicFilters.push([key,value]);return q},order:()=>q,limit:()=>q,delete:()=>{deleted=true;return q},upsert:value=>{graphicSaved=value;return q},single:async()=>({data:{slug},error:null}),maybeSingle:async()=>{if(update)graphicUpdate=update;return {data:table==='campaigns'?{id:filters.slug==='manakoa-flag-football'?'flag':'campaign'}:missingGraphic?null:{slug},error:null}},update:value=>{update=value;return q},then:resolve=>{if(update)ruleUpdate=update;if(update||deleted)removalWrites.push({table,update,deleted,filters:[...graphicFilters]});if(cleanupFailure&&table==='campaign_products')return resolve({data:null,error:{message:'Database unavailable'}});resolve({data:table==='campaign_shopify_collections'?[{shopify_collection_id:filters.campaign_id==='flag'?'100':'99',title:'Collection'}]:table==='organization_graphics'?[{id:'g',name:'MACAC Logo',url:'https://xdlgfhoirpcivtxlxmec.supabase.co/storage/v1/object/public/design-assets/artwork/logo.png'}]:[],error:null})}};return q}
+let liveListings=[]
+function dbQuery(table){let update,deleted=false;const filters={};const q={select:()=>q,in:()=>q,range:()=>q,eq:(key,value)=>{filters[key]=value;graphicFilters.push([key,value]);return q},is:(key,value)=>{graphicFilters.push([key,value]);return q},order:()=>q,limit:()=>q,delete:()=>{deleted=true;return q},upsert:value=>{graphicSaved=value;return q},single:async()=>({data:{slug},error:null}),maybeSingle:async()=>{if(update)graphicUpdate=update;return {data:table==='campaigns'?{id:filters.slug==='manakoa-flag-football'?'flag':'campaign'}:missingGraphic?null:{slug},error:null}},update:value=>{update=value;return q},then:resolve=>{if(update)ruleUpdate=update;if(update||deleted)removalWrites.push({table,update,deleted,filters:[...graphicFilters]});if(cleanupFailure&&table==='campaign_products')return resolve({data:null,error:{message:'Database unavailable'}});resolve({data:table==='campaign_products'?liveListings:table==='campaign_shopify_collections'?[{shopify_collection_id:filters.campaign_id==='flag'?'100':'99',title:'Collection'}]:table==='organization_graphics'?[{id:'g',name:'MACAC Logo',url:'https://xdlgfhoirpcivtxlxmec.supabase.co/storage/v1/object/public/design-assets/artwork/logo.png'}]:[],error:null})}};return q}
 let graphicFilters=[],graphicUpdate=null,missingGraphic=false
 const db={from:dbQuery}
 let changedSku=false,priceWrite=null
+let placementsWritten=0
 async function gql(query,variables){
+  if(query.includes('mutation BuilderPlacement')){
+    const [field]=variables.fields
+    assert.equal(field.ownerId,existing.id)
+    assert.equal(field.key,'record')
+    assert.equal(field.compareDigest,existing.metafield.compareDigest)
+    placementsWritten++
+    existing.metafield={value:field.value,compareDigest:'saved-'+placementsWritten}
+    return {metafieldsSet:{metafields:[existing.metafield],userErrors:[]}}
+  }
   if(query.includes('ManakoaBlanks'))return {nodes:variables.ids.slice().reverse().map(id=>{
     const n=id.split('/').pop(),youth=n==='21',women=n==='31'
     const product={id:'gid://shopify/Product/'+(youth?2:women?3:1),vendor:youth?'Gildan':'Nike',title:'Catalog Tee',
@@ -75,6 +86,8 @@ async function gql(query,variables){
   throw new Error('Unexpected query: '+query)
 }
 const route=load('app/api/portal/product-builder/route.ts',{
+  '@/lib/portal/saved-products':load('lib/portal/saved-products.ts',{}),
+  'next/cache':{revalidateTag:(tag,options)=>{assert.equal(tag,'builder-proofs-org');assert.equal(options.expire,0)}},
   '@/lib/portal/manakoa-blanks':blanks,
   '@/lib/portal/featured-products':{storeFeaturedProducts:async()=>[]},
   '@/lib/artwork/placement':load('lib/artwork/placement.ts',{}),
@@ -278,5 +291,58 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
   assert.ok(removalWrites.some(write=>write.update?.is_active===false&&write.filters.some(([key,value])=>key==='campaign_id'&&value==='campaign')))
   existing=null;denyFlag=true
   assert.equal((await send({action:'save',storeDestination:'both'})).status,400)
+  denyFlag=false
+  {
+  const updatedArt={type:'Image',left:300,top:250,scaleX:0.5,scaleY:0.5,src:'https://example.com/our-art.png'}
+  const print={decorationMethod:'Printing',objects:[updatedArt]}
+  const original={...design,placements:{front:print},garments:[]}
+  const proof='https://xdlgfhoirpcivtxlxmec.supabase.co/storage/v1/object/public/design-assets/proof/2026-12-13/123456-ab.png'
+  const input={action:'update-placement',status:'DRAFT',stores:['Volleyball','Flag Football'],revision:'original',designId:'DD-20261213-ABCDEF01',
+    productId:'gid://shopify/Product/100',layouts:[{confirmed:true,fit:'',color:'Black',productId:design.shopifyProductId,variantId:design.shopifyVariantId,
+      proofImages:{front:proof},placements:{front:{...print,objects:[{...updatedArt,left:310}]}},printDimensions:{front:{widthIn:7,heightIn:5}}}]}
+  assert.equal((await send({action:'save',design:original,storeDestination:'both'})).status,200)
+  existing.metafield.compareDigest='original'
+  const originalRecord=JSON.parse(existing.metafield.value)
+  const list=async()=>route.GET({url:'https://www.fundraisercommand.com/api/portal/product-builder?organizationId=org&campaignId=campaign'})
+  const draftList=await list()
+  assert.equal(draftList.status,200)
+  assert.equal(draftList.value.products[0].assignedStores.join(','),'Volleyball,Flag Football')
+  assert.equal(draftList.value.products[0].liveStores.length,0)
+  denyFlag=true
+  assert.equal((await list()).value.products[0].canAdjust,false)
+  assert.equal((await send(input)).status,403)
+  denyFlag=false
+  assert.equal((await send({...input,layouts:[]})).status,400)
+  assert.equal((await send({...input,productId:'other'})).status,404)
+  assert.equal((await send({...input,stores:['Volleyball']})).status,409)
+  assert.equal((await send({...input,revision:'old'})).status,409)
+  const wrong=structuredClone(input)
+  wrong.layouts[0].placements.front.objects[0].src='https://example.com/other-art.png'
+  assert.equal((await send(wrong)).status,400)
+  assert.equal(placementsWritten,0)
+  const revised=await send(input)
+  assert.equal(revised.status,200,JSON.stringify(revised.value).slice(0,150))
+  assert.equal(placementsWritten,1)
+  assert.equal(existing.status,'DRAFT')
+  const record=JSON.parse(existing.metafield.value)
+  assert.equal(record.design.placements.front.objects[0].left,310)
+  assert.equal(record.previews[0].url,proof)
+  for(const key of ['pricing','collectionId','destinations','storeDestination','draftId','campaignId','organizationId'])assert.deepEqual(record[key],originalRecord[key])
+  assert.equal((await send(input)).status,409)
+  existing.status='ACTIVE'
+  liveListings=[{campaign_id:'campaign',shopify_product_id:'100'},{campaign_id:'flag',shopify_product_id:'100'}]
+  const activeProduct=(await list()).value.products[0]
+  assert.equal(activeProduct.liveStores.join(','),'Volleyball,Flag Football')
+  assert.equal(activeProduct.image,proof)
+  const again=structuredClone(input)
+  again.status='ACTIVE';again.revision='saved-1';again.designId='DD-20261213-ABCDEF02'
+  again.layouts[0].placements.front.objects[0].top=280
+  assert.equal((await send(again)).status,400,'A moved graphic requires its new proof')
+  again.layouts[0].proofImages.front=proof.replace('123456','123457')
+  assert.equal((await send(again)).status,200)
+  assert.equal(existing.status,'ACTIVE')
+  assert.equal(placementsWritten,2)
+  console.log('PASS placement revisions: both clubs, draft, active, shared permissions, stale edits, original source, same product and pricing.')
+  }
   console.log('PASS product builder: manager/tenant/origin gates, live quote pricing, selected color and size upcharges, draft isolation, production assets, idempotent saves, publication sync and donations.')
 })().catch(e=>{console.error(e);process.exitCode=1})
