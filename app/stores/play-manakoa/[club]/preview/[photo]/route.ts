@@ -2,7 +2,7 @@ import {unstable_cache} from 'next/cache'
 import sharp from 'sharp'
 import {createAdminClient} from '@/lib/supabase/admin'
 import {storeAllowed} from '@/lib/public/store-password'
-import {manakoaArtwork,manakoaSource,type PreviewRecord} from '@/lib/public/manakoa-preview'
+import {manakoaArtwork,manakoaSource,frontPlacement,type PreviewRecord} from '@/lib/public/manakoa-preview'
 import {shopifyGraphQL,toShopifyGid} from '@/lib/shopify/admin'
 
 export const runtime='nodejs'
@@ -67,6 +67,30 @@ const assignments=unstable_cache(async (club:string)=>{
   return {organizationId:String(campaign.organization_id),products}
 },['manakoa-preview-assignments-v1'],{revalidate:30})
 
+const flatFronts=unstable_cache(async (id:string)=>{
+  type Page={product:{media:{nodes:{image?:{url:string}}[];pageInfo:{hasNextPage:boolean;endCursor:string|null}}}|null}
+  const fronts:Record<string,string>={}
+  let after:string|null=null
+  do {
+    const page:Page=await shopifyGraphQL<Page>(`query ManakoaHoodieFronts($id:ID!,$after:String){
+  product(id:$id){
+    media(first:100,after:$after){
+      nodes{...on MediaImage{image{url}}}
+      pageInfo{hasNextPage endCursor}
+    }
+  }
+}`,{id,after})
+    const media=page.product?.media
+    if(!media)break
+    for(const {image} of media.nodes){
+      const color=image?.url.match(/\/SF500_([a-z0-9_-]+)_flat_front\.jpg(?:\?|$)/i)?.[1]
+      if(color && image)fronts[color.toLowerCase().replace(/[^a-z0-9]/g,'')]=image.url
+    }
+    after=media.pageInfo.hasNextPage ? media.pageInfo.endCursor : null
+  }while(after)
+  return fronts
+},['manakoa-sf500-flats-v1'],{revalidate:86400})
+
 const previewSource=unstable_cache(async (id:string,productId:string,organizationId:string)=>{
   const {productVariant:v}=await shopifyGraphQL<{productVariant:Variant|null}>(query,{id:toShopifyGid('ProductVariant',id)})
   const record=v?.product.record?.jsonValue, blank=v?.blank?.reference
@@ -74,20 +98,27 @@ const previewSource=unstable_cache(async (id:string,productId:string,organizatio
     !record || !blank) return null
   const art=manakoaArtwork(record,organizationId), source=manakoaSource(record,v)
   const color=blank.selectedOptions.find(o=>/^colou?r$/i.test(o.name))?.value
-  const photo=blank.media.nodes[0]?.preview?.image?.url
   if (!art || !source || source.variantId!==blank.id || source.productId!==blank.product.id ||
-    source.color!==color || !photo?.startsWith('https://cdn.shopify.com/s/files/')) return null
+    source.color!==color) return null
+  const photo=source.flatStyle==='SF500'
+    ? (await flatFronts(blank.product.id))[color.toLowerCase().replace(/[^a-z0-9]/g,'')]
+    : blank.media.nodes[0]?.preview?.image?.url
+  if (!photo?.startsWith('https://cdn.shopify.com/s/files/')) return null
 
-  return {photo,art,revision:String(Date.parse(record.updatedAt))}
-},['manakoa-preview-source-v1'],{revalidate:60})
+  return {photo,art,style:source.flatStyle,revision:String(Date.parse(record.updatedAt))}
+},['manakoa-preview-source-v2'],{revalidate:60})
 
-const render=unstable_cache(async (photo:string,art:NonNullable<ReturnType<typeof manakoaArtwork>>)=>{
+const render=unstable_cache(async (photo:string,art:NonNullable<ReturnType<typeof manakoaArtwork>>,style?:string)=>{
   const [garment,logo]=await Promise.all([readImage(photo),print(art.url,art.width,art.height)])
-  const preview=await sharp(garment,{limitInputPixels:30_000_000}).resize(1200,1440,{fit:'contain',background:'#fff'})
-    .composite([{input:Buffer.from(logo,'base64'),left:art.left,top:art.top}])
+  const original=sharp(garment,{limitInputPixels:30_000_000})
+  const front=style
+    ? await original.trim({background:'#fff',threshold:5}).resize(1080,1296,{fit:'contain',background:'#fff'}).png().toBuffer()
+    : await original.resize(1200,1440,{fit:'contain',background:'#fff'}).png().toBuffer()
+  const preview=await sharp({create:{width:1200,height:1440,channels:3,background:'#fff'}})
+    .composite([{input:front,gravity:'center'},{input:Buffer.from(logo,'base64'),...frontPlacement(style,art)}])
     .webp({quality:88}).toBuffer()
   return preview.toString('base64')
-},['manakoa-front-preview-v2'],{revalidate:86400})
+},['manakoa-front-preview-v3'],{revalidate:86400})
 
 export async function GET(_request:Request,{params}:{params:Promise<{club:string;photo:string}>}) {
   const {club,photo}=await params
@@ -100,7 +131,7 @@ export async function GET(_request:Request,{params}:{params:Promise<{club:string
     if (!clubProducts?.products[id] || !await storeAllowed(clubProducts.organizationId)) return missing()
     const source=await previewSource(id,clubProducts.products[id],clubProducts.organizationId)
     if (!source || source.revision!==revision) return missing()
-    const preview=await render(source.photo,source.art)
+    const preview=await render(source.photo,source.art,source.style)
     return new Response(new Uint8Array(Buffer.from(preview,'base64')),{
       headers:{'Content-Type':'image/webp','Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'}
     })

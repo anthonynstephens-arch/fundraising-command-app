@@ -21,7 +21,7 @@ assert.ok(checkout.includes('variantIds.map(id=>`${id}:${consolidated.get(id)}`)
 
 console.log('PASS: storefront variants, campaign-scoped cart, inventory validation, and Shopify handoff are wired.')
 
-const {manakoaArtwork,manakoaPreviewMap}=require('../lib/public/manakoa-preview.ts')
+const {manakoaArtwork,manakoaPreviewMap,frontPlacement}=require('../lib/public/manakoa-preview.ts')
 const print={
   type:'Image',originX:'center',originY:'center',visible:true,opacity:1,
   ddUrl:'https://cuzxnryslupnrlasntxl.supabase.co/storage/v1/object/public/store-designer-artwork/org/ab-08.png',
@@ -49,6 +49,18 @@ assert.notEqual(previews.get('["Unisex","Charcoal"]'),previews.get('["Youth","Ch
 assert.equal(manakoaPreviewMap('another-store','org',record,variants).size,0)
 assert.equal(manakoaPreviewMap('manakoa-volleyball','other',record,variants).size,0)
 assert.deepEqual(manakoaArtwork(record,'org'),{url:print.ddUrl,width:300,height:120,left:490,top:490})
+record.design.garments[0].title='Hooded Sweatshirt SF500'
+record.design.garments[1].title='Youth Hooded Sweatshirt SF500B'
+const fronts=manakoaPreviewMap('manakoa-volleyball','org',record,variants)
+assert.equal(fronts.size,4,'The default black hoodie must also use a straight-on photo')
+assert.ok([...fronts.values()].every(url=>url.endsWith('?view=flat-v1')))
+const art=manakoaArtwork(record,'org')
+const adult=frontPlacement('SF500',art), youth=frontPlacement('SF500B',art)
+assert.equal(adult.left+art.width/2,600)
+assert.equal(youth.left+art.width/2,600)
+assert.ok(youth.top<adult.top,'The folded youth hood leaves a higher chest area')
+assert.deepEqual(frontPlacement(undefined,art),{left:490,top:490})
+assert.equal(art.left,490,'Only the preview is recentered')
 print.angle=45
 assert.equal(manakoaPreviewMap('manakoa-flag-football','org',record,variants).size,0)
 print.angle=0

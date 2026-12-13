@@ -13,7 +13,10 @@ function Detail({product,campaign,onClose,onAdd,club}:{product:StoreProduct;camp
   const [quantity,setQuantity]=useState(1)
   const [message,setMessage]=useState('')
   const variant=findVariant(product,selected)
-  const preview=variant?.image||selectedColorImage(product,selected)
+  const fitCover=selected.Fit && !selected.Color && product.images[0]?.replacesFront
+    ? product.variants.find(v=>v.available && v.image?.replacesFront &&
+      v.selectedOptions.some(o=>o.name==='Fit' && o.value===selected.Fit))?.image : undefined
+  const preview=variant?.image||selectedColorImage(product,selected)||fitCover
   const fit=selected.Fit || product.options.find(o=>o.name==='Fit')?.values[0]
   useEffect(()=>{
     // Only warm the open product's current fit, never the whole collection.

@@ -77,6 +77,7 @@ export const getCampaignStorefront = cache(async (slug:string)=>{
     const products=(data.nodes||[]).filter((node):node is ShopifyProduct=>!!node&&node.status==="ACTIVE").map(product=>{
       const assigned=product.variants.nodes.filter(variant=>assignedVariants.has(numericId(variant.id)))
       const proofs=new Map<string,StoreImage>()
+      let cover:StoreImage|undefined
       if(product.builderRecord?.value){
         try{
           const record=JSON.parse(product.builderRecord.value)
@@ -90,6 +91,10 @@ export const getCampaignStorefront = cache(async (slug:string)=>{
               const [fit,color]=JSON.parse(key)
               proofs.set(key,{url,altText:product.title+" · "+fit+" in "+color+" — front",width:1200,height:1440,replacesFront:true})
             }
+            const design=record.design
+            const primary=design?.garments?.find((g:{productId:string})=>g.productId===design.shopifyProductId)
+            const defaultProof=proofs.get(JSON.stringify([primary?.fit,design?.garmentColor]))
+            if(defaultProof?.replacesFront)cover=defaultProof
           }
         }catch{ /* Keep the existing gallery if the listing has no valid previews. */ }
       }
@@ -101,7 +106,8 @@ export const getCampaignStorefront = cache(async (slug:string)=>{
           selectedOptions:variant.selectedOptions,image:proof?.replacesFront ? variant.image||proof : proof||variant.image,
         }
       })
-      const images=product.images.nodes.length?product.images.nodes:(product.featuredImage?[product.featuredImage]:[])
+      const gallery=product.images.nodes.length?product.images.nodes:(product.featuredImage?[product.featuredImage]:[])
+      const images=cover?[cover,...gallery.slice(1)]:gallery
       const prices=variants.map(variant=>variant.price)
       const sizeGuide=getProductSizeGuide(product.descriptionHtml || "")
       return {id:numericId(product.id),handle:product.handle,title:product.title,vendor:product.vendor,description:productDescriptionWithoutSizeGuide(product.description,sizeGuide),sizeGuide,images,

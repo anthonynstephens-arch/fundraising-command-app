@@ -10,10 +10,11 @@ type Print = {
 }
 export type PreviewRecord = {
   updatedAt:string;organizationId:string
+  previews?:unknown[]
   pricing?:{title:string;sourceVariantId:string;sourceProductId:string}[]
   design?:{
     shopifyProductId:string;garmentColor:string
-    garments?:{fit:string;productId:string;colors:string[]}[]
+    garments?:{fit:string;title?:string;productId:string;colors:string[]}[]
     placements?:{front?:{canvas:{width:number;height:number};objects:Print[]}}
   }
 }
@@ -42,9 +43,24 @@ export function manakoaSource(record:PreviewRecord, variant:Variant) {
   const garment=design?.garments?.find(g=>g.fit===fit)
   const row=record.pricing?.find(r=>r.title===variant.title)
   if (!design || !fit || !color || !garment?.colors?.includes(color) || !row?.sourceVariantId ||
-    garment.productId!==row.sourceProductId ||
-    (garment.productId===design.shopifyProductId && color===design.garmentColor)) return
-  return {fit,color,productId:row.sourceProductId,variantId:row.sourceVariantId}
+    garment.productId!==row.sourceProductId) return
+  const style=garment.title?.match(/\b(SF500B?)$/i)?.[1].toUpperCase()
+  // A model shot and a flat garment have different chest coordinates. Use
+  // one supplier view for the entire legacy set, including the default proof.
+  const print=design.placements?.front?.objects?.[0]
+  const chest=print && Math.abs(print.left-300)<=30 && print.top>=210 && print.top<=330
+  const flatStyle=chest && !record.previews?.length && (style==='SF500' || style==='SF500B') ? style : undefined
+  const primary=garment.productId===design.shopifyProductId && color===design.garmentColor
+  if (primary && !flatStyle) return
+  return {fit,color,productId:row.sourceProductId,variantId:row.sourceVariantId,flatStyle}
+}
+
+export function frontPlacement(style:string|undefined,art:{width:number;height:number;left:number;top:number}) {
+  // Each flat is centered at 90% of the 1440px canvas height. These chest
+  // centers account for the raised adult hood and folded youth hood.
+  if (style!=='SF500' && style!=='SF500B') return {left:art.left,top:art.top}
+  const centerY=72+1296*(style==='SF500' ? .456 : .345)
+  return {left:Math.round((1200-art.width)/2),top:Math.round(centerY-art.height/2)}
 }
 
 export function manakoaPreviewMap(slug:string, organizationId:string, record:PreviewRecord, variants:Variant[]) {
@@ -59,7 +75,7 @@ export function manakoaPreviewMap(slug:string, organizationId:string, record:Pre
     const source=manakoaSource(record,variant)
     if (!source) continue
     const key=JSON.stringify([source.fit,source.color])
-    if (!urls.has(key)) urls.set(key,'/stores/play-manakoa/'+slug.slice(8)+'/preview/'+variant.id.split('/').pop()+'-'+revision+'.webp')
+    if (!urls.has(key)) urls.set(key,'/stores/play-manakoa/'+slug.slice(8)+'/preview/'+variant.id.split('/').pop()+'-'+revision+'.webp'+(source.flatStyle?'?view=flat-v1':''))
   }
   return urls
 }
