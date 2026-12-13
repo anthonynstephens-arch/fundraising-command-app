@@ -27,11 +27,17 @@ export default function ProductGallery({ title, images, variantImage }: {
 
   useEffect(() => {
     const area = viewport.current
-    if (area && zoomed) {
-      area.scrollLeft = (area.scrollWidth - area.clientWidth) / 2
-      area.scrollTop = (area.scrollHeight - area.clientHeight) / 2
-    }
-  }, [zoomed, selectedUrl])
+    if (!area || !zoomed) return
+    const center = () => area.scrollTo({
+      left: (area.scrollWidth - area.clientWidth) / 2,
+      top: (area.scrollHeight - area.clientHeight) / 2,
+      behavior: 'instant'
+    })
+    center()
+    const observer = new ResizeObserver(center)
+    observer.observe(area)
+    return () => observer.disconnect()
+  }, [zoomed, selectedUrl, loaded])
 
   if (!photo) return <div className="mk-detail-art" />
   return (
@@ -54,7 +60,7 @@ export default function ProductGallery({ title, images, variantImage }: {
             </button>
           ))}
         </div>}
-        <button type="button" aria-pressed={zoomed} onClick={() => setZoomed(!zoomed)}>
+        <button type="button" aria-pressed={zoomed} disabled={failed===photo.url || (photo.replacesFront && loaded!==photo.url)} onClick={() => setZoomed(!zoomed)}>
           {zoomed ? 'Zoom out' : 'Zoom in'}
         </button>
       </div>

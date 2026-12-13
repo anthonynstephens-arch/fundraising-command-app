@@ -166,7 +166,8 @@
   height: 100%;
   object-fit: contain;
 }
-.mk-photo.is-zoomed { overflow: auto; }
+.mk-photo.is-zoomed { overflow: auto; overflow-anchor: none; scroll-behavior: auto; }
+.mk-photo-tools button:disabled { opacity: .55; cursor: default; }
 .mk-photo.is-zoomed img { width: 180%; height: 180%; max-width: none; }
 .mk-photo-tools,
 .mk-photo-options {

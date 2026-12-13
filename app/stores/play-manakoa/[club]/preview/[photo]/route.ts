@@ -1,6 +1,7 @@
 import {unstable_cache} from 'next/cache'
 import sharp from 'sharp'
-import {getCampaignStorefront,type StoreProduct} from '@/lib/public/storefront'
+import {createAdminClient} from '@/lib/supabase/admin'
+import {storeAllowed} from '@/lib/public/store-password'
 import {manakoaArtwork,manakoaSource,type PreviewRecord} from '@/lib/public/manakoa-preview'
 import {shopifyGraphQL,toShopifyGid} from '@/lib/shopify/admin'
 
@@ -50,23 +51,43 @@ const print=unstable_cache(async (url:string,width:number,height:number)=>{
   return png.toString('base64')
 },['manakoa-front-print-v1'],{revalidate:86400})
 
-const render=unstable_cache(async (id:string,productId:string,organizationId:string,revision:string)=>{
+// Look up only the assigned variant IDs. Rebuilding the entire store and its
+// sales report for each color made a single preview take several seconds.
+const assignments=unstable_cache(async (club:string)=>{
+  const db=createAdminClient()
+  const {data:campaign,error}=await db.from('campaigns').select('id,organization_id')
+    .eq('slug','manakoa-'+club).neq('campaign_type','designer').in('status',['active','completed']).maybeSingle()
+  if (error) throw error
+  if (!campaign) return null
+  const {data, error:assignmentError}=await db.from('campaign_products').select('shopify_product_id,shopify_variant_id')
+    .eq('campaign_id',campaign.id).eq('is_active',true)
+  if (assignmentError) throw assignmentError
+  const products:Record<string,string>={}
+  for (const row of data??[]) products[String(row.shopify_variant_id)]=String(row.shopify_product_id)
+  return {organizationId:String(campaign.organization_id),products}
+},['manakoa-preview-assignments-v1'],{revalidate:30})
+
+const previewSource=unstable_cache(async (id:string,productId:string,organizationId:string)=>{
   const {productVariant:v}=await shopifyGraphQL<{productVariant:Variant|null}>(query,{id:toShopifyGid('ProductVariant',id)})
   const record=v?.product.record?.jsonValue, blank=v?.blank?.reference
   if (!v || v.product.status!=='ACTIVE' || v.product.id!==toShopifyGid('Product',productId) ||
-    !record || !blank || String(Date.parse(record.updatedAt))!==revision) return null
+    !record || !blank) return null
   const art=manakoaArtwork(record,organizationId), source=manakoaSource(record,v)
   const color=blank.selectedOptions.find(o=>/^colou?r$/i.test(o.name))?.value
   const photo=blank.media.nodes[0]?.preview?.image?.url
   if (!art || !source || source.variantId!==blank.id || source.productId!==blank.product.id ||
     source.color!==color || !photo?.startsWith('https://cdn.shopify.com/s/files/')) return null
 
+  return {photo,art,revision:String(Date.parse(record.updatedAt))}
+},['manakoa-preview-source-v1'],{revalidate:60})
+
+const render=unstable_cache(async (photo:string,art:NonNullable<ReturnType<typeof manakoaArtwork>>)=>{
   const [garment,logo]=await Promise.all([readImage(photo),print(art.url,art.width,art.height)])
   const preview=await sharp(garment,{limitInputPixels:30_000_000}).resize(1200,1440,{fit:'contain',background:'#fff'})
     .composite([{input:Buffer.from(logo,'base64'),left:art.left,top:art.top}])
     .webp({quality:88}).toBuffer()
   return preview.toString('base64')
-},['manakoa-front-preview-v1'],{revalidate:3600})
+},['manakoa-front-preview-v2'],{revalidate:86400})
 
 export async function GET(_request:Request,{params}:{params:Promise<{club:string;photo:string}>}) {
   const {club,photo}=await params
@@ -75,13 +96,11 @@ export async function GET(_request:Request,{params}:{params:Promise<{club:string
   if (!match || (club!=='volleyball' && club!=='flag-football')) return missing()
   const [,id,revision]=match
   try {
-    // Check the live club, store password and assigned variant before using cached bytes.
-    const campaign=await getCampaignStorefront('manakoa-'+club)
-    const path='/stores/play-manakoa/'+club+'/preview/'+photo
-    const product=campaign?.products.find((p:StoreProduct)=>p.variants.some(v=>v.id===id && v.image?.url===path))
-    if (!campaign || !product) return missing()
-    const preview=await render(id,product.id,campaign.organization_id,revision)
-    if (!preview) return missing()
+    const clubProducts=await assignments(club)
+    if (!clubProducts?.products[id] || !await storeAllowed(clubProducts.organizationId)) return missing()
+    const source=await previewSource(id,clubProducts.products[id],clubProducts.organizationId)
+    if (!source || source.revision!==revision) return missing()
+    const preview=await render(source.photo,source.art)
     return new Response(new Uint8Array(Buffer.from(preview,'base64')),{
       headers:{'Content-Type':'image/webp','Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'}
     })

@@ -1,7 +1,7 @@
 'use client'
 import Image from 'next/image'
 import ProductGallery from './ProductGallery'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { StoreProduct } from '@/lib/public/storefront'
 import { type Campaign, useCampaignCart, CartDrawer, findVariant, selectedColorImage, garmentChoices, selectGarmentOption, campaignIsOpen, money } from '@/components/storefront/BaseStorefront'
 import { FloatingProductImage } from '@/components/storefront/FloatingProductImage'
@@ -14,6 +14,30 @@ function Detail({product,campaign,onClose,onAdd,club}:{product:StoreProduct;camp
   const [message,setMessage]=useState('')
   const variant=findVariant(product,selected)
   const preview=variant?.image||selectedColorImage(product,selected)
+  const fit=selected.Fit || product.options.find(o=>o.name==='Fit')?.values[0]
+  useEffect(()=>{
+    // Only warm the open product's current fit, never the whole collection.
+    const connection=(navigator as Navigator & {connection?:{saveData?:boolean;effectiveType?:string}}).connection
+    if(!fit || connection?.saveData || connection?.effectiveType?.includes('2g'))return
+    const urls=new Set<string>()
+    for(const item of product.variants){
+      if(item.available && item.image?.replacesFront && item.selectedOptions.some(o=>o.name==='Fit' && o.value===fit)){
+        urls.add(item.image.url)
+      }
+    }
+    const queue=[...urls]
+    function next(){
+      const url=queue.shift()
+      if(!url)return
+      const image=new window.Image()
+      image.fetchPriority='low'
+      image.onload=image.onerror=next
+      image.src=url
+    }
+    next()
+    next()
+    return ()=>{queue.length=0}
+  },[product,fit])
   const canBuy=campaign.shopifyConnected&&campaignIsOpen(campaign)
   function add(){if(!variant?.available||!canBuy)return;onAdd({productId:product.id,variantId:variant.id,productTitle:product.title,variantTitle:variant.title,image:variant.image?.url||product.images[0]?.url||'',quantity,price:variant.price,campaignId:campaign.id,organizationId:campaign.organization_id});setMessage('Added to your cart.')}
   return <div className="mk-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div className="mk-detail" ref={ref} role="dialog" aria-modal="true" aria-labelledby="mk-product-title"><button className="mk-close" onClick={onClose} aria-label="Close">×</button><ProductGallery key={preview?.url} images={product.images} variantImage={preview} title={product.title} /><div className="mk-detail-copy"><p className="mk-label">MANAKOA {club==='volleyball'?'VOLLEYBALL':'FLAG FOOTBALL'}</p><h2 id="mk-product-title">{product.title}</h2><strong>{variant?money(variant.price):`From ${money(product.minPrice)}`}</strong><p>{product.description}</p>{canBuy?<><div className="mk-options">{product.options.map(o=><fieldset key={o.name}><legend>{o.name}</legend>{garmentChoices(product,o.name,o.values,selected).map(v=><button key={v} aria-pressed={selected[o.name]===v} onClick={()=>{setSelected(current=>selectGarmentOption(product,current,o.name,v));setMessage('')}}>{v}</button>)}</fieldset>)}</div><label>Quantity <input type="number" min="1" max="100" value={quantity} onChange={e=>setQuantity(Math.min(100,Math.max(1,Number(e.target.value)||1)))}/></label><button className="mk-button mk-add" disabled={!variant?.available} onClick={add}>{!variant?'CHOOSE YOUR OPTIONS':variant.available?'ADD TO CART':'UNAVAILABLE'}</button><p role="status">{message}</p></>:<p>Ordering is currently unavailable.</p>}</div></div></div>
