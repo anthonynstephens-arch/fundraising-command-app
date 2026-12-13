@@ -145,10 +145,20 @@
   min-width: 0;
 }
 .mk-photo {
+  position: relative;
   aspect-ratio: 1;
   overflow: hidden;
   border-radius: 8px;
   background: #e3dbe9;
+}
+.mk-photo > [role='status'] {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #514261;
+  font-size: 14px;
+  text-align: center;
 }
 .mk-photo img {
   display: block;

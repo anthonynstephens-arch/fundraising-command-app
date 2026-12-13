@@ -20,3 +20,38 @@ assert.ok(checkout.includes('attributes[fundraiser_campaign_id]'), 'Shopify cart
 assert.ok(checkout.includes('variantIds.map(id=>`${id}:${consolidated.get(id)}`).join(",")'), 'Shopify cart permalink must preserve every variant and quantity')
 
 console.log('PASS: storefront variants, campaign-scoped cart, inventory validation, and Shopify handoff are wired.')
+
+const {manakoaArtwork,manakoaPreviewMap}=require('../lib/public/manakoa-preview.ts')
+const print={
+  type:'Image',originX:'center',originY:'center',visible:true,opacity:1,
+  ddUrl:'https://cuzxnryslupnrlasntxl.supabase.co/storage/v1/object/public/store-designer-artwork/org/ab-08.png',
+  width:1000,height:400,scaleX:0.15,scaleY:0.15,left:320,top:275
+}
+const choices=[['Unisex','Black','S'],['Unisex','Charcoal','S'],['Unisex','Charcoal','M'],['Youth','Black','S'],['Youth','Charcoal','S']]
+const variants=choices.map((options,i)=>({
+  id:'gid://shopify/ProductVariant/90000'+i,title:options.join(' / '),
+  selectedOptions:options.map((value,j)=>({name:['Fit','Color','Size'][j],value}))
+}))
+const record={
+  updatedAt:'2026-11-01T12:00:00Z',organizationId:'org',
+  pricing:variants.map((v,i)=>({title:v.title,sourceProductId:choices[i][0],sourceVariantId:'base-'+i})),
+  design:{
+    shopifyProductId:'Unisex',garmentColor:'Black',
+    garments:['Unisex','Youth'].map(fit=>({fit,productId:fit,colors:['Black','Charcoal']})),
+    placements:{front:{canvas:{width:600,height:720},objects:[print]}}
+  }
+}
+const previews=manakoaPreviewMap('manakoa-volleyball','org',record,variants)
+assert.equal(previews.size,3,'One original proof and three distinct fallback views, shared across sizes')
+assert.ok(!previews.has('["Unisex","Black"]'))
+assert.match(previews.get('["Unisex","Charcoal"]'),/^\/stores\/play-manakoa\/volleyball\/preview\/900001-\d+\.webp$/)
+assert.notEqual(previews.get('["Unisex","Charcoal"]'),previews.get('["Youth","Charcoal"]'))
+assert.equal(manakoaPreviewMap('another-store','org',record,variants).size,0)
+assert.equal(manakoaPreviewMap('manakoa-volleyball','other',record,variants).size,0)
+assert.deepEqual(manakoaArtwork(record,'org'),{url:print.ddUrl,width:300,height:120,left:490,top:490})
+print.angle=45
+assert.equal(manakoaPreviewMap('manakoa-flag-football','org',record,variants).size,0)
+print.angle=0
+print.ddUrl='https://invalid.example/logo.png'
+assert.equal(manakoaArtwork(record,'org'),undefined)
+console.log('PASS: legacy Manakoa photos follow fit and color, keep the original proof and restrict artwork sources.')

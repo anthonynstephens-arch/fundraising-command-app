@@ -1,0 +1,92 @@
+import {unstable_cache} from 'next/cache'
+import sharp from 'sharp'
+import {getCampaignStorefront,type StoreProduct} from '@/lib/public/storefront'
+import {manakoaArtwork,manakoaSource,type PreviewRecord} from '@/lib/public/manakoa-preview'
+import {shopifyGraphQL,toShopifyGid} from '@/lib/shopify/admin'
+
+export const runtime='nodejs'
+
+const query=`query ManakoaPreview($id: ID!) {
+  productVariant(id: $id) {
+    id title selectedOptions { name value }
+    product {
+      id status
+      record: metafield(namespace: "fundraiser_builder", key: "record") { jsonValue }
+    }
+    blank: metafield(namespace: "fundraiser_builder", key: "blank_variant") {
+      reference {
+        ... on ProductVariant {
+          id product { id } selectedOptions { name value }
+          media(first: 1) { nodes { preview { image { url } } } }
+        }
+      }
+    }
+  }
+}`
+type Option={name:string;value:string}
+type Source={
+  id:string;product:{id:string};selectedOptions:Option[]
+  media:{nodes:{preview?:{image?:{url:string}}}[]}
+}
+type Variant={
+  id:string;title:string;selectedOptions:Option[]
+  product:{id:string;status:string;record?:{jsonValue:PreviewRecord}}
+  blank?:{reference?:Source}
+}
+
+async function readImage(url:string) {
+  const response=await fetch(url,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(9000)})
+  if (!response.ok || !/^image\/(png|jpeg|webp)/i.test(response.headers.get('content-type')||'') ||
+    Number(response.headers.get('content-length'))>16_000_000) throw Error('Preview source unavailable')
+  const bytes=Buffer.from(await response.arrayBuffer())
+  if (bytes.length>16_000_000) throw Error('Preview source too large')
+  return bytes
+}
+
+// Only cache the scaled print, never send the production artwork to the client.
+const print=unstable_cache(async (url:string,width:number,height:number)=>{
+  const png=await sharp(await readImage(url),{limitInputPixels:50_000_000})
+    .resize(width,height,{fit:'fill'}).png().toBuffer()
+  return png.toString('base64')
+},['manakoa-front-print-v1'],{revalidate:86400})
+
+const render=unstable_cache(async (id:string,productId:string,organizationId:string,revision:string)=>{
+  const {productVariant:v}=await shopifyGraphQL<{productVariant:Variant|null}>(query,{id:toShopifyGid('ProductVariant',id)})
+  const record=v?.product.record?.jsonValue, blank=v?.blank?.reference
+  if (!v || v.product.status!=='ACTIVE' || v.product.id!==toShopifyGid('Product',productId) ||
+    !record || !blank || String(Date.parse(record.updatedAt))!==revision) return null
+  const art=manakoaArtwork(record,organizationId), source=manakoaSource(record,v)
+  const color=blank.selectedOptions.find(o=>/^colou?r$/i.test(o.name))?.value
+  const photo=blank.media.nodes[0]?.preview?.image?.url
+  if (!art || !source || source.variantId!==blank.id || source.productId!==blank.product.id ||
+    source.color!==color || !photo?.startsWith('https://cdn.shopify.com/s/files/')) return null
+
+  const [garment,logo]=await Promise.all([readImage(photo),print(art.url,art.width,art.height)])
+  const preview=await sharp(garment,{limitInputPixels:30_000_000}).resize(1200,1440,{fit:'contain',background:'#fff'})
+    .composite([{input:Buffer.from(logo,'base64'),left:art.left,top:art.top}])
+    .webp({quality:88}).toBuffer()
+  return preview.toString('base64')
+},['manakoa-front-preview-v1'],{revalidate:3600})
+
+export async function GET(_request:Request,{params}:{params:Promise<{club:string;photo:string}>}) {
+  const {club,photo}=await params
+  const match=/^(\d{6,18})-(\d{13})\.webp$/.exec(photo)
+  const missing=()=>new Response(null,{status:404,headers:{'Cache-Control':'no-store'}})
+  if (!match || (club!=='volleyball' && club!=='flag-football')) return missing()
+  const [,id,revision]=match
+  try {
+    // Check the live club, store password and assigned variant before using cached bytes.
+    const campaign=await getCampaignStorefront('manakoa-'+club)
+    const path='/stores/play-manakoa/'+club+'/preview/'+photo
+    const product=campaign?.products.find((p:StoreProduct)=>p.variants.some(v=>v.id===id && v.image?.url===path))
+    if (!campaign || !product) return missing()
+    const preview=await render(id,product.id,campaign.organization_id,revision)
+    if (!preview) return missing()
+    return new Response(new Uint8Array(Buffer.from(preview,'base64')),{
+      headers:{'Content-Type':'image/webp','Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'}
+    })
+  } catch {
+    console.error('Unable to render Manakoa product preview',id)
+    return new Response(null,{status:503,headers:{'Cache-Control':'no-store'}})
+  }
+}

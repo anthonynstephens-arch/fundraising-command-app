@@ -4,9 +4,10 @@ import {cache} from "react"
 import {unstable_cache} from "next/cache"
 import {getProductSizeGuide, productDescriptionWithoutSizeGuide, type ProductSizeGuide} from "./product-size-guide"
 import {getPublicCampaign} from "@/lib/public/campaigns"
+import {manakoaPreviewMap} from "./manakoa-preview"
 import {shopifyGraphQL, toShopifyGid} from "@/lib/shopify/admin"
 
-export type StoreImage={url:string;altText:string|null;width:number|null;height:number|null}
+export type StoreImage={url:string;altText:string|null;width:number|null;height:number|null;replacesFront?:boolean}
 export type StoreVariant={id:string;title:string;price:number;available:boolean;selectedOptions:{name:string;value:string}[];image:StoreImage|null}
 export type StoreProduct={vendor?:string|null;id:string;handle:string;title:string;description:string;sizeGuide?:ProductSizeGuide;images:StoreImage[];options:{name:string;values:string[]}[];variants:StoreVariant[];minPrice:number;maxPrice:number;available:boolean}
 
@@ -74,6 +75,7 @@ export const getCampaignStorefront = cache(async (slug:string)=>{
     const data=await getStoreProducts(ids)
     const assignedVariants=new Set(campaign.products.flatMap((product:any)=>product.variants.map((variant:any)=>String(variant.shopifyVariantId))))
     const products=(data.nodes||[]).filter((node):node is ShopifyProduct=>!!node&&node.status==="ACTIVE").map(product=>{
+      const assigned=product.variants.nodes.filter(variant=>assignedVariants.has(numericId(variant.id)))
       const proofs=new Map<string,StoreImage>()
       if(product.builderRecord?.value){
         try{
@@ -81,13 +83,24 @@ export const getCampaignStorefront = cache(async (slug:string)=>{
           for(const proof of record.previews||[]){
             proofs.set(JSON.stringify([proof.fit,proof.color]),{url:proof.url,altText:product.title+" in "+proof.color,width:null,height:null})
           }
+          if(product.options.some(o=>o.name==="Color" && o.values.length>1)){
+            const fallback=manakoaPreviewMap(slug,campaign.organization_id,record,assigned.filter(v=>!v.image))
+            for(const [key,url] of fallback){
+              if(proofs.has(key))continue
+              const [fit,color]=JSON.parse(key)
+              proofs.set(key,{url,altText:product.title+" · "+fit+" in "+color+" — front",width:1200,height:1440,replacesFront:true})
+            }
+          }
         }catch{ /* Keep the existing gallery if the listing has no valid previews. */ }
       }
-      const variants=product.variants.nodes.filter(variant=>assignedVariants.has(numericId(variant.id))).map(variant=>({
-        id:numericId(variant.id),title:variant.title,price:Number(variant.price),
-        available:variant.inventoryPolicy==="CONTINUE"||variant.inventoryQuantity===null||variant.inventoryQuantity>0,
-        selectedOptions:variant.selectedOptions,image:proofs.get(JSON.stringify(["Fit","Color"].map(name=>variant.selectedOptions.find(option=>option.name===name)?.value)))||variant.image,
-      }))
+      const variants=assigned.map(variant=>{
+        const proof=proofs.get(JSON.stringify(["Fit","Color"].map(name=>variant.selectedOptions.find(option=>option.name===name)?.value)))
+        return {
+          id:numericId(variant.id),title:variant.title,price:Number(variant.price),
+          available:variant.inventoryPolicy==="CONTINUE"||variant.inventoryQuantity===null||variant.inventoryQuantity>0,
+          selectedOptions:variant.selectedOptions,image:proof?.replacesFront ? variant.image||proof : proof||variant.image,
+        }
+      })
       const images=product.images.nodes.length?product.images.nodes:(product.featuredImage?[product.featuredImage]:[])
       const prices=variants.map(variant=>variant.price)
       const sizeGuide=getProductSizeGuide(product.descriptionHtml || "")

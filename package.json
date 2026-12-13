@@ -30,7 +30,8 @@
     "nodemailer": "10.0.10",
     "qrcode": "^1.5.4",
     "react": "latest",
-    "react-dom": "latest"
+    "react-dom": "latest",
+    "sharp": "0.35.4"
   },
   "devDependencies": {
     "@types/node": "latest",

@@ -15,10 +15,13 @@ export default function ProductGallery({ title, images, variantImage }: {
   images: StoreImage[]
   variantImage?: StoreImage | null
 }) {
-  const photos = Array.from(new Map([...images, ...(variantImage ? [variantImage] : [])].filter(image => image.url)
+  const gallery = variantImage?.replacesFront ? [variantImage, ...images.slice(1)] : [...images, ...(variantImage ? [variantImage] : [])]
+  const photos = Array.from(new Map(gallery.filter(image => image.url)
     .map(image => [image.url, image] as const)).values())
   const [selectedUrl, setSelectedUrl] = useState(variantImage?.url)
   const [zoomed, setZoomed] = useState(false)
+  const [loaded, setLoaded] = useState('')
+  const [failed, setFailed] = useState('')
   const viewport = useRef<HTMLDivElement>(null)
   const photo = photos.find(image => image.url === selectedUrl) ?? photos[0]
 
@@ -35,7 +38,12 @@ export default function ProductGallery({ title, images, variantImage }: {
     <section className="mk-product-gallery" aria-label="Product photos">
       <div ref={viewport} className={zoomed ? 'mk-photo is-zoomed' : 'mk-photo'}
         tabIndex={zoomed ? 0 : undefined} aria-label={zoomed ? 'Zoomed product image. Scroll to pan.' : undefined}>
-        <img src={photo.url} alt={photo.altText || title + ' · ' + photoLabel(photo, photos.indexOf(photo))} />
+        {failed === photo.url ? <span role="status">Preview unavailable for this selection.</span> : <>
+          {photo.replacesFront && loaded !== photo.url && <span role="status">Loading preview…</span>}
+          <img key={photo.url} src={photo.url} alt={photo.altText || title + ' · ' + photoLabel(photo, photos.indexOf(photo))}
+            style={photo.replacesFront ? { background: '#fff', opacity: loaded === photo.url ? 1 : 0 } : undefined}
+            onLoad={() => setLoaded(photo.url)} onError={() => setFailed(photo.url)} />
+        </>}
       </div>
       <div className="mk-photo-tools">
         {photos.length > 1 && <div className="mk-photo-options" role="group" aria-label="Choose product photo">
