@@ -1,4 +1,5 @@
 'use client'
+import StoreSectionsEditor from './StoreSectionsEditor'
 import FeaturedDesignerProducts from './FeaturedDesignerProducts'
 import {useEffect,useRef,useState} from 'react'
 import {STUDIO_ORIGIN,catalogImageUrl} from '@/lib/portal/product-builder'
@@ -155,13 +156,21 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
   const validPrices=prices.length>0&&prices.every(p=>isPrice(p.price)&&Math.round(Number(p.price)*100)>=Math.round(p.base*100))
   const starting=prices.length?prices.reduce((a,b)=>a.base<=b.base?a:b):null
   const proofs=Object.entries(design?.proofImages||{}) as [string,string][]
+  const confirmed=(design?.variantPreviews||[]).filter((row:any)=>row.confirmed)
+  const reviewPhotos:[string,string][]=confirmed.length?confirmed.flatMap((row:any)=>
+    Object.entries(row.proofImages).map(([side,url])=>{
+      const dimensions=row.printDimensions[side]
+      const label=[row.fit,row.color,side.replace(/([A-Z])/g,' $1').toLowerCase(),dimensions.widthIn.toFixed(2)+'″ × '+dimensions.heightIn.toFixed(2)+'″'].join(' · ')
+      return [label,url]
+    })):proofs
   return <div className="macac-builder">
     <div className="agency-page-head"><div><h1>Apparel Designer</h1><p>Use our Design Studio to build your artwork, then save and publish merchandise to the {storeName} store.</p></div></div>
     <nav className="mb-workspace-tabs" aria-label="Designer sections">
-      {[['create','Create a product'],['artwork','Approved artwork'],['products','Created products'],['featured','Featured items']].map(([id,label])=><button key={id} type="button" aria-current={tab===id?'page':undefined} onClick={()=>setTab(id)}>{label}</button>)}
+      {[['create','Create a product'],['artwork','Approved artwork'],['products','Created products'],['featured','Featured items'],...(isManakoa?[['sections','Store sections']]:[])].map(([id,label])=><button key={id} type="button" aria-current={tab===id?'page':undefined} onClick={()=>setTab(id)}>{label}</button>)}
     </nav>
     {!!missingScopes.length&&<div role="alert" className="mb-message"><strong>Shopify connection setup required</strong><p>Detroit Decal & Apparel needs to finish the store permissions for creating and publishing products. You can browse garments, customize designs, and calculate pricing while the connection is completed.</p><button type="button" disabled={!!busy} onClick={()=>void refresh(true).catch(e=>setMessage(e.message))}>Recheck store connection</button></div>}
     <p role="status" aria-live="polite" className="mb-message">{message}</p>
+    {isManakoa&&tab==='sections'&&<StoreSectionsEditor key={campaignId} campaignId={campaignId} organizationId={organizationId}/>}
     {tab==='featured'&&<FeaturedDesignerProducts organizationId={organizationId} campaignId={campaignId}/>}
     <div hidden={tab!=='artwork'}><StoreDesignerArtwork autoPublish={storeName==="Play Manakoa"} organizationId={organizationId} campaignId={campaignId} refreshVersion={artworkVersion}/></div>
     <div hidden={tab!=='create'}>
@@ -181,7 +190,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
       {cursor&&<button type="button" disabled={!!busy} onClick={()=>void search(true)}>Load more garments</button>}
     </section>}
     {design&&!choosingFit&&<section className="agency-card mb-panel"><div className="mb-heading"><h2>Name and price your {storeName} product</h2><button type="button" onClick={reset} disabled={!!busy}>Create another</button></div><p>{design.productTitle} · {design.garmentColor||'Selected garment color'} · {proofs.length} print placement{proofs.length===1?'':'s'}</p>
-      <div className="mb-review"><div className="mb-proofs">{proofs.map(([side,url])=><figure key={side}><img src={url} alt={side+' proof'}/><figcaption>{side.replace(/([A-Z])/g,' $1')}</figcaption><a href={url} target="_blank" rel="noreferrer">View full-size proof</a></figure>)}</div><div className="mb-fields">
+      <div className="mb-review"><div className="mb-proofs">{reviewPhotos.map(([label,url])=><figure key={label}><img loading="lazy" src={url} alt={label+' proof'}/><figcaption>{label}</figcaption><a href={url} target="_blank" rel="noreferrer">View full-size proof</a></figure>)}</div><div className="mb-fields">
         <label>What should this item be called?<input value={title} maxLength={150} disabled={saved||!!busy} onChange={e=>setTitle(e.target.value)}/></label>
         {isManakoa?<><label>Display in
           <select value={storeDestination} disabled={!!busy} onChange={event=>{setStoreDestination(event.target.value);setDestinationDirty(true)}}>

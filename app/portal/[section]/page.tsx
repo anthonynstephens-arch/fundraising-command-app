@@ -1,4 +1,5 @@
 import {productBuilderBrand} from '@/lib/branding/product-builder'
+import StoreSectionsEditor from '@/components/portal/StoreSectionsEditor'
 import MacacProductBuilder from '@/components/portal/MacacProductBuilder'
 import {redirect} from 'next/navigation'
 import { orderFulfillment } from '@/lib/orders/status'
@@ -80,6 +81,7 @@ export default async function PortalSection({params,searchParams}:{params:Promis
   else if(section==="products") content=<>
     {isDmdOrganization(d.org)?<DmdProductReview organizationId={d.organizationId}/>:<div className="agency-page-head"><div><h1>Products</h1><p>Campaign product performance and rankings from Shopify orders</p></div></div>}
     {d.org.organization_type === 'detroit_fire_station' && <div className="agency-card" style={{padding:20,marginBottom:20}}><Link href={'/station/'+d.organizationId+'/collections'}>Manage assigned Shopify collections →</Link>{!d.products.length && <p>No products yet. Assign a Shopify collection and sync it to this station.</p>}</div>}
+    {d.org.slug==='play-manakoa'&&d.canEditCampaign&&d.campaign&&<StoreSectionsEditor key={d.campaign.id} campaignId={d.campaign.id} organizationId={d.organizationId}/>}
     {d.canEditCampaign&&d.campaign&&<CampaignCollectionSyncButton campaignId={d.campaign.id} organizationId={d.organizationId}/>}
     {d.canEditContributions&&<CampaignProductContributionManager products={d.products}/>}
     {!!products.length&&<section className="agency-product-grid">{products.map((p:any,i:number)=><article className="agency-product-card" key={p.id}>

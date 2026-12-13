@@ -1,0 +1,35 @@
+.panel {background:#fff; border:1px solid #dedde7; border-radius:16px; padding:clamp(15px,2.5vw,28px); margin:20px 0; color:#191a2b; font-size:14px; min-width:0}
+.panel h2 {font-size:25px; line-height:1.2; margin:5px 0 7px; color:#171629}
+.panel p {margin:0; font-size:13px; line-height:1.55; color:#696878}
+.head,.row,.foot,.preview {display:flex; align-items:center; gap:12px; flex-wrap:wrap}
+.head,.row {justify-content:space-between}
+.head small {color:#675397; text-transform:uppercase; font-weight:800; letter-spacing:.08em}
+.head a {color:#503780; font-weight:700; text-decoration:underline; text-underline-offset:3px}
+.panel .fields {border:0; padding:0; margin:20px 0 0; min-width:0}
+.layout {display:grid; grid-template-columns:minmax(220px,1fr) minmax(0,1.95fr); gap:22px; align-items:start}
+.panel .list {display:grid; gap:10px; background:#f6f5fa; padding:15px; border-radius:12px; min-width:0}
+.list:only-child {grid-column:1/-1}
+.panel button,.panel .item button {min-height:40px; margin:0; padding:8px 12px; line-height:1.2; border-radius:9px; border:1px solid #d6d4e1; background:white; color:#362557; font:inherit; font-size:13px; font-weight:700; cursor:pointer}
+.panel button:disabled {opacity:.45; cursor:default}
+.panel button:not(:disabled):hover {background:#eeebf6; color:#322055}
+.item {display:flex; align-items:center; min-width:0; background:white; border:1px solid #d6d4e1; border-radius:9px; overflow:hidden}
+.item[data-active=true] {border-color:#674999; box-shadow:0 0 0 1px #674999}
+.panel .item button {border:0; border-radius:0; padding:7px; font-size:18px; min-width:33px}
+.panel .item button:first-child {display:flex; text-align:left; align-items:center; justify-content:space-between; gap:8px; flex:1; min-width:0; font-size:14px; padding:11px}
+.item span {overflow-wrap:anywhere}
+.item b {color:#765ca3}
+.picker {display:grid; gap:12px; min-width:0}
+.picker>label {display:grid; gap:6px; font-size:14px; font-weight:700}
+.panel .picker input:not([type=checkbox]) {display:block; border:1px solid #cfcdda; border-radius:9px; padding:11px; font:inherit; font-size:16px; width:100%; min-width:0; background:white; color:#191a2b}
+.catalog {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); max-height:400px; overflow-y:auto; gap:8px; padding:3px; overscroll-behavior:contain}
+.panel .catalog label {display:flex; flex-direction:row; gap:10px; align-items:center; border:1px solid #e2e0eb; padding:10px; border-radius:10px; font-size:13px; font-weight:600; line-height:1.3; cursor:pointer}
+.catalog img {width:48px; height:58px; object-fit:contain; background:#f8f7fa; border-radius:5px}
+.panel .catalog label[data-checked=true] {background:#f4f0fc; border-color:#765ca3}
+.panel .catalog input[type=checkbox] {width:18px; height:18px; min-height:0; margin:0; accent-color:#563981; flex:none}
+.preview {margin-top:16px; border-top:1px solid #eeeaf3; padding-top:18px}
+.preview strong {width:100%; font-size:13px}
+.preview span {border-radius:99px; font-size:12px; font-weight:700; color:#493376; background:#f0ebfb; padding:8px 13px; overflow-wrap:anywhere}
+.foot {margin-top:20px}
+.panel button.save {background:#302049; color:#fff; min-height:44px; padding-inline:20px}
+.panel .error {color:#98242c; margin-top:12px}
+@media(max-width:820px){.layout {grid-template-columns:minmax(0,1fr)}.panel .catalog label {min-height:68px}.catalog{max-height:45dvh}}

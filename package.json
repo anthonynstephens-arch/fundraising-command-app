@@ -8,7 +8,7 @@
     "start": "next start",
     "test:reporting": "node tests/department-reporting.cjs",
     "test:campaign-controls": "node tests/campaign-controls.cjs",
-    "test:storefront": "node tests/storefront.cjs",
+    "test:storefront": "node tests/storefront.cjs && node tests/store-sections-ui.cjs",
     "test:ui-audit": "node tests/ui-audit.cjs",
     "test:notifications": "node tests/notifications.cjs",
     "test:dmd": "node tests/dmd-commerce.cjs",

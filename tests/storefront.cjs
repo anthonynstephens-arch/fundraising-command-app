@@ -67,3 +67,21 @@ print.angle=0
 print.ddUrl='https://invalid.example/logo.png'
 assert.equal(manakoaArtwork(record,'org'),undefined)
 console.log('PASS: legacy Manakoa photos follow fit and color, keep the original proof and restrict artwork sources.')
+
+const {storeGroups,validSections}=require('../lib/public/store-sections.ts')
+const items=['101','102','103','104'].map(id=>({id}))
+const groups=validSections([
+  {id:'new',title:' New   arrivals ',productIds:['102','101','102']},
+  {id:'youth',title:'Youth',productIds:['101','103']},
+  {id:'hidden',title:'More to come',productIds:[]}
+],new Set(items.map(p=>p.id)))
+assert.equal(groups[0].title,'New arrivals')
+assert.deepEqual(storeGroups(items,groups).map(g=>[g.title,g.items.map(p=>p.id)]),
+  [['New arrivals',['102','101']],['Youth',['101','103']],['More gear',['104']]])
+assert.deepEqual(storeGroups(items,[]),[])
+assert.deepEqual(storeGroups(items,[{id:'old',title:'Retired',productIds:['999']}]),[])
+assert.throws(()=>validSections(groups,new Set(['101'])),/no longer/)
+assert.throws(()=>validSections([{id:'test',title:' ',productIds:[]}],new Set()),/title/)
+assert.throws(()=>validSections([{id:'a',title:'Youth',productIds:[]},{id:'b',title:'youth',productIds:[]}],new Set()),/distinct/)
+console.log('PASS: section order, duplicate products, stale listings and unassigned garments.')
+require('./store-sections.cjs')

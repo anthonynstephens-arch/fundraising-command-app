@@ -226,10 +226,22 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
   assert.equal(fitQuote.status,200)
   assert.equal(fitQuote.value.prices.length,5,'Only combinations carried by the selected blanks are sold')
   const fitPrices=Object.fromEntries(fitQuote.value.prices.map(row=>[row.sourceVariantId,row.base+10]))
-  assert.equal((await send({action:'save',garments,retailPrices:fitPrices})).status,200)
+  assert.equal((await send({action:'save',garments,retailPrices:fitPrices})).status,400,'Missing garment reviews must block a new multi-garment save')
+  const variants=garments.flatMap(g=>g.colors.map(color=>{
+    const variant=fitQuote.value.prices.find(x=>x.title.startsWith(g.fit+' / '+color+' / '))
+    const front=g.fit==='Unisex'&&color==='Black'?design.proofImages.front:'https://test.supabase.co/'+variant.sourceSku+'.png'
+    return {fit:g.fit,color,productId:g.productId,variantId:variant.sourceVariantId,confirmed:true,
+      placements:design.placements,proofImages:{front},printDimensions:{front:{widthIn:g.fit==='Youth'?7:10,heightIn:3}}}
+  }))
+  const multi={...design,variantPreviews:variants}
+  assert.equal((await send({action:'save',garments,design:{...multi,variantPreviews:variants.slice(1)},retailPrices:fitPrices})).status,400)
+  assert.equal((await send({action:'save',garments,design:multi,retailPrices:fitPrices})).status,200)
   assert.equal(savedInput.productOptions.map(option=>option.name).join(','),'Fit,Color,Size')
   assert.equal(savedInput.variants.length,5)
   const fitRecord=JSON.parse(savedInput.metafields[0].value)
+  assert.equal(fitRecord.previews.length,4)
+  assert.equal(fitRecord.design.variantPreviews.find(v=>v.fit==='Youth').printDimensions.front.widthIn,7)
+  assert.equal(fitRecord.previews.find(v=>v.fit==='Youth').proofImages.front,'https://test.supabase.co/YOUTH-21.png')
   assert.equal(fitRecord.pricing.find(row=>row.title==='Youth / Black / YM').sourceSku,'YOUTH-21')
   assert.equal(fitRecord.pricing.find(row=>row.title==='Women’s / White / M').price,26)
   const youth=savedInput.variants.find(v=>v.inventoryItem.sku.endsWith('-21'))

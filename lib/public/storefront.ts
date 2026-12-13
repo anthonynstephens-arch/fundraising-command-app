@@ -7,7 +7,7 @@ import {getPublicCampaign} from "@/lib/public/campaigns"
 import {manakoaPreviewMap} from "./manakoa-preview"
 import {shopifyGraphQL, toShopifyGid} from "@/lib/shopify/admin"
 
-export type StoreImage={url:string;altText:string|null;width:number|null;height:number|null;replacesFront?:boolean}
+export type StoreImage={url:string;altText:string|null;width:number|null;height:number|null;replacesFront?:boolean;views?:StoreImage[]}
 export type StoreVariant={id:string;title:string;price:number;available:boolean;selectedOptions:{name:string;value:string}[];image:StoreImage|null}
 export type StoreProduct={vendor?:string|null;id:string;handle:string;title:string;description:string;sizeGuide?:ProductSizeGuide;images:StoreImage[];options:{name:string;values:string[]}[];variants:StoreVariant[];minPrice:number;maxPrice:number;available:boolean}
 
@@ -82,7 +82,11 @@ export const getCampaignStorefront = cache(async (slug:string)=>{
         try{
           const record=JSON.parse(product.builderRecord.value)
           for(const proof of record.previews||[]){
-            proofs.set(JSON.stringify([proof.fit,proof.color]),{url:proof.url,altText:product.title+" in "+proof.color,width:null,height:null})
+            const label=product.title+" · "+proof.fit+" in "+proof.color
+            const views:StoreImage[]=Object.entries(proof.proofImages||{}).flatMap(([side,url])=>
+              typeof url==='string' ? [{url,altText:label+" — "+side.replace(/([A-Z])/g,' $1').toLowerCase(),width:null,height:null}] : [])
+            const primary=views.find(view=>view.url===proof.url)
+            proofs.set(JSON.stringify([proof.fit,proof.color]),primary?{...primary,views}:{url:proof.url,altText:label,width:null,height:null})
           }
           if(product.options.some(o=>o.name==="Color" && o.values.length>1)){
             const fallback=manakoaPreviewMap(slug,campaign.organization_id,record,assigned.filter(v=>!v.image))

@@ -15,7 +15,7 @@ export default function ProductGallery({ title, images, variantImage }: {
   images: StoreImage[]
   variantImage?: StoreImage | null
 }) {
-  const gallery = variantImage?.replacesFront ? [variantImage, ...images.slice(1)] : [...images, ...(variantImage ? [variantImage] : [])]
+  const gallery = variantImage?.views ?? (variantImage?.replacesFront ? [variantImage, ...images.slice(1)] : [...images, ...(variantImage ? [variantImage] : [])])
   const photos = Array.from(new Map(gallery.filter(image => image.url)
     .map(image => [image.url, image] as const)).values())
   const [selectedUrl, setSelectedUrl] = useState(variantImage?.url)

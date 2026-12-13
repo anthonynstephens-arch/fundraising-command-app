@@ -35,6 +35,40 @@ export function validateDesign(value:any) {
   return value
 }
 export const MACAC_BASE_MULTIPLIER = 1
+export function checkedGarmentProofs(design:any, variants:any[]) {
+  const views=new Map<string,{fit:string;color:string;productId:string;ids:Set<string>}>()
+  for(const variant of variants){
+    const fit=variant.selectedOptions.find((v:any)=>v.name==='Fit')?.value
+    const color=variant.selectedOptions.find((v:any)=>v.name==='Color')?.value
+    const key=JSON.stringify([fit,color])
+    if(!views.has(key))views.set(key,{fit,color,productId:variant.sourceProductId,ids:new Set()})
+    views.get(key)!.ids.add(variant.id)
+  }
+  const all=Array.isArray(design.variantPreviews)?design.variantPreviews:[]
+  if(views.size<2)return all.filter((row:any)=>views.has(JSON.stringify([row.fit,row.color])))
+    .map((row:any)=>({fit:row.fit,color:row.color,url:assetUrl(row.url)}))
+  const sides=Object.keys(design.proofImages)
+  const main=sides.includes('front')?'front':sides[0]
+  if(all.length!==views.size)throw Error('Return to the editor and confirm each fit and color before saving.')
+  return [...views.values()].map(({fit,color,productId,ids})=>{
+    const row=all.find((item:any)=>item?.fit===fit&&item.color===color&&item.productId===productId)
+    if(!row?.confirmed || !ids.has(row.variantId) || Object.keys(row.proofImages||{}).length!==sides.length)
+      throw Error('Confirm the placement on '+fit+' · '+color+' in the editor.')
+    const proofImages:Record<string,string>={}
+    for(const side of sides){
+      const placement=row.placements?.[side], size=row.printDimensions?.[side]
+      const sleeve=side.endsWith('Sleeve')
+      if(placement?.decorationMethod!=='Printing'||!Array.isArray(placement.objects)||!placement.objects.length||
+        !Number.isFinite(size?.widthIn)||!Number.isFinite(size?.heightIn)||size.widthIn<=0||size.heightIn<=0||
+        size.widthIn>(sleeve?4:14)+0.001||size.heightIn>(sleeve?4:16)+0.001)
+        throw Error('Check the '+side+' artwork and print size for '+fit+' · '+color+'.')
+      proofImages[side]=assetUrl(row.proofImages[side])
+      if(productId===design.shopifyProductId && color===design.garmentColor && proofImages[side]!==assetUrl(design.proofImages[side]))
+        throw Error('The main proof has changed. Return to the editor and confirm the placement again.')
+    }
+    return {fit,color,url:proofImages[main],proofImages}
+  })
+}
 export const MACAC_MARKUP_SHARE = 0.75
 export function contributionPrice(blankPrice:unknown,locations:number,retailPrice:unknown,locationFee:number) {
   const blank=Number(blankPrice)

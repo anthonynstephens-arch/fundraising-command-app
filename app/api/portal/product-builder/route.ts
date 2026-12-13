@@ -6,7 +6,7 @@ import {NextResponse} from 'next/server'
 import {authorizeCampaignManagement} from '@/lib/portal/authorize-campaign'
 import {shopifyGraphQL,clearShopifyAccessToken} from '@/lib/shopify/admin'
 import {collectionGid,syncCollection} from '@/lib/shopify/sync-collection'
-import {STUDIO_ORIGIN,BUILDER_NAMESPACE,requireBuilderId,assetUrl,validateDesign,contributionPrice,MACAC_BASE_MULTIPLIER,normalizeCatalogProduct,apparelSizeRank} from '@/lib/portal/product-builder'
+import {STUDIO_ORIGIN,BUILDER_NAMESPACE,requireBuilderId,assetUrl,validateDesign,checkedGarmentProofs,contributionPrice,MACAC_BASE_MULTIPLIER,normalizeCatalogProduct,apparelSizeRank} from '@/lib/portal/product-builder'
 
 export const dynamic='force-dynamic'
 export const maxDuration=120
@@ -418,15 +418,7 @@ export async function POST(request:Request){
       return {sourceVariantId:v.id,title:v.selectedOptions.map((o:any)=>o.value).join(' / '),sku:`${a.brand.skuPrefix}-${id.slice(0,8)}-${v.id.split('/').pop()}`,sourceSku:v.sku||null,sourceProductId:v.sourceProductId||source.id,...contributionPrice(v.price,locations,retailPrices[v.id],fee())}
     })
     if(body.action==='quote')return NextResponse.json({prices:pricing,baseMultiplier:MACAC_BASE_MULTIPLIER})
-    const previews:{fit:string;color:string;url:string}[]=[]
-    const offered=new Set(variants.map((variant:any)=>JSON.stringify([optionValue(variant,/^fit$/i),getColor(variant)])))
-    if(Array.isArray(design.variantPreviews)){
-      for(const preview of design.variantPreviews.slice(0,250)){
-        if(preview&&offered.has(JSON.stringify([preview.fit,preview.color]))){
-          previews.push({fit:preview.fit,color:preview.color,url:assetUrl(preview.url)})
-        }
-      }
-    }
+    const previews=body.garments ? checkedGarmentProofs(design,variants) : []
     const record={previews,campaignId:a.campaign.id,organizationId:body.organizationId,draftId:id,collectionId,destinations,storeDestination:selection,pricingVersion:3,markupShare:0.75,baseMultiplier:MACAC_BASE_MULTIPLIER,locationFee:fee(),pricing,design,createdBy:a.actorId,createdAt:new Date().toISOString()}
     const pricingByVariant=new Map(pricing.map((row:any)=>[row.sourceVariantId,row] as const))
     const sourcing=a.brand.slug==='play-manakoa'?await loadManakoaBlanks(pricing,source.id):null
