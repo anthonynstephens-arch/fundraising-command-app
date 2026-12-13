@@ -5,6 +5,7 @@ const {stripTypeScriptTypes}=require('node:module')
 function load(path,imports){const exports={};let source=stripTypeScriptTypes(fs.readFileSync(path,'utf8'));const names=[...source.matchAll(/export (?:async )?(?:function|const) (\w+)/g)].map(m=>m[1]);source=source.replace(/^import 'server-only'$/m,'').replace(/import \{([^}]+)\} from '([^']+)'/g,(_,names,path)=>'const {'+names+'}=require('+JSON.stringify(path)+')').replace(/export /g,'')+'\n'+names.map(n=>'exports.'+n+'='+n+';').join('\n');vm.runInNewContext(source,{exports,require:name=>imports[name],process,console:{...console,error:()=>{}},URL,Headers,AbortSignal,Buffer,Error,fetch:imports.fetch||fetch});return exports}
 const brands=load('lib/branding/product-builder.ts',{})
 const helpers=load('lib/portal/product-builder.ts',{})
+const blanks=load('lib/portal/manakoa-blanks.ts',{})
 assert.equal(helpers.catalogImageUrl('/catalog-cutouts/test.webp'),'https://detroit-design-studio.vercel.app/catalog-cutouts/test.webp')
 assert.equal(helpers.catalogImageUrl('https://cdn.shopify.com/test.jpg'),'https://cdn.shopify.com/test.jpg')
 assert.equal(helpers.catalogImageUrl('javascript:alert(1)'),null)
@@ -26,7 +27,26 @@ let syncedCampaigns=[],denyFlag=false
 function dbQuery(table){let update,deleted=false;const filters={};const q={select:()=>q,eq:(key,value)=>{filters[key]=value;graphicFilters.push([key,value]);return q},is:(key,value)=>{graphicFilters.push([key,value]);return q},order:()=>q,limit:()=>q,delete:()=>{deleted=true;return q},upsert:value=>{graphicSaved=value;return q},single:async()=>({data:{slug},error:null}),maybeSingle:async()=>{if(update)graphicUpdate=update;return {data:table==='campaigns'?{id:filters.slug==='manakoa-flag-football'?'flag':'campaign'}:missingGraphic?null:{slug},error:null}},update:value=>{update=value;return q},then:resolve=>{if(update)ruleUpdate=update;if(update||deleted)removalWrites.push({table,update,deleted,filters:[...graphicFilters]});if(cleanupFailure&&table==='campaign_products')return resolve({data:null,error:{message:'Database unavailable'}});resolve({data:table==='campaign_shopify_collections'?[{shopify_collection_id:filters.campaign_id==='flag'?'100':'99',title:'Collection'}]:table==='organization_graphics'?[{id:'g',name:'MACAC Logo',url:'https://xdlgfhoirpcivtxlxmec.supabase.co/storage/v1/object/public/design-assets/artwork/logo.png'}]:[],error:null})}};return q}
 let graphicFilters=[],graphicUpdate=null,missingGraphic=false
 const db={from:dbQuery}
+let changedSku=false,priceWrite=null
 async function gql(query,variables){
+  if(query.includes('ManakoaBlanks'))return {nodes:variables.ids.slice().reverse().map(id=>{
+    const n=id.split('/').pop(),youth=n==='21',women=n==='31'
+    const product={id:'gid://shopify/Product/'+(youth?2:women?3:1),vendor:youth?'Gildan':'Nike',title:'Catalog Tee',
+      supplier:{value:youth?'S&S Activewear':'Sanmar'},styleId:{value:youth?'11196':women?'DV7312':'DV7299'},
+      styleName:youth?{value:'65000B'}:null,tags:['miniOrange']}
+    return {id,product,sku:changedSku?'changed':(youth?'YOUTH-':women?'WOMEN-':'BLANK-')+n,
+      inventoryItem:{unitCost:n==='3'?null:{amount:youth?'3.44':n==='2'?'19.26':'18.26',currencyCode:'USD'}},
+      selectedOptions:[{name:'Colour',value:women||n==='3'?'White':'Black'},{name:'Size',value:youth?'YM':women?'M':n==='2'?'2XL':'S'}]}
+  })}
+  if(query.includes('ManakoaPrices')){
+    priceWrite=variables.variants
+    return {productVariantsBulkUpdate:{productVariants:priceWrite,userErrors:[]}}
+  }
+  if(query.includes('ManakoaPriceRecord')){
+    assert.equal(variables.fields.length,1);assert.equal(variables.fields[0].key,'record')
+    existing.metafield.value=variables.fields[0].value
+    return {metafieldsSet:{userErrors:[]}}
+  }
   if(query.includes('BuilderPermissions'))return {currentAppInstallation:{app:{title:'Connected test app',apiKey:'public-client-id'},accessScopes:grantedScopes.map(handle=>({handle}))}}
   if(query.includes('BuilderDraft'))return {products:{nodes:existing?[existing]:[]}}
   if(query.includes('BuilderSavedVariants'))return {product:{options:[{name:'Color'},{name:'Size'}],variants:{pageInfo:{hasNextPage:false},nodes:JSON.parse(existing.metafield.value).pricing.map((p,i)=>({id:'gid://shopify/ProductVariant/'+(100+i),sku:p.sku,selectedOptions:[{name:'Color',value:'Black'},{name:'Size',value:i?'2XL':'S'}]}))}}}
@@ -55,6 +75,7 @@ async function gql(query,variables){
   throw new Error('Unexpected query: '+query)
 }
 const route=load('app/api/portal/product-builder/route.ts',{
+  '@/lib/portal/manakoa-blanks':blanks,
   '@/lib/portal/featured-products':{storeFeaturedProducts:async()=>[]},
   '@/lib/artwork/placement':load('lib/artwork/placement.ts',{}),
   fetch:async url=>{catalogUrl=new URL(url);return {ok:true,json:async()=>({products:[{id:'p',title:'Jacket',cardImage:{url:'/catalog-cutouts/jacket.webp'},featuredImage:{url:'https://cdn.shopify.com/jacket.jpg'}}],categories:[{id:'outerwear'}],vendors:['Nike'],totalCount:1})}},
@@ -129,6 +150,8 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
   assert.equal(savedInput.variants.length,2,'Only selected-color sizes are cloned')
   assert.equal(savedInput.variants[1].price,'28.00','Size upcharges must survive')
   assert.equal(savedInput.variants[0].inventoryItem.tracked,false,'Made-to-order stock must not consume blank inventory')
+  assert.equal(savedInput.vendor,'Detroit Decal & Apparel')
+  assert.equal(savedInput.variants[0].inventoryItem.cost,undefined)
   const record=JSON.parse(savedInput.metafields[0].value);assert.equal(record.design.artworkFiles[0],design.artworkFiles[0]);assert.equal(record.pricingVersion,3);assert.equal(record.baseMultiplier,1);assert.equal(record.pricing[0].base,15);assert.equal(record.pricing[0].donation,7.5);assert.equal(record.pricing[1].donation,8.25);assert.equal(record.pricing[1].sourceSku,'BLANK-2')
   assert.equal(helpers.builderContribution(record,'campaign',{sku:savedInput.variants[0].inventoryItem.sku,title:'Black / S',price:'25'}),7.5)
   assert.equal(helpers.builderContribution(record,'campaign',{sku:savedInput.variants[1].inventoryItem.sku,title:'Black / 2XL',price:'28'}),8.25)
@@ -156,10 +179,18 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
   assert.equal(emmettPublish.status,200)
   assert.equal(emmettPublish.value.url,'/fundraisers/'+brands.EMMETT_SLUG)
   existing=null;slug='play-manakoa'
+  changedSku=true;assert.equal((await send({action:'save'})).status,400,'Reject mismatched source SKUs');changedSku=false
   assert.equal((await send({action:'save',collectionId:'88'})).status,400)
   assert.equal((await send({action:'save',title:'Play Manakoa Tee'})).status,200)
   assert.match(savedInput.handle,/^play-manakoa-/)
   assert.match(savedInput.variants[0].inventoryItem.sku,/^MANAKOA-/)
+  assert.equal(savedInput.vendor,'Nike')
+  assert.equal(savedInput.variants[0].inventoryItem.cost,'18.26')
+  assert.equal(savedInput.variants[1].inventoryItem.cost,'19.26')
+  assert.equal(savedInput.variants[1].price,'28.00')
+  assert.ok(!savedInput.metafields[0].value.includes('18.26'),'The portal record must not expose wholesale costs')
+  assert.equal((await send({action:'update-pricing'})).status,200)
+  assert.deepEqual(Object.keys(priceWrite[0]).sort(),['id','price'])
   const manakoaPublish=await send({action:'publish'})
   assert.equal(manakoaPublish.status,200)
   assert.equal(manakoaPublish.value.url,'/stores/play-manakoa')
@@ -201,6 +232,14 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
   const fitRecord=JSON.parse(savedInput.metafields[0].value)
   assert.equal(fitRecord.pricing.find(row=>row.title==='Youth / Black / YM').sourceSku,'YOUTH-21')
   assert.equal(fitRecord.pricing.find(row=>row.title==='Women’s / White / M').price,26)
+  const youth=savedInput.variants.find(v=>v.inventoryItem.sku.endsWith('-21'))
+  const fields=Object.fromEntries(youth.metafields.map(f=>[f.key,f.value]))
+  assert.deepEqual(fields,{original_brand:'Gildan',supplier:'S&S Activewear',supplier_sku:'YOUTH-21',
+    blank_style:'65000B',blank_color:'Black',blank_size:'YM',blank_product:'gid://shopify/Product/2',blank_variant:'gid://shopify/ProductVariant/21'})
+  assert.equal(youth.inventoryItem.cost,'3.44')
+  assert.equal(savedInput.variants.find(v=>v.inventoryItem.sku.endsWith('-3')).inventoryItem.cost,undefined,'Do not turn missing costs into zero')
+  assert.equal(savedInput.vendor,'Nike','The proof garment supplies the main vendor even for mixed fits')
+  assert.equal(JSON.parse(savedInput.metafields.find(r=>r.key==='blank_products').value).length,3)
   assert.equal((await send({action:'publish'})).status,200)
   slug='play-manakoa'
   for(const [storeDestination,clubs] of [['volleyball',['campaign']],['flag-football',['flag']],['both',['campaign','flag']]]){

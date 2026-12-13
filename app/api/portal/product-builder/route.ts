@@ -1,6 +1,7 @@
 import {storeFeaturedProducts} from '@/lib/portal/featured-products'
 import {suggestedPlacement} from '@/lib/artwork/placement'
 import {productBuilderBrand} from '@/lib/branding/product-builder'
+import {manakoaBlankQuery,manakoaSourcing} from '@/lib/portal/manakoa-blanks'
 import {NextResponse} from 'next/server'
 import {authorizeCampaignManagement} from '@/lib/portal/authorize-campaign'
 import {shopifyGraphQL,clearShopifyAccessToken} from '@/lib/shopify/admin'
@@ -91,6 +92,16 @@ async function loadSource(id:string,catalogId:string){
 
 function optionValue(variant:any,pattern:RegExp):string|undefined {
   return variant.selectedOptions.find((option:any)=>pattern.test(option.name))?.value
+}
+
+async function loadManakoaBlanks(pricing:Parameters<typeof manakoaSourcing>[0],primary:string) {
+  const blanks:Parameters<typeof manakoaSourcing>[1]=[]
+  for(let offset=0;offset<pricing.length;offset+=40){
+    const ids=pricing.slice(offset,offset+40).map(row=>row.sourceVariantId)
+    const result=await shopifyGraphQL<{nodes:typeof blanks}>(manakoaBlankQuery,{ids})
+    blanks.push(...result.nodes)
+  }
+  return manakoaSourcing(pricing,blanks,primary)
 }
 
 export async function GET(request:Request){
@@ -270,7 +281,27 @@ export async function POST(request:Request){
         return {id:v.id,price:p.price.toFixed(2),optionValues:v.selectedOptions.map((o:any)=>({optionName:o.name,name:o.value}))}
       })
       const updated={...record,pricingVersion:3,markupShare:0.75,baseMultiplier:1,pricing,updatedAt:new Date().toISOString(),updatedBy:a.actorId}
-      errors((await shopifyGraphQL(setProduct,{identifier:{id:existing.id},input:{productOptions:current.product.options.map((o:any)=>({name:o.name,values:[...new Set(current.product.variants.nodes.map((v:any)=>v.selectedOptions.find((x:any)=>x.name===o.name)?.value))].map(name=>({name}))})),variants,metafields:[{namespace:BUILDER_NAMESPACE,key:'record',type:'json',value:JSON.stringify(updated)}]}})).productSet)
+      const pricingRecord={namespace:BUILDER_NAMESPACE,key:'record',type:'json',value:JSON.stringify(updated)}
+      if(a.brand.slug==='play-manakoa'){
+        // A productSet containing only "record" can delete the other sourcing metafields.
+        const saved=await shopifyGraphQL(`mutation ManakoaPrices($id:ID!,$variants:[ProductVariantsBulkInput!]!){
+          productVariantsBulkUpdate(productId:$id,variants:$variants,allowPartialUpdates:false){
+            productVariants{id} userErrors{field message}
+          }
+        }`,{id:existing.id,variants:variants.map(({id,price}:{id:string,price:string})=>({id,price}))})
+        const confirmed=errors(saved.productVariantsBulkUpdate)
+        if(confirmed.productVariants?.length!==variants.length)throw Error('Shopify did not confirm every size price. Reload and retry.')
+        try{
+          const stored=await shopifyGraphQL(`mutation ManakoaPriceRecord($fields:[MetafieldsSetInput!]!){
+            metafieldsSet(metafields:$fields){userErrors{field message}}
+          }`,{fields:[{ownerId:existing.id,...pricingRecord}]})
+          errors(stored.metafieldsSet)
+        }catch{
+          throw Error('Shopify prices saved. Retry the same prices to finish updating the fundraiser record.')
+        }
+      }else{
+        errors((await shopifyGraphQL(setProduct,{identifier:{id:existing.id},input:{productOptions:current.product.options.map((o:any)=>({name:o.name,values:[...new Set(current.product.variants.nodes.map((v:any)=>v.selectedOptions.find((x:any)=>x.name===o.name)?.value))].map(name=>({name}))})),variants,metafields:[pricingRecord]}})).productSet)
+      }
       if(existing.status==='ACTIVE'){
         for(const destination of savedDestinations(record))await syncCollection(destination.campaignId,destination.collectionId,body.organizationId)
       }
@@ -398,14 +429,19 @@ export async function POST(request:Request){
     }
     const record={previews,campaignId:a.campaign.id,organizationId:body.organizationId,draftId:id,collectionId,destinations,storeDestination:selection,pricingVersion:3,markupShare:0.75,baseMultiplier:MACAC_BASE_MULTIPLIER,locationFee:fee(),pricing,design,createdBy:a.actorId,createdAt:new Date().toISOString()}
     const pricingByVariant=new Map(pricing.map((row:any)=>[row.sourceVariantId,row] as const))
-    const input={title,handle,status:'DRAFT',vendor:'Detroit Decal & Apparel',tags:[`fc-${a.brand.slug}-builder`,`fc-builder-${a.campaign.id}`],descriptionHtml:`<p>Made to order for ${a.brand.name}.</p>`,
+    const sourcing=a.brand.slug==='play-manakoa'?await loadManakoaBlanks(pricing,source.id):null
+    const input={title,handle,status:'DRAFT',vendor:sourcing?.vendor??'Detroit Decal & Apparel',tags:[`fc-${a.brand.slug}-builder`,`fc-builder-${a.campaign.id}`],descriptionHtml:`<p>Made to order for ${a.brand.name}.</p>`,
       productOptions:options.map((o:any)=>({name:o.name,values:[...new Set<string>(variants.map((v:any)=>v.selectedOptions.find((s:any)=>s.name===o.name)?.value))].sort((a,b)=>/^size$/i.test(o.name)?apparelSizeRank(a)-apparelSizeRank(b):0).map(name=>({name}))})),
       variants:variants.map((v:any)=>{
         const row=pricingByVariant.get(v.id)!
-        return {price:row.price.toFixed(2),inventoryPolicy:'CONTINUE',optionValues:v.selectedOptions.map((o:any)=>({optionName:o.name,name:o.value})),inventoryItem:{sku:row.sku,tracked:false,requiresShipping:true}}
+        const blank=sourcing?.variants.get(v.id)
+        if(sourcing&&!blank)throw Error('Unable to match a selected size to its original blank.')
+        return {price:row.price.toFixed(2),inventoryPolicy:'CONTINUE',optionValues:v.selectedOptions.map((o:any)=>({optionName:o.name,name:o.value})),
+          inventoryItem:{sku:row.sku,tracked:false,requiresShipping:true,...(blank?.cost!=null?{cost:blank.cost}:{})},
+          ...(blank?{metafields:blank.metafields}:{})}
       }),
       files:Object.entries(design.proofImages).map(([placement,url])=>({originalSource:url,contentType:'IMAGE',alt:`${title} — ${placement}`})),
-      metafields:[{namespace:BUILDER_NAMESPACE,key:'record',type:'json',value:JSON.stringify(record)}]}
+      metafields:[{namespace:BUILDER_NAMESPACE,key:'record',type:'json',value:JSON.stringify(record)},...(sourcing?.metafields??[])]}
     const result=errors((await shopifyGraphQL(setProduct,{input,identifier:{handle}})).productSet)
     if(!result.product)throw new Error('Shopify did not return a product. Retry with the same draft.')
     return NextResponse.json({ok:true,productId:result.product.id,status:result.product.status})
