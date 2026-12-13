@@ -115,8 +115,12 @@ async function add(title,index){
     {id:'child',title:'Youth hoodie',featuredImage:{url:'youth.webp'},basePrice:{base:24.7,varies:false}},
     {id:'unknown',title:'No price yet',basePrice:null}
   ]
-  const changes=[],sent=[]
+  const changes=[],sent=[],pricingWrites=[]
   global.fetch=async (url,opts)=>{
+    if(url.includes('/portal/customer-pricing')){
+      if(opts.body)pricingWrites.push(JSON.parse(opts.body))
+      return {ok:true,json:async()=>({name:'Volleyball',kind:opts.body?'fixed':'off',units:opts.body?500:0,revision:pricingWrites.length})}
+    }
     if(url.includes('catalog=1'))return {ok:true,json:async()=>({locationFee:5,products:choices,totalCount:3})}
     if(url.includes('featured=1'))return {ok:true,json:async()=>({products:[]})}
     if(!opts?.body)return {ok:true,json:async()=>({collections:[],products:goods})}
@@ -139,6 +143,29 @@ async function add(title,index){
   assert.equal(document.querySelector('.featured-results article img').nextElementSibling.querySelector('b').textContent,'$29.47')
   assert.equal(changes.length,0)
   console.log('PASS: manager catalog and featured search display formatted base prices below photos before a product is selected.')
+  assert.equal(btn('Customer pricing'),undefined)
+  await act(async()=>root.render(React.createElement(Builder,{canSetPricing:true,campaignId:'volleyball',organizationId:'org',storeName:'Play Manakoa'})))
+  await click(btn('Customer pricing'))
+  const pricingInput=async value=>act(async()=>{
+    const input=document.querySelector('.mb-pricing-grid form input')
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set.call(input,value)
+    input.dispatchEvent(new window.Event('input',{bubbles:true}))
+  })
+  await click(btn('Percentage'))
+  await pricingInput('20')
+  const values=()=>[...document.querySelectorAll('.mb-pricing-example dd')].map(el=>el.textContent)
+  assert.deepEqual(values(),['$6.00','$36.00','$4.50','$1.50'])
+  await click(btn('Dollars per item'))
+  assert.ok(btn('Save customer pricing').disabled)
+  await pricingInput('5')
+  assert.deepEqual(values(),['$5.00','$35.00','$3.75','$1.25'])
+  assert.equal(pricingWrites.length,0)
+  await click(btn('Save customer pricing'))
+  assert.deepEqual(pricingWrites,[{organizationId:'org',campaignId:'volleyball',revision:0,kind:'fixed',amount:'5'}])
+  assert.match(document.body.textContent,/Customer pricing saved for Volleyball/)
+  await click(btn('No markup'))
+  assert.deepEqual(values(),['$0.00','$30.00','$0.00','$0.00'])
+  console.log('PASS: customer pricing tab, admin visibility, per-garment previews and saving the selected store only.')
   await click(btn('Created products'))
   const cards=[...document.querySelectorAll('.mb-created article')]
   assert.equal(cards.length,3)

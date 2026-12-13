@@ -1,4 +1,7 @@
 import 'server-only'
+import {contributionPrice} from '@/lib/portal/product-builder'
+import {designerBreakdown} from '@/lib/customer-design/pricing'
+import type {PricingRule} from '@/lib/customer-design/pricing'
 import {createAdminClient} from '@/lib/supabase/admin'
 import {storeAllowed} from '@/lib/public/store-password'
 import {productBuilderBrand} from '@/lib/branding/product-builder'
@@ -20,7 +23,7 @@ export async function graphicsFor(org:string) {
   return data||[]
 }
 const fee=()=>Number(process.env.CUSTOMIZER_DECORATION_LOCATION_FEE||5)
-export const printedPrice=(price:string)=>Math.round((Number(price)+fee())*100)/100
+const printedPrice=(price:string,locations:number)=>contributionPrice(price,locations,undefined,fee()).base
 const handle=()=>process.env.SHOPIFY_CUSTOMIZABLE_COLLECTION_HANDLE||'customizable-apparel'
 export async function garments(cursor:string|null) {
   const data=await shopifyGraphQL(`query($handle:String!,$after:String){collectionByHandle(handle:$handle){products(first:24,after:$after){nodes{id title status featuredImage{url}} pageInfo{hasNextPage endCursor}}}}`,{handle:handle(),after:cursor})
@@ -37,8 +40,26 @@ export async function garmentOptions(productId:string,locations=1) {
     const result:any=await shopifyGraphQL(`query($id:ID!,$collection:ID!,$after:String){product(id:$id){id title status inCollection(id:$collection) featuredImage{url} variants(first:250,after:$after){nodes{id title selectedOptions{name value} availableForSale price image{url}} pageInfo{hasNextPage endCursor}}}}`,{id:productId,collection:lookup.collectionByHandle.id,after})
     product=result.product
     if(!product?.inCollection||product.status!=='ACTIVE')throw Error('Choose a garment in this catalog.')
-    variants.push(...product.variants.nodes.filter((v:any)=>v.availableForSale).map((v:any)=>({id:v.id,title:v.title,color:v.selectedOptions.find((o:any)=>/colou?r/i.test(o.name))?.value,price:Math.round((printedPrice(v.price)+(locations-1)*fee())*100)/100,image:v.image?.url||product.featuredImage?.url})))
+    variants.push(...product.variants.nodes.filter((v:any)=>v.availableForSale).map((v:any)=>({id:v.id,title:v.title,color:v.selectedOptions.find((o:any)=>/colou?r/i.test(o.name))?.value,price:printedPrice(v.price,locations),image:v.image?.url||product.featuredImage?.url})))
     after=product.variants.pageInfo.hasNextPage?product.variants.pageInfo.endCursor:null
   }while(after)
   return {id:product.id,title:product.title,variants}
+}
+
+// One request per page of customer-facing cards. Do not send store settings or
+// the private base/markup breakdown to the embedded designer.
+export async function customerCardPrices(ids:string[],locations:number,rule:PricingRule) {
+  if(!ids.length||ids.length>48||ids.some(id=>!/^gid:\/\/shopify\/Product\/\d+$/.test(id))||
+    !Number.isInteger(locations)||locations<1||locations>4)throw Error('Invalid catalog request.')
+  const lookup=await shopifyGraphQL('query($handle:String!){collectionByHandle(handle:$handle){id}}',{handle:handle()})
+  const result=await shopifyGraphQL(`query CustomerCards($ids:[ID!]!,$collection:ID!){
+    nodes(ids:$ids){... on Product{id status inCollection(id:$collection) priceRangeV2{minVariantPrice{amount currencyCode}}}}
+  }`,{ids,collection:lookup.collectionByHandle.id})
+  const prices:Record<string,number>={}
+  for(const product of result.nodes){
+    const min=product?.priceRangeV2?.minVariantPrice
+    if(!product?.inCollection||product.status!=='ACTIVE'||min?.currencyCode!=='USD'||min.amount==null)continue
+    prices[product.id]=designerBreakdown(printedPrice(min.amount,locations),rule).priceCents/100
+  }
+  return prices
 }

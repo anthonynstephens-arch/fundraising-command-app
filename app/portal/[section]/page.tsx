@@ -71,7 +71,7 @@ export default async function PortalSection({params,searchParams}:{params:Promis
   let content:React.ReactNode
 
   const builderBrand=productBuilderBrand(d.org.slug)
-  if(section==="product-builder" && builderBrand && d.canEditCampaign && d.campaign) content=<MacacProductBuilder key={d.campaign.id} organizationId={d.organizationId} campaignId={d.campaign.id} storeName={builderBrand.name}/>
+  if(section==="product-builder" && builderBrand && d.canEditCampaign && d.campaign) content=<MacacProductBuilder canSetPricing={d.platform||d.memberRole==='owner'||d.memberRole==='admin'} key={d.campaign.id} organizationId={d.organizationId} campaignId={d.campaign.id} storeName={builderBrand.name}/>
   else if(section==="proofs" && isDmdOrganization(d.org)) content=<DmdSignProofs organizationId={d.organizationId} adminView={d.platform}/>
   else if(section==="contacts") content=<AgencyContacts organizationId={d.organizationId}/>
   else if(section==="sales") content=<SalesExplorer orders={d.orders} items={d.items} products={d.products}/>

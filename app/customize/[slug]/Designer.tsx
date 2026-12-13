@@ -44,6 +44,19 @@ export default function Designer({slug,storeName,graphics,initialProduct,feature
       if(event.data?.type==='fc:store-back'){location.assign('/fundraisers/'+slug);return}
       if(event.data?.nonce!==target!.nonce)return
       if(event.data.type==='fc:graphics-request'){send({type:'fc:graphics',graphics,featuredProductIds,customerContext:context.current});return}
+      if(event.data.type==='fc:customer-cards'){
+        const {requestId,productIds,locations}=event.data
+        try{
+          if(!Array.isArray(productIds)||!productIds.length||productIds.length>48||
+            !productIds.every((id:unknown)=>typeof id==='string'&&/^gid:\/\/shopify\/Product\/\d+$/.test(id)))throw Error('Invalid product list.')
+          const query=new URLSearchParams({slug,cards:productIds.map((id:string)=>id.split('/').pop()).join(','),locations:String(locations)})
+          const response=await fetch('/api/customer-design?'+query,{cache:'no-store'})
+          if(!response.ok)throw Error('Preview unavailable.')
+          const {prices}=await response.json()
+          send({type:'fc:customer-cards-result',requestId,prices})
+        }catch{send({type:'fc:customer-cards-result',requestId,prices:{}})}
+        return
+      }
       if(event.data.type==='fc:customer-quote'){
         try{
           const query=new URLSearchParams({slug,product:event.data.productId,locations:String(event.data.locations)})

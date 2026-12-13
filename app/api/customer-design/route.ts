@@ -1,9 +1,11 @@
+import {pricedVariant} from '@/lib/customer-design/pricing'
+import {readDesignerPricing} from '@/lib/customer-design/pricing-store'
 import {approvedStudioDesign} from '@/lib/customer-design/studio-design'
 import {placements} from '@/lib/artwork/placement'
 import {NextResponse} from 'next/server'
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
 import {createAdminClient} from '@/lib/supabase/admin'
-import {designStore,garments,garmentOptions,graphicsFor} from '@/lib/customer-design/store'
+import {designStore,garments,garmentOptions,graphicsFor,customerCardPrices} from '@/lib/customer-design/store'
 import {shopifyGraphQL} from '@/lib/shopify/admin'
 const fail=(message:string,status=400)=>NextResponse.json({error:message},{status})
 const hash=(v:string)=>createHash('sha256').update(v).digest('hex')
@@ -11,7 +13,18 @@ export async function GET(req:Request){
   try{
     const q=new URL(req.url).searchParams,store=await designStore(q.get('slug')||'')
     if(!store)return fail('Store unavailable.',403)
-    if(q.has('product'))return NextResponse.json(await garmentOptions(q.get('product')!,q.has('locations')?Number(q.get('locations')):1))
+    if(q.has('product')||q.has('cards')){
+      const locations=q.has('locations')?Number(q.get('locations')):1
+      const rule=await readDesignerPricing(createAdminClient(),store.id)
+      const headers={'Cache-Control':'private, no-store'}
+      if(q.has('cards')){
+        const ids=q.get('cards')!.split(',').map(id=>'gid://shopify/Product/'+id)
+        return NextResponse.json({prices:await customerCardPrices(ids,locations,rule)},{headers})
+      }
+      const garment=await garmentOptions(q.get('product')!,locations)
+      const variants=garment.variants.map(variant=>pricedVariant(variant,rule).variant)
+      return NextResponse.json({...garment,variants},{headers})
+    }
     return NextResponse.json(await garments(q.get('cursor')))
   }catch{return fail('Unable to load garments. Please retry.',503)}
 }
@@ -63,12 +76,17 @@ export async function POST(req:Request){
       const checked=approvedStudioDesign(b.design,await graphicsFor(store.organization_id))
       if(!Array.isArray(b.lines)||!b.lines.length||b.lines.length>30)return fail('Enter quantities for your sizes.')
       if(new Set(b.lines.map((l:any)=>l.variantId)).size!==b.lines.length)return fail('Combine quantities for each size.')
-      const garment=await garmentOptions(checked.design.shopifyProductId,checked.locations)
-      const lines=b.lines.map((line:any)=>{
-        const variant=garment.variants.find(v=>v.id===line.variantId)
-        if(!variant||(variant.color&&variant.color!==checked.design.garmentColor)||!Number.isInteger(line.quantity)||line.quantity<1||line.quantity>100||variant.price!==line.price)throw Error('Refresh your sizes and prices.')
-        return {...line,variant}
-      })
+      const [garment,rule]=await Promise.all([
+        garmentOptions(checked.design.shopifyProductId,checked.locations),readDesignerPricing(db,store.id)
+      ])
+      const lines=[]
+      for(const line of b.lines){
+        const blank=garment.variants.find(v=>v.id===line.variantId)
+        if(!blank||(blank.color&&blank.color!==checked.design.garmentColor)||!Number.isInteger(line.quantity)||line.quantity<1||line.quantity>100)return fail('Refresh your sizes and prices.',409)
+        const {variant,pricing}=pricedVariant(blank,rule)
+        if(variant.price!==line.price)return fail('Pricing has changed. Reopen the review to confirm the new total.',409)
+        lines.push({variantId:variant.id,quantity:line.quantity,variant,pricing})
+      }
       if(lines.reduce((n:number,l:any)=>n+l.quantity,0)>100)return fail('Choose up to 100 garments per checkout.')
       const config=await shopifyGraphQL('query{shop{currencyCode} currentAppInstallation{accessScopes{handle}}}')
       const scopes=new Set(config.currentAppInstallation.accessScopes.map((s:any)=>s.handle))
@@ -79,7 +97,7 @@ export async function POST(req:Request){
         reviewUrl.hash='review='+token
         return {id,token,reviewUrl:reviewUrl.href,line}
       })
-      const rows=records.map((r:any)=>({id:r.id,campaign_id:store.id,graphic_id:checked.graphics[0].id,variant_id:r.line.variantId,quantity:r.line.quantity,proof:{garment:garment.title,variant:r.line.variant.title,image:r.line.variant.image,graphic:checked.graphics[0],graphics:checked.graphics,design:checked.design,price:r.line.variant.price},customer_token_hash:hash(r.token)}))
+      const rows=records.map((r:any)=>({id:r.id,campaign_id:store.id,graphic_id:checked.graphics[0].id,variant_id:r.line.variantId,quantity:r.line.quantity,designer_pricing:r.line.pricing,proof:{garment:garment.title,variant:r.line.variant.title,image:r.line.variant.image,graphic:checked.graphics[0],graphics:checked.graphics,design:checked.design,price:r.line.variant.price},customer_token_hash:hash(r.token)}))
       const insert=await db.from('customer_design_reviews').insert(rows)
       if(insert.error)throw insert.error
       const result=await shopifyGraphQL(`mutation($input:DraftOrderInput!){draftOrderCreate(input:$input){draftOrder{id invoiceUrl} userErrors{message}}}`,{input:{tags:['Custom Design'],customAttributes:[{key:'fundraiser_campaign_id',value:store.id},{key:'fundraiser_organization_id',value:store.organization_id}],lineItems:records.map((r:any)=>({variantId:r.line.variantId,quantity:r.line.quantity,priceOverride:{amount:r.line.variant.price.toFixed(2),currencyCode:config.shop.currencyCode},customAttributes:[{key:'_fc_design',value:r.id},{key:'Artwork',value:checked.graphics.map(g=>g.name).join(', ').slice(0,250)},{key:'Design ID',value:checked.design.designId},{key:'Print dimensions',value:JSON.stringify(checked.design.printDimensions).slice(0,250)},{key:'Design review link',value:r.reviewUrl}]}))}})
@@ -93,14 +111,17 @@ export async function POST(req:Request){
     if(!graphic||!Number.isInteger(b.quantity)||b.quantity<1||b.quantity>100)return fail('Choose valid artwork and quantity.')
     if(b.printWidth!==undefined)graphic.print_width_inches=b.printWidth
     if(b.placement)graphic.garment_placement=b.placement
-    const garment=await garmentOptions(b.productId),variant=garment.variants.find(v=>v.id===b.variantId)
-    if(!variant||variant.price!==b.price)return fail('Refresh garment options to confirm the current price.',409)
+    const [garment,rule]=await Promise.all([garmentOptions(b.productId),readDesignerPricing(db,store.id)])
+    const blank=garment.variants.find(v=>v.id===b.variantId)
+    if(!blank)return fail('Refresh garment options to confirm the current price.',409)
+    const {variant,pricing}=pricedVariant(blank,rule)
+    if(variant.price!==b.price)return fail('Refresh garment options to confirm the current price.',409)
     const config=await shopifyGraphQL('query{shop{currencyCode} currentAppInstallation{accessScopes{handle}}}')
     const scopes=new Set(config.currentAppInstallation.accessScopes.map((s:any)=>s.handle))
     if(!scopes.has('write_merchant_managed_fulfillment_orders')||!scopes.has('write_draft_orders'))return fail('Checkout is waiting for the shop’s fulfillment and draft order permissions.',503)
     const id=randomUUID(),token=randomBytes(32).toString('hex')
     const proof={garment:garment.title,variant:variant.title,image:variant.image,graphic,price:variant.price}
-    const {error}=await db.from('customer_design_reviews').insert({id,campaign_id:store.id,graphic_id:graphic.id,variant_id:variant.id,quantity:b.quantity,proof,customer_token_hash:hash(token)})
+    const {error}=await db.from('customer_design_reviews').insert({id,campaign_id:store.id,graphic_id:graphic.id,variant_id:variant.id,quantity:b.quantity,designer_pricing:pricing,proof,customer_token_hash:hash(token)})
     if(error)throw error
     const reviewUrl=new URL('/customize/'+store.slug,new URL(req.url).origin)
     reviewUrl.hash='review='+token

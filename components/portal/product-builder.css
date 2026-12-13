@@ -64,3 +64,24 @@
 .mb-catalog-price>span,.mb-base-unavailable{color:#435f5b;font-size:12px;line-height:1.4}
 .mb-base-unavailable{background:#f5f7fa;padding:10px;border-radius:9px}
 @media(max-width:600px){.mb-catalog-price{padding:8px}.mb-catalog-price b{font-size:18px}.mb-catalog-price>span{font-size:11px}}
+
+.mb-customer-pricing .mb-pricing-current{display:flex;gap:8px 20px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.mb-pricing-current span{background:#e7f3ee;border-radius:8px;color:#15543e;padding:5px 12px;font-size:14px;font-weight:650}
+.mb-pricing-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px;align-items:start;margin-top:20px}
+.mb-pricing-grid fieldset{margin:0;padding:0;min-width:0;border:0}
+.mb-pricing-grid legend,.mb-pricing-grid h3{font-size:17px;font-weight:750;margin:0 0 14px}
+.mb-pricing-grid label{display:grid;gap:6px;font-size:14px;font-weight:650}
+.mb-pricing-grid input{padding:10px 12px;min-width:0;width:100%;max-width:220px;border-radius:8px;border:1px solid #a7b8ca;color:#142c47;background:white;font:inherit;font-size:16px}
+.mb-pricing-method{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:18px}
+.macac-builder .mb-pricing-method button{padding:10px 12px;font-size:14px;border:1px solid #c7d3dd}
+.macac-builder .mb-pricing-method button[aria-pressed="false"]{background:#fff;color:#193956}
+.macac-builder .mb-pricing-method button[aria-pressed="true"]{background:#173653;color:white;border-color:#173653}
+.mb-pricing-grid form p{margin:16px 0;color:#475e75;font-size:14px}
+.mb-pricing-example{padding:20px;border-radius:12px;border:1px solid #d1dde6;background:#f5f9fc;color:#162e45}
+.mb-pricing-example dl{margin:14px 0 0}
+.mb-pricing-example dl div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #d9e4ed}
+.mb-pricing-example dd{margin:0;font-weight:750;font-variant-numeric:tabular-nums}
+.mb-pricing-example .mb-pricing-earnings{color:#106044;font-weight:750;font-size:18px}
+.mb-customer-pricing [role=alert]{color:#9d2512}
+.mb-customer-pricing [role=status]{color:#126046;font-weight:650}
+@media(max-width:880px){.mb-pricing-grid{grid-template-columns:minmax(0,1fr);gap:18px}.mb-pricing-example{padding:15px}}

@@ -15,7 +15,7 @@ export async function GET(request: Request) {
     return NextResponse.json({count:result.count||0},{headers:{'Cache-Control':'no-store'}})
   }
   const {data,error} = await access.db.from('customer_design_reviews')
-    .select('id,order_name,hold_released,shopify_order_id,quantity,variant_id,proof,status,revision,revision_note,updated_at')
+    .select('id,order_name,hold_released,shopify_order_id,quantity,variant_id,designer_pricing,proof,status,revision,revision_note,updated_at')
     .eq('campaign_id', access.campaign.id)
     .in('status',['pending_review','revision_requested','approved'])
     .order('updated_at',{ascending:false})

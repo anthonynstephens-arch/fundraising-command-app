@@ -66,6 +66,10 @@ async function authorizeCampaignForRoles(
   return { ok: false as const, status: 403, error: 'You do not have permission to manage this campaign.' }
 }
 
+export function authorizeCampaignAdministration(campaignId: string, organizationId: string) {
+  return authorizeCampaignForRoles(campaignId, organizationId, new Set(['owner','admin']))
+}
+
 export function authorizeCampaignManagement(campaignId: string, organizationId: string) {
   return authorizeCampaignForRoles(campaignId, organizationId, CAMPAIGN_MANAGER_ROLES)
 }

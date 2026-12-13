@@ -1,3 +1,4 @@
+import { designContribution } from '@/lib/customer-design/pricing'
 import { designerOrderEligible } from '@/lib/designer-tracking'
 import { fulfillmentStatus, paymentStatus } from '@/lib/orders/status'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -156,6 +157,7 @@ export async function importShopifyOrder(
     []
 
   const mappedLines = []
+  const seenDesigns = new Set<string>()
 
   for (const line of lineItems) {
     const productId =
@@ -171,8 +173,11 @@ export async function importShopifyOrder(
     const properties=line.properties||line.customAttributes||[]
     const reviewId=properties.find((p:any)=>(p.name||p.key)==='_fc_design')?.value
     let designCampaignId:string|null=null
+    let credit:ReturnType<typeof designContribution>=null
     if(reviewId){
-      const {data:review,error}=await supabase.from('customer_design_reviews').select('campaign_id,variant_id,shopify_order_id,shopify_line_id,draft_order_id').eq('id',reviewId).maybeSingle()
+      if(seenDesigns.has(reviewId))throw Error('Duplicate custom design line.')
+      seenDesigns.add(reviewId)
+      const {data:review,error}=await supabase.from('customer_design_reviews').select('campaign_id,variant_id,shopify_order_id,shopify_line_id,draft_order_id,designer_pricing,quantity').eq('id',reviewId).maybeSingle()
       if(error)throw error
       if(!review||stripShopifyGid(review.variant_id)!==stripShopifyGid(variantId))throw Error('Custom design order could not be verified.')
       const orderId=toShopifyGid('Order',stripShopifyGid(payload.id))
@@ -183,6 +188,7 @@ export async function importShopifyOrder(
         if(verified.draftOrder?.order?.id!==orderId)throw Error('Custom design checkout could not be verified.')
       }
       designCampaignId=review.campaign_id
+      credit=designContribution(review.designer_pricing,Number(line.quantity),review.quantity)
     }
     const campaignProduct=reviewId?null:await findCampaignProduct(productId,variantId)
 
@@ -203,6 +209,7 @@ export async function importShopifyOrder(
       variantId,
       campaignProduct,
       designCampaignId,
+      credit,
       quantity,
       unitPrice,
     })
@@ -432,7 +439,7 @@ export async function importShopifyOrder(
           ? money(
               existing.contribution_amount
             )
-          : calculateContribution(
+          : item.credit?.amount ?? calculateContribution(
               item.campaignProduct,
               item.quantity,
               item.unitPrice
@@ -441,7 +448,7 @@ export async function importShopifyOrder(
     const record = {
       order_id: orderId,
       campaign_product_id:
-        item.campaignProduct?.id || null,
+        item.credit?.productId || item.campaignProduct?.id || null,
       shopify_line_item_id:
         lineId,
       shopify_product_id:

@@ -2,6 +2,7 @@
 import {savedViews} from '@/lib/portal/saved-products'
 import StoreSectionsEditor from './StoreSectionsEditor'
 import FeaturedDesignerProducts from './FeaturedDesignerProducts'
+import CustomerDesignerPricing from './CustomerDesignerPricing'
 import CatalogBasePrice from './CatalogBasePrice'
 import {useEffect,useRef,useState} from 'react'
 import {STUDIO_ORIGIN,catalogImageUrl,catalogBasePrice} from '@/lib/portal/product-builder'
@@ -20,7 +21,7 @@ function CatalogProductImage({product}:{product:any}){
   return sources[index]?<img src={sources[index]} alt={product.title} loading="lazy" decoding="async" onError={()=>setIndex(current=>current+1)}/>:<div className="mb-image-placeholder">Image unavailable</div>
 }
 
-export default function MacacProductBuilder({organizationId,campaignId,storeName}:{organizationId:string;campaignId:string;storeName:string}){
+export default function MacacProductBuilder({organizationId,campaignId,storeName,canSetPricing=false}:{organizationId:string;campaignId:string;storeName:string;canSetPricing?:boolean}){
   const [tab,setTab]=useState('create')
   const [canRemoveProducts,setCanRemoveProducts]=useState(false)
   const [artworkVersion,setArtworkVersion]=useState(0)
@@ -239,11 +240,12 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
   return <div className="macac-builder">
     <div className="agency-page-head"><div><h1>Apparel Designer</h1><p>Use our Design Studio to build your artwork, then save and publish merchandise to the {storeName} store.</p></div></div>
     <nav className="mb-workspace-tabs" aria-label="Designer sections">
-      {[['create','Create a product'],['artwork','Approved artwork'],['products','Created products'],['featured','Featured items'],...(isManakoa?[['sections','Store sections']]:[])].map(([id,label])=><button key={id} type="button" aria-current={tab===id?'page':undefined} onClick={()=>setTab(id)}>{label}</button>)}
+      {[['create','Create a product'],['artwork','Approved artwork'],['products','Created products'],['featured','Featured items'],...(canSetPricing?[['customer-pricing','Customer pricing']]:[]),...(isManakoa?[['sections','Store sections']]:[])].map(([id,label])=><button key={id} type="button" aria-current={tab===id?'page':undefined} onClick={()=>setTab(id)}>{label}</button>)}
     </nav>
     {!!missingScopes.length&&<div role="alert" className="mb-message"><strong>Shopify connection setup required</strong><p>Detroit Decal & Apparel needs to finish the store permissions for creating and publishing products. You can browse garments, customize designs, and calculate pricing while the connection is completed.</p><button type="button" disabled={!!busy} onClick={()=>void refresh(true).catch(e=>setMessage(e.message))}>Recheck store connection</button></div>}
     <p role="status" aria-live="polite" className="mb-message">{message}</p>
     {isManakoa&&tab==='sections'&&<StoreSectionsEditor key={campaignId} campaignId={campaignId} organizationId={organizationId}/>}
+    {canSetPricing&&tab==='customer-pricing'&&<CustomerDesignerPricing key={campaignId} organizationId={organizationId} campaignId={campaignId}/>}
     {tab==='featured'&&<FeaturedDesignerProducts organizationId={organizationId} campaignId={campaignId}/>}
     <div hidden={tab!=='artwork'}><StoreDesignerArtwork autoPublish={storeName==="Play Manakoa"} organizationId={organizationId} campaignId={campaignId} refreshVersion={artworkVersion}/></div>
     <div hidden={tab!=='create'}>
