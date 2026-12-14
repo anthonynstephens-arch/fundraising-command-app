@@ -52,14 +52,14 @@ export default function CustomerDesignerPricing({organizationId,campaignId}:{org
     {!saved&&!error&&<p role="status">Loading store pricing…</p>}
     {saved&&<>
       <p className="mb-pricing-current"><strong>{saved.name}</strong><span>Current setting · {label(saved)}</span></p>
-      <p>Apply one markup to every garment customers design with your approved artwork. The base includes the selected garment and all print locations. Your store earns 75% of the markup and Detroit Decal keeps 25%.</p>
+      <p>Apply one markup to customer-designed apparel, stickers and car magnets. The base reflects the product and its print options. Your store earns 75% of the markup and Detroit Decal keeps 25%.</p>
       <div className="mb-pricing-grid">
         <form onSubmit={event=>{event.preventDefault();void save()}}>
           <fieldset disabled={saving||conflict}>
-            <legend>Markup per garment</legend>
+            <legend>Markup per item</legend>
             <div className="mb-pricing-method">{choices.map(([value,title])=><button type="button" aria-pressed={kind===value} key={value}
               onClick={()=>{if(kind!==value){setKind(value);setAmount(value===saved.kind&&saved.units?(saved.units/100).toFixed(2):'');setMessage('');setError('')}}}>{title}</button>)}</div>
-            {kind!=='off'&&<label>{kind==='percent'?'Markup percentage (%)':'Dollar amount per garment ($)'}
+            {kind!=='off'&&<label>{kind==='percent'?'Markup percentage (%)':'Dollar amount per item ($)'}
               <input type="number" required step="0.01" min="0.01" max="10000" inputMode="decimal" placeholder={kind==='percent'?'20':'5.00'} value={amount}
                 onChange={e=>{setAmount(e.target.value);setMessage('');setError('')}}/>
             </label>}
@@ -69,7 +69,7 @@ export default function CustomerDesignerPricing({organizationId,campaignId}:{org
           </fieldset>
         </form>
         <div className="mb-pricing-example">
-          <h3>Example for one garment</h3>
+          <h3>Example for one item</h3>
           <label>Example base price ($)<input type="number" min="0.01" max="10000" step="0.01" inputMode="decimal" value={example} onChange={e=>setExample(e.target.value)}/></label>
           <div aria-live="polite">{sample?<dl>
             <div><dt>Markup</dt><dd>{money(sample.markupCents)}</dd></div>

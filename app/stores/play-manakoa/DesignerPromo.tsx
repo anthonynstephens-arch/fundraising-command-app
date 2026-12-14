@@ -5,12 +5,12 @@ export default function DesignerPromo({ slug }: { slug: string }) {
   return (
     <section className="mk-designer-promo" aria-labelledby="mk-designer-title">
       <div className="mk-designer-copy">
-        <p className="mk-designer-label">CUSTOM TEAM APPAREL</p>
+        <p className="mk-designer-label">CUSTOM TEAM GEAR</p>
         <h1 id="mk-designer-title">
           <Image className="mk-designer-logo" src="/brand/manakoa/my-manakoa-fit.webp"
             width={840} height={287} sizes="(max-width: 740px) 80vw, 420px" alt={MANAKOA_DESIGNER_NAME} />
         </h1>
-        <p className="mk-designer-description">Pick your gear and make it yours with official Manakoa artwork.</p>
+        <p className="mk-designer-description">Design apparel, stickers and car magnets with official Manakoa artwork.</p>
         <a className="mk-designer-action" href={'/customize/' + slug}>
           Start designing
         </a>

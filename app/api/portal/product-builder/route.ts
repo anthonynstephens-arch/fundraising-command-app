@@ -3,6 +3,8 @@ import {storeFeaturedProducts} from '@/lib/portal/featured-products'
 import {suggestedPlacement} from '@/lib/artwork/placement'
 import {productBuilderBrand} from '@/lib/branding/product-builder'
 import {manakoaBlankQuery,manakoaSourcing} from '@/lib/portal/manakoa-blanks'
+import {parsePrintSpec,printBase,printLabel,printSize,printFinish} from '@/lib/prints/spec'
+import {checkPrintFile} from '@/lib/prints/assets'
 import {NextResponse} from 'next/server'
 import {revalidateTag} from 'next/cache'
 import {authorizeCampaignManagement} from '@/lib/portal/authorize-campaign'
@@ -119,7 +121,7 @@ async function createdProducts(a:BuilderAccess){
       const record=JSON.parse(p.metafield?.value||'{}')
       if(!managers.has(record.campaignId)||record.organizationId!==a.campaign.organization_id)continue
       products.set(p.id,{id:p.id,title:p.title,handle:p.handle,status:p.status,record,revision:p.metafield.compareDigest,
-        image:record.placementUpdatedAt?record.previews[0].url:p.featuredMedia?.preview?.image?.url,canRemove:managers.get(record.campaignId)})
+        image:record.placementUpdatedAt?record.previews[0].url:p.featuredMedia?.preview?.image?.url||record.design?.proofImages?.front,canRemove:managers.get(record.campaignId)})
     }
     const page=result.products.pageInfo
     if(!page?.hasNextPage)break
@@ -170,6 +172,18 @@ async function loadManakoaBlanks(pricing:Parameters<typeof manakoaSourcing>[0],p
     blanks.push(...result.nodes)
   }
   return manakoaSourcing(pricing,blanks,primary)
+}
+
+async function printArtwork(a:BuilderAccess,value:unknown){
+  try{return await checkPrintFile(String(value),'art',a.campaign.organization_id)}catch{
+    // Older library artwork lives in the apparel studio's storage bucket.
+    const url=assetUrl(value)
+    const {data,error}=await a.db.from('organization_graphics').select('url')
+      .eq('organization_id',a.campaign.organization_id).eq('url',url).is('deleted_at',null).maybeSingle()
+    if(error)throw error
+    if(data?.url!==url)throw Error('Upload your logo or choose artwork from this store.')
+    return url
+  }
 }
 
 export async function GET(request:Request){
@@ -288,6 +302,7 @@ export async function POST(request:Request){
       if(!existing || existing.id!==body.productId || existing.record.organizationId!==body.organizationId ||
          existing.record.draftId!==id || !['ACTIVE','DRAFT'].includes(existing.status))
         return NextResponse.json({error:'Choose a saved product in this store.'},{status:404})
+      if(existing.record.design?.printSpec)throw Error('The placement editor is for apparel only.')
       if(!existing.metafield.compareDigest || body.revision!==existing.metafield.compareDigest || body.status!==existing.status)
         return NextResponse.json({error:'The product changed. Reload Created products before updating the artwork.'},{status:409})
       const {clubs,managers}=await clubCatalog(a)
@@ -436,15 +451,15 @@ export async function POST(request:Request){
       }
       return NextResponse.json({ok:true,productId:existing.id,status:'ACTIVE',url:a.brand.storefront})
     }
-    if(!['save','quote','garment-options'].includes(body.action))throw new Error('Invalid product action.')
+    if(!['save','quote','garment-options','save-print'].includes(body.action))throw new Error('Invalid product action.')
+    if(body.action!=='save-print'&&body.design?.printSpec!==undefined)throw Error('Open the sticker or magnet designer to save this product.')
     if(existing&&body.action==='save')return NextResponse.json({ok:true,productId:existing.id,status:existing.status,existing:true})
-    const design=validateDesign(body.design)
     const title=typeof body.title==='string'?body.title.trim():''
     if(body.action!=='garment-options'&&(!title||title.length>150))throw new Error('Enter a product name of 1–150 characters.')
     const selection=a.brand.slug==='play-manakoa'?body.storeDestination:undefined
     let destinations:PublishDestination[]|undefined
     let collectionId:string|undefined
-    if(selection!==undefined){
+    if(selection!==undefined||(body.action==='save-print'&&a.brand.slug==='play-manakoa')){
       destinations=await manakoaDestinations(a,selection,body.collectionId)
       collectionId=destinations[0].collectionId
     }else{
@@ -455,6 +470,41 @@ export async function POST(request:Request){
       if(!target&&body.action!=='garment-options')throw new Error('Choose a collection assigned to this campaign.')
       if(target)collectionId=collectionGid(target.shopify_collection_id)
     }
+    if(body.action==='save-print'){
+      const spec=parsePrintSpec(body.spec)
+      const label=printLabel(spec),size=printSize(spec),base=printBase(spec),material=printFinish(spec)
+      const options=[{name:'Size',value:size},...(material?[{name:'Material',value:material}]:[])]
+      const cut=spec.cut==='contour'?'Contour cut':material?'Square':'Rectangle'
+      if(typeof body.retailPrice!=='number'||Math.round(body.retailPrice*100)/100!==body.retailPrice)
+        throw Error('Enter a selling price in dollars and cents.')
+      // No garment or print-location fee applies. Compute cost and proceeds on the server.
+      const sku=`${a.brand.skuPrefix}-${spec.kind.toUpperCase()}-${id.slice(0,13)}`
+      const row={sourceVariantId:'print',title:options.map(o=>o.value).join(' / '),sku,...contributionPrice(base,1,body.retailPrice,0)}
+      const [proofUrl,artwork]=await Promise.all([checkPrintFile(body.proofUrl,'proof',a.campaign.organization_id),printArtwork(a,body.artworkUrl)])
+      const design={designId:'FC-'+id,productTitle:label,printSpec:spec,artworkFiles:[artwork],proofImages:{front:proofUrl},
+        printDimensions:{front:{widthIn:spec.width,heightIn:spec.height}}}
+      if(existing){
+        const saved=existing.record
+        if(saved.organizationId!==body.organizationId||saved.draftId!==id||!saved.design?.printSpec)
+          throw Error('This draft ID is already in use. Start a new product.')
+        return NextResponse.json({ok:true,productId:existing.id,status:existing.status,record:saved,prices:saved.pricing,existing:true})
+      }
+      const record={campaignId:a.campaign.id,organizationId:body.organizationId,draftId:id,collectionId,destinations,storeDestination:selection,
+        pricingVersion:3,markupShare:0.75,baseMultiplier:1,locationFee:0,pricing:[row],design,previews:[],
+        createdBy:a.actorId,createdAt:new Date().toISOString()}
+      const input={title,handle,status:'DRAFT',vendor:'Detroit Decal & Apparel',productType:label,
+        tags:[`fc-${a.brand.slug}-builder`,`fc-builder-${a.campaign.id}`,`fc-${spec.kind}`],
+        descriptionHtml:`<p>${material?material+' ':''}${label} · ${size} · ${cut}</p><p>Made to order for ${a.brand.name}.</p>`,
+        productOptions:options.map(o=>({name:o.name,values:[{name:o.value}]})),
+        variants:[{price:row.price.toFixed(2),inventoryPolicy:'CONTINUE',optionValues:options.map(o=>({optionName:o.name,name:o.value})),
+          inventoryItem:{sku,tracked:false,requiresShipping:true,cost:base.toFixed(2)}}],
+        files:[{originalSource:proofUrl,contentType:'IMAGE',alt:`${title} — ${material?material+' ':''}${label}, ${size}, ${cut}`}],
+        metafields:[{namespace:BUILDER_NAMESPACE,key:'record',type:'json',value:JSON.stringify(record)}]}
+      const result=errors((await shopifyGraphQL(setProduct,{input,identifier:{handle}})).productSet)
+      if(!result.product)throw Error('Shopify did not return a product. Retry with the same draft.')
+      return NextResponse.json({ok:true,productId:result.product.id,status:result.product.status,record,prices:record.pricing})
+    }
+    const design=validateDesign(body.design)
     const catalog=await shopifyGraphQL(`query BuilderCatalog($query:String!){collections(first:2,query:$query){nodes{id handle}}}`,{query:`handle:${process.env.SHOPIFY_CUSTOMIZABLE_COLLECTION_HANDLE||'customizable-apparel'}`})
     const catalogId=catalog.collections.nodes.find((c:any)=>c.handle===(process.env.SHOPIFY_CUSTOMIZABLE_COLLECTION_HANDLE||'customizable-apparel'))?.id
     if(!catalogId)throw new Error('The approved blank garment catalog is unavailable.')

@@ -15,7 +15,10 @@ export async function reconcileDesign(row:any){
     if(row.status==='approved')throw Error('Order is no longer eligible for production.')
     return
   }
-  const line=order.lineItems.nodes.find((l:any)=>l.variant?.id===row.variant_id&&l.customAttributes.some((p:any)=>p.key==='_fc_design'&&p.value===row.id))
+  const print=row.variant_id==='print:'+row.id
+  const line=order.lineItems.nodes.find((l:any)=>
+    (print?!l.variant:l.variant?.id===row.variant_id)&&
+    l.customAttributes.some((p:any)=>p.key==='_fc_design'&&p.value===row.id))
   if(!line)throw Error('Paid design line could not be verified.')
   const data=await shopifyGraphQL(holdsQuery,{id:order.id})
   const targets=data.order.fulfillmentOrders.nodes.filter((fo:any)=>fo.lineItems.nodes.some((i:any)=>i.lineItem.id===line.id&&i.remainingQuantity>0))
@@ -29,7 +32,7 @@ export async function reconcileDesign(row:any){
         check(r.fulfillmentOrderReleaseHold)
       }
     }else if(!own){
-      const input:any={reason:'OTHER',reasonNotes:'Paid custom apparel awaiting design approval',handle}
+      const input:any={reason:'OTHER',reasonNotes:'Paid custom item awaiting design approval',handle}
       const pending=fo.lineItems.nodes.filter((i:any)=>i.remainingQuantity>0)
       if(pending.some((i:any)=>i.lineItem.id!==line.id))input.fulfillmentOrderLineItems=pending.filter((i:any)=>i.lineItem.id===line.id).map((i:any)=>({id:i.id,quantity:i.remainingQuantity}))
       const r=await shopifyGraphQL(`mutation($id:ID!,$hold:FulfillmentOrderHoldInput!){fulfillmentOrderHold(id:$id,fulfillmentHold:$hold){userErrors{message}}}`,{id:fo.id,hold:input})

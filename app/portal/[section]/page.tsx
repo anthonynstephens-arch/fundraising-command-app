@@ -29,7 +29,8 @@ export const dynamic="force-dynamic"
 export default async function PortalSection({params,searchParams}:{params:Promise<{section:string}>;searchParams:Promise<{org?:string;campaign?:string}>}){
   const {section}=await params
   const {org,campaign}=await searchParams
-  const d=await getPortalData(org,campaign,section)
+  const printKind=section==='sticker-designer'?'sticker':section==='magnet-designer'?'magnet':undefined
+  const d=await getPortalData(org,campaign,printKind?'product-builder':section)
   if(!d.collectionOnly&&d.org.slug==='britton-mane')redirect('/designers/britton-mane'+(section==='notifications'?'#notifications':section==='payouts'?'#payments':section==='orders'||section==='sales'?'#sales':''))
   if(d.collectionOnly&&!['sales','orders','products','progress','reports','help'].includes(section))redirect('/portal?org='+d.organizationId+'&campaign='+d.campaign?.id)
   const s=portalStats(d)
@@ -71,7 +72,7 @@ export default async function PortalSection({params,searchParams}:{params:Promis
   let content:React.ReactNode
 
   const builderBrand=productBuilderBrand(d.org.slug)
-  if(section==="product-builder" && builderBrand && d.canEditCampaign && d.campaign) content=<MacacProductBuilder canSetPricing={d.platform||d.memberRole==='owner'||d.memberRole==='admin'} key={d.campaign.id} organizationId={d.organizationId} campaignId={d.campaign.id} storeName={builderBrand.name}/>
+  if((section==="product-builder" || printKind) && builderBrand && d.canEditCampaign && d.campaign) content=<MacacProductBuilder printKind={printKind} canSetPricing={d.platform||d.memberRole==='owner'||d.memberRole==='admin'} key={d.campaign.id+section} organizationId={d.organizationId} campaignId={d.campaign.id} storeName={builderBrand.name}/>
   else if(section==="proofs" && isDmdOrganization(d.org)) content=<DmdSignProofs organizationId={d.organizationId} adminView={d.platform}/>
   else if(section==="contacts") content=<AgencyContacts organizationId={d.organizationId}/>
   else if(section==="sales") content=<SalesExplorer orders={d.orders} items={d.items} products={d.products}/>

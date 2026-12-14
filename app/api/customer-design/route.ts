@@ -1,3 +1,4 @@
+import {printOrder} from '@/lib/customer-design/print-order'
 import {pricedVariant} from '@/lib/customer-design/pricing'
 import {readDesignerPricing} from '@/lib/customer-design/pricing-store'
 import {approvedStudioDesign} from '@/lib/customer-design/studio-design'
@@ -35,6 +36,9 @@ export async function POST(req:Request){
     const b=await req.json(),store=await designStore(b.slug)
     if(!store)return fail('Store unavailable.',403)
     const db=createAdminClient()
+    if(b.design?.printSpec!==undefined)return fail('Use the sticker or car magnet designer for this product.')
+    const printing=b.action==='print-checkout'||b.action==='print-quote'
+    if(printing&&!b.token)return await printOrder(req,b,store,db)
     if(b.printWidth!==undefined&&(typeof b.printWidth!=='number'||!Number.isFinite(b.printWidth)||b.printWidth<0.25||b.printWidth>24||Math.round(b.printWidth*100)/100!==b.printWidth))return fail('Choose a print width between 0.25 and 24 inches, with up to two decimal places.')
     if(b.placement!==undefined&&!Object.hasOwn(placements,b.placement))return fail('Choose a valid garment placement.')
     if(b.token){
@@ -49,6 +53,10 @@ export async function POST(req:Request){
         return NextResponse.json(row)
       }
       if(row.status!=='revision_requested'||b.revision!==row.revision)return fail('Refresh to see the current proof.',409)
+      if(row.variant_id==='print:'+row.id||printing){
+        if(b.action!=='print-checkout')return fail('Open the original designer to revise this product.')
+        return await printOrder(req,b,store,db,row)
+      }
       if(b.design){
         const checked=approvedStudioDesign(b.design,await graphicsFor(store.organization_id))
         const paidVariant=await shopifyGraphQL('query($id:ID!){node(id:$id){... on ProductVariant{product{id} selectedOptions{name value}}}}',{id:row.variant_id})

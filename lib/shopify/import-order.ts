@@ -179,7 +179,11 @@ export async function importShopifyOrder(
       seenDesigns.add(reviewId)
       const {data:review,error}=await supabase.from('customer_design_reviews').select('campaign_id,variant_id,shopify_order_id,shopify_line_id,draft_order_id,designer_pricing,quantity').eq('id',reviewId).maybeSingle()
       if(error)throw error
-      if(!review||stripShopifyGid(review.variant_id)!==stripShopifyGid(variantId))throw Error('Custom design order could not be verified.')
+      // Custom print lines have no Shopify variant. Their review-specific
+      // identifier must agree with the private attribute and verified order.
+      const print=review?.variant_id==='print:'+reviewId
+      if(!review||(print?Boolean(variantId||productId):stripShopifyGid(review.variant_id)!==stripShopifyGid(variantId)))
+        throw Error('Custom design order could not be verified.')
       const orderId=toShopifyGid('Order',stripShopifyGid(payload.id))
       if(review.shopify_order_id){
         if(review.shopify_order_id!==orderId||(review.shopify_line_id&&stripShopifyGid(review.shopify_line_id)!==stripShopifyGid(line.id)))throw Error('Custom design belongs to a different order.')

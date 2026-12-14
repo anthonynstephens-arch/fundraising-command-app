@@ -2,10 +2,19 @@
 import {useEffect,useRef,useState} from 'react'
 import {STUDIO_ORIGIN} from '@/lib/portal/product-builder'
 import { isManakoaDesigner, MANAKOA_DESIGNER_NAME } from '@/lib/branding/manakoa-designer'
+import PrintStudio from '@/components/prints/PrintStudio'
+import type {PrintKind} from '@/lib/prints/spec'
 import Proof from '@/components/storefront/CustomerDesignProof'
 
 export default function Designer({slug,storeName,graphics,initialProduct,featuredProductIds}:{slug:string;storeName:string;graphics:any[];initialProduct:string;featuredProductIds:string[]}){
-  const designerName = isManakoaDesigner(slug) ? MANAKOA_DESIGNER_NAME : storeName + ' Apparel Designer'
+  const designerName = isManakoaDesigner(slug) ? MANAKOA_DESIGNER_NAME : storeName + ' Designer'
+  const [mode,setMode]=useState<'apparel'|PrintKind>(graphics.length&&initialProduct?'apparel':'sticker')
+  const [opened,setOpened]=useState<Set<string>>(new Set())
+  function changeMode(next:'apparel'|PrintKind){
+    setMode(next)
+    setOpened(old=>new Set([...old,mode,next]))
+  }
+  const backUrl=isManakoaDesigner(slug)?'/stores/play-manakoa/'+slug.replace('manakoa-',''):'/fundraisers/'+slug
   const frame=useRef<HTMLIFrameElement>(null)
   const [target,setTarget]=useState<{url:string;nonce:string}|null>(null)
   const [error,setError]=useState('')
@@ -16,6 +25,8 @@ export default function Designer({slug,storeName,graphics,initialProduct,feature
     let alive=true
     async function start(){
       token.current=new URLSearchParams(location.hash.slice(1)).get('review')||''
+      const requested=new URLSearchParams(location.search).get('designer')
+      if(!token.current&&(requested==='magnet'||requested==='sticker'))changeMode(requested)
       let productId=initialProduct
       if(token.current){
         const response=await fetch('/api/customer-design',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slug,token:token.current,action:'status'})})
@@ -24,6 +35,10 @@ export default function Designer({slug,storeName,graphics,initialProduct,feature
         if(!alive)return
         setReview(row)
         if(row.status!=='revision_requested'){setLoading(false);return}
+        if(row.proof.design?.printSpec){
+          changeMode(row.proof.design.printSpec.kind);setLoading(false);return
+        }
+        setMode('apparel')
         context.current={design:row.proof.design,legacyGraphic:row.proof.design?null:row.proof.graphic,garmentColor:row.garmentColor,revision:row.revision,note:row.revision_note}
         productId=row.proof.design?.shopifyProductId||row.productId||initialProduct
       }
@@ -85,6 +100,29 @@ export default function Designer({slug,storeName,graphics,initialProduct,feature
   if(loading)return <main className="custom-apparel"><p role="status">Opening your store designer…</p></main>
   if(error)return <main className="custom-apparel"><h1>{designerName}</h1><p role="alert">{error}</p></main>
   if(review&&review.status!=='revision_requested')return <main className="custom-apparel"><h1>Your design review</h1><p>{review.proof.garment} · {review.proof.variant} · Quantity {review.quantity}</p><strong>{review.status.replaceAll('_',' ')}</strong>{review.revision_note&&<p>{review.revision_note}</p>}<Proof proof={review.proof}/></main>
-  if(!graphics.length)return <main className="custom-apparel"><h1>{designerName}</h1><p>The store hasn’t released artwork for custom orders yet.</p></main>
-  return <main className="store-studio"><h1 className="store-studio-title">{designerName}</h1>{target&&<iframe ref={frame} title={designerName} src={target.url} className="store-studio-frame" allow="clipboard-write"/>}</main>
+  const apparel=target&&initialProduct&&graphics.length>0?<iframe ref={frame} title={designerName} src={target.url} className="store-studio-frame" allow="clipboard-write"/>:<div className="custom-apparel"><p>The apparel designer is unavailable for this store.</p></div>
+  if(review&&!review.proof.design?.printSpec)return <main className="store-studio">{apparel}</main>
+  return <main className="store-studio studio-shell">
+    {!review&&<nav className="studio-rail" aria-label="Choose a product">
+      <a href={backUrl} aria-label="Back to store">
+        <svg viewBox="0 0 24 24"><path d="M4 11v10h16V11M3 10l2-7h14l2 7a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0ZM10 21v-6h4v6"/></svg>Store
+      </a>
+      {initialProduct&&graphics.length>0&&<button type="button" aria-pressed={mode==='apparel'} onClick={()=>changeMode('apparel')}>
+        <svg viewBox="0 0 24 24"><path d="M9 3a3 3 0 0 0 6 0l4 1 3 5-4 2v10H6V11L2 9l3-5Z"/></svg>Apparel
+      </button>}
+      <button type="button" aria-pressed={mode==='sticker'} onClick={()=>changeMode('sticker')}>
+        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 0-9 9c3 0 9-6 9-9ZM12 21v-4a5 5 0 0 1 5-5h4"/></svg>Stickers
+      </button>
+      <button type="button" aria-pressed={mode==='magnet'} onClick={()=>changeMode('magnet')}>
+        <svg viewBox="0 0 24 24"><path d="M4 4h5v9a3 3 0 0 0 6 0V4h5v9a8 8 0 0 1-16 0ZM4 8h5m6 0h5"/></svg>Car Magnets
+      </button>
+    </nav>}
+    <div className="studio-workspace" key="workspace">
+      <div hidden={mode!=='apparel'} className="studio-apparel"><h1 className="store-studio-title">{designerName}</h1>{apparel}</div>
+      {(['sticker','magnet'] as const).map(kind=>(mode===kind||opened.has(kind))&&<div hidden={mode!==kind} key={kind} className="studio-prints">
+        <header><p>{designerName}</p><h1>{kind==='sticker'?'Sticker Designer':'Car Magnet Designer'}</h1></header>
+        <PrintStudio kind={kind} storeName={storeName} buyer={{slug,graphics,review,token:token.current}}/>
+      </div>)}
+    </div>
+  </main>
 }

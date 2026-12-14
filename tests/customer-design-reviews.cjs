@@ -34,6 +34,7 @@ async function main() {
     throw Error('Unexpected GraphQL call')
   }
   const {reconcileDesign}=moduleWith('lib/customer-design/fulfillment.ts',{
+    './order-sync':{syncCustomDesignOrder:async()=>{}},
     '@/lib/supabase/admin':{createAdminClient:()=>db},'@/lib/shopify/admin':{shopifyGraphQL:graphql}
   })
   await reconcileDesign(design)

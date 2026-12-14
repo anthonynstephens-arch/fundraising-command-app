@@ -2,6 +2,12 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs'),vm=require('node:vm')
 const {stripTypeScriptTypes}=require('node:module')
 const crypto=require('node:crypto')
+const missing=new Set()
+const storageHead=async(url,options)=>{
+ assert.equal(options.method,'HEAD')
+ assert.ok(url.startsWith('https://test.example/storage/v1/object/public/store-designer-artwork/org/prints/'))
+ return {ok:!missing.has(url),headers:new Headers({'content-type':url.endsWith('.png')?'image/png':'image/jpeg'})}
+}
 const modules={'next/server':{NextResponse:{json:(value,init)=>({status:init?.status||200,value})}},'node:crypto':crypto}
 function load(name){
  if(modules[name])return modules[name]
@@ -9,7 +15,7 @@ function load(name){
  let code=stripTypeScriptTypes(fs.readFileSync(path,'utf8')).replace(/^import 'server-only'$/mg,'')
  const names=[...code.matchAll(/export (?:async )?(?:function|const) (\w+)/g)].map(m=>m[1])
  code=code.replace(/import \{([^}]+)\} from '([^']+)'/g,(_,keys,mod)=>'const {'+keys+'}=require('+JSON.stringify(mod)+')').replace(/export /g,'')
- vm.runInNewContext(code+'\nObject.assign(out,{'+names.join(',')+'})',{out,require:load,URL,Headers,URLSearchParams,crypto,console,process:{env:{CUSTOMIZER_DECORATION_LOCATION_FEE:'5'}}},{filename:path})
+ vm.runInNewContext(code+'\nObject.assign(out,{'+names.join(',')+'})',{out,require:load,URL,Headers,URLSearchParams,fetch:storageHead,AbortSignal,crypto,console,process:{env:{CUSTOMIZER_DECORATION_LOCATION_FEE:'5',NEXT_PUBLIC_SUPABASE_URL:'https://test.example'}}},{filename:path})
  return modules[name]=out
 }
 const {parseMarkup,designerBreakdown,pricedVariant,designContribution,noMarkup}=load('@/lib/customer-design/pricing')
@@ -33,7 +39,7 @@ const store={id:'store',slug:'manakoa-volleyball',organization_id:'org',status:'
 const gid=(type,id)=>'gid://shopify/'+type+'/'+id
 const productId=gid('Product',1),variantId=gid('ProductVariant',11),other=gid('ProductVariant',12)
 let rule=percent,authorized=true,stale=false
-const rows=[],drafts=[],updates=[],items=[],settings=[]
+const rows=[],drafts=[],updates=[],items=[],settings=[],uploads=[]
 const db={
  from(table){
    const filters={}
@@ -42,13 +48,18 @@ const db={
      if(table==='customer_designer_pricing'){assert.equal(filters.campaign_id,store.id);return {data:rule}}
      if(table==='organizations')return {data:store.organizations}
      if(table==='campaigns')return {data:store}
-     if(table==='organization_graphics')return {data:[graphic]}
+     if(table==='organization_graphics'){
+       if(op==='upsert')uploads.push({...body,id:'upload-'+uploads.length})
+       return {data:filters.url?uploads.find(g=>g.url===filters.url):[graphic]}
+     }
      if(table==='shopify_stores')return {data:{id:'store'}}
      if(table==='orders')return {data:{id:'order'}}
      if(table==='customer_design_reviews'){
        if(op==='insert')rows.push(...[body].flat())
        if(op==='update')updates.push(body)
-       return {data:rows.find(r=>r.id===filters.id)}
+       const row=rows.find(r=>filters.customer_token_hash?r.customer_token_hash===filters.customer_token_hash:r.id===filters.id)
+       if(row&&op==='update')Object.assign(row,body)
+       return {data:row}
      }
      if(table==='order_items'){
        if(op==='upsert'){
@@ -61,7 +72,7 @@ const db={
      }
      throw Error('Unexpected database call '+table)
    }
-   const chain={eq:(key,value)=>{filters[key]=value;return chain},select:()=>chain,is:()=>chain,in:()=>chain,order:()=>chain,
+   const chain={eq:(key,value)=>{filters[key]=value;return chain},select:()=>chain,is:()=>chain,not:()=>chain,in:()=>chain,order:()=>chain,
      maybeSingle:execute,single:execute,then:resolve=>resolve(execute())}
    for(const action of ['insert','update','upsert'])chain[action]=value=>{op=action;body=value;return chain}
    return chain
@@ -136,5 +147,119 @@ for(const side of ['front','back']){
  await assert.rejects(importShopifyOrder({...payload,line_items:[payload.line_items[0],payload.line_items[0]]},'shop'),/Duplicate/)
  const plain=await api.GET({url:req().url+'&product='+productId+'&locations=2'})
  assert.equal(plain.value.variants[0].price,30)
+ const sticker={kind:'sticker',width:3,height:3,cut:'contour',border:'#ffffff',removeWhite:false}
+ const magnet={...sticker,kind:'magnet',width:12,height:8}
+ const printQuote=async spec=>api.POST(req({action:'print-quote',spec}))
+ for(const finish of ['white','clear','glitter','holographic'])
+ for(const [size,price] of [[3,1.5],[4,2],[5,3]]){
+   assert.deepEqual(copy((await printQuote({...sticker,width:size,height:size,finish})).value),{price})
+ }
+ for(const spec of [{...magnet,finish:'clear'},{...sticker,finish:'foil'},{...sticker,width:4},{...sticker,width:6,height:6},{...magnet,width:-1},{...magnet,height:0},{...magnet,cut:'free'}]){
+   assert.equal((await printQuote(spec)).status,400)
+ }
+ assert.equal((await printQuote({...magnet,cut:'rectangle'})).value.price,24)
+ assert.equal((await printQuote(magnet)).value.price,26.4)
+ rule=percent
+ assert.deepEqual(copy((await printQuote(magnet)).value),{price:31.68})
+ const asset=(role,org='org')=>'https://test.example/storage/v1/object/public/store-designer-artwork/'+org+'/prints/'+role+'/'+crypto.randomUUID()+(role==='proof'?'.jpg':'.png')
+ const purchase={action:'print-checkout',spec:magnet,quantity:2,price:31.68,graphicId:graphic.id,artworkUrl:graphic.url,proofUrl:asset('proof')}
+ const unavailable=asset('proof')
+ missing.add(unavailable)
+ assert.equal((await api.POST(req({...purchase,proofUrl:unavailable}))).status,400)
+ const count=drafts.length
+ for(const invalid of [{price:26.4},{quantity:0},{quantity:101},{graphicId:'other'},{artworkUrl:'bogus'},{proofUrl:asset('art')},{graphicId:null,artworkUrl:asset('art','wrong')}]){
+   assert.ok((await api.POST(req({...purchase,...invalid}))).status>=400)
+ }
+ assert.equal((await api.POST(req({design:{...design,printSpec:sticker},lines}))).status,400)
+ assert.equal(drafts.length,count)
+ const checkout=await api.POST(req(purchase))
+ assert.equal(checkout.status,200)
+ const row=rows.at(-1),cart=drafts.at(-1).lineItems[0]
+ assert.equal(row.variant_id,'print:'+row.id)
+ assert.equal(cart.variantId,undefined)
+ assert.equal(cart.requiresShipping,true)
+ assert.equal(cart.quantity,2)
+ assert.deepEqual(copy(cart.originalUnitPriceWithCurrency),{amount:'31.68',currencyCode:'USD'})
+ assert.equal(cart.customAttributes.find(a=>a.key==='_fc_design').value,row.id)
+ assert.equal(row.designer_pricing.shareCents,396)
+ assert.deepEqual(copy(row.proof.design.printSpec),magnet)
+ assert.equal(row.proof.design.artworkFiles[0],graphic.url)
+ assert.equal(row.proof.design.proofImages.front,purchase.proofUrl)
+ const customLine={id:201,product_id:null,variant_id:null,quantity:2,price:cart.originalUnitPriceWithCurrency.amount,properties:cart.customAttributes.map(a=>({name:a.key,value:a.value}))}
+ const order={id:66,line_items:[customLine]}
+ await importShopifyOrder(order,'shop')
+ assert.equal(items.at(-1).contribution_amount,7.92)
+ await assert.rejects(importShopifyOrder({...order,id:777},'shop'),/verified/)
+ await assert.rejects(importShopifyOrder({...order,line_items:[{...customLine,variant_id:11}]},'shop'),/verified/)
+ await assert.rejects(importShopifyOrder({...order,line_items:[{...customLine,properties:[{name:'_fc_design',value:rows[0].id}]}]},'shop'),/verified/)
+ rule=fixed
+ const token=checkout.value.reviewUrl.split('review=')[1]
+ const revision={...purchase,token,revision:1,spec:{...magnet,border:'#224466'}}
+ row.status='revision_requested'
+ row.revision=1
+ assert.equal((await api.POST(req({...revision,action:'resubmit'}))).status,400)
+ assert.equal((await api.POST(req({...revision,revision:2}))).status,409)
+ assert.equal((await api.POST(req({...revision,quantity:1}))).status,400)
+ for(const change of [{cut:'rectangle'},{width:10},{height:10},sticker]){
+   assert.equal((await api.POST(req({...revision,spec:{...magnet,...change}}))).status,400)
+ }
+ assert.equal((await api.POST(req(revision))).status,200)
+ assert.equal(row.proof.price,purchase.price)
+ assert.equal(row.designer_pricing.shareCents,396)
+ assert.equal(row.proof.design.printSpec.border,'#224466')
+ assert.equal(row.status,'pending_review')
+ assert.equal(drafts.length,count+1)
+ const holoOrder={...purchase,spec:{...sticker,finish:'holographic'},price:6.5,graphicId:null,artworkUrl:asset('art')}
+ const holo=await api.POST(req(holoOrder))
+ assert.equal(holo.status,200)
+ assert.equal(rows.at(-1).proof.design.printSpec.finish,'holographic')
+ assert.ok(drafts.at(-1).lineItems[0].title.includes('Holographic'))
+ assert.equal(drafts.at(-1).lineItems[0].customAttributes.find(a=>a.key==='Material').value,'Holographic')
+ rows.at(-1).status='revision_requested'
+ rows.at(-1).revision=1
+ assert.equal((await api.POST(req({...holoOrder,token:holo.value.reviewUrl.split('review=')[1],revision:1,spec:{...sticker,finish:'glitter'}}))).status,400)
+ assert.equal(uploads.at(-1).storefront_enabled,false)
+ assert.ok(uploads.at(-1).deleted_at)
+ assert.equal(rows.at(-1).graphic_id,uploads.at(-1).id)
+ assert.equal(rows.at(-1).designer_pricing.shareCents,375)
+ assert.equal(drafts.at(-1).lineItems[0].originalUnitPriceWithCurrency.amount,'6.50')
+ // Verify paid custom lines with no catalog variant enter the same review
+ // and fulfillment hold flow. A garment line cannot satisfy a print review.
+ const held=[],released=[],synced=[]
+ let paidVariant={id:variantId}
+ const paidOrder={id:gid('Order',66),displayFinancialStatus:'PAID',lineItems:{nodes:[{id:'line',customAttributes:cart.customAttributes}]}}
+ const fulfillment={id:'fulfillment',lineItems:{nodes:[{id:'f-line',remainingQuantity:2,lineItem:{id:'line'}}]},fulfillmentHolds:[]}
+ modules['./order-sync']={syncCustomDesignOrder:async id=>synced.push(id)}
+ modules['@/lib/shopify/admin']={shopifyGraphQL:async(query,args)=>{
+   if(query.includes('draftOrder(id:')){
+     paidOrder.lineItems.nodes[0].variant=paidVariant
+     return {draftOrder:{order:paidOrder}}
+   }
+   if(query.includes('fulfillmentOrders(first:'))return {order:{fulfillmentOrders:{nodes:[fulfillment]}}}
+   if(query.includes('fulfillmentOrderHold(')){
+     held.push(args)
+     fulfillment.fulfillmentHolds.push({id:'hold',handle:args.hold.handle,heldByRequestingApp:true})
+     return {fulfillmentOrderHold:{userErrors:[]}}
+   }
+   if(query.includes('fulfillmentOrderReleaseHold(')){
+     released.push(args)
+     return {fulfillmentOrderReleaseHold:{userErrors:[]}}
+   }
+   throw Error('Unexpected fulfillment request')
+ }}
+ const {reconcileDesign}=load('@/lib/customer-design/fulfillment')
+ row.status='awaiting_payment'
+ await assert.rejects(reconcileDesign(row),/verified/)
+ assert.equal(held.length,0)
+ paidVariant=null
+ await reconcileDesign(row)
+ assert.equal(held[0].hold.handle,'design-'+row.id)
+ assert.equal(row.status,'pending_review')
+ assert.equal(row.shopify_line_id,'line')
+ await reconcileDesign({...row,status:'approved'})
+ assert.equal(released[0].holds[0],'hold')
+ assert.equal(row.hold_released,true)
+ assert.ok(synced.every(id=>id===paidOrder.id))
+ console.log('PASS print checkout, uploads, contour pricing, order attribution, frozen paid revisions, fulfillment hold and release.')
  console.log('PASS customer pricing: admin checks, price privacy, fixed and percentage, stale quote, both checkout paths, per-size earnings, refunds, historical and repeated imports.')
 })().catch(error=>{console.error(error);process.exitCode=1})

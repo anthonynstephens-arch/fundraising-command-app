@@ -98,6 +98,11 @@ async function gql(query,variables){
   throw new Error('Unexpected query: '+query)
 }
 const route=load('app/api/portal/product-builder/route.ts',{
+  '@/lib/prints/spec':load('lib/prints/spec.ts',{}),
+  '@/lib/prints/assets':{checkPrintFile:async(url,kind,org)=>{
+    if(org!=='org'||url!=='https://test.supabase.co/'+kind+'.png')throw Error('Invalid asset')
+    return url
+  }},
   '@/lib/portal/saved-products':load('lib/portal/saved-products.ts',{}),
   'next/cache':{revalidateTag:(tag,options)=>{assert.equal(tag,'builder-proofs-org');assert.equal(options.expire,0)}},
   '@/lib/portal/manakoa-blanks':blanks,
@@ -360,6 +365,69 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
   assert.equal(existing.status,'ACTIVE')
   assert.equal(placementsWritten,2)
   console.log('PASS placement revisions: both clubs, draft, active, shared permissions, stale edits, original source, same product and pricing.')
+  }
+  {
+    existing=null;savedInput=null;liveListings=[];syncedCampaigns=[]
+    const spec={kind:'magnet',width:12,height:8,cut:'contour',border:'#ffffff',removeWhite:false}
+    const input={action:'save-print',spec,retailPrice:30,title:'Shark Car Magnet',storeDestination:'both',
+      artworkUrl:'https://test.supabase.co/art.png',proofUrl:'https://test.supabase.co/proof.png'}
+    assert.equal((await send({action:'save',design:{...design,printSpec:spec}})).status,400)
+    denied=true;assert.equal((await send(input)).status,403);denied=false
+    denyFlag=true;assert.equal((await send(input)).status,400);denyFlag=false
+    for(const overrides of [
+      {storeDestination:undefined},{retailPrice:26.39,base:1},{retailPrice:null},{retailPrice:29.999},
+      {artworkUrl:'https://foreign.supabase.co/art.png'},{proofUrl:input.artworkUrl},
+      {spec:{...spec,width:-1}},{spec:{...spec,kind:'sticker'}},{spec:{...spec,cut:'other'}},
+    ])assert.equal((await send({...input,...overrides})).status,400,JSON.stringify(overrides))
+    assert.equal(savedInput,null)
+    const saved=await send(input)
+    assert.equal(saved.status,200,saved.value.error)
+    assert.equal(savedInput.status,'DRAFT')
+    assert.equal(savedInput.productType,'Car Magnet')
+    assert.equal(savedInput.files[0].originalSource,input.proofUrl)
+    assert.equal(savedInput.variants.length,1)
+    assert.equal(savedInput.variants[0].inventoryItem.cost,'26.40')
+    assert.equal(savedInput.variants[0].price,'30.00')
+    const record=JSON.parse(existing.metafield.value)
+    assert.deepEqual(record.design.printSpec,spec)
+    assert.equal(record.design.artworkFiles[0],input.artworkUrl)
+    assert.equal(record.design.proofImages.front,input.proofUrl)
+    assert.equal(record.pricing[0].base,26.4)
+    assert.equal(record.pricing[0].donation,2.7)
+    for(const campaign of ['campaign','flag'])assert.equal(helpers.builderContribution(record,campaign,record.pricing[0]),2.7)
+    assert.equal((await send(input)).value.existing,true)
+    assert.equal((await send({action:'update-placement',productId:existing.id})).status,400)
+    const products=(await route.GET({url:'https://www.fundraisercommand.com/api/portal/product-builder?organizationId=org&campaignId=campaign'})).value.products
+    assert.equal(products[0].image,input.proofUrl)
+    assert.equal(products[0].assignedStores.join(','),'Volleyball,Flag Football')
+    assert.equal((await send({action:'update-pricing',retailPrices:{print:26.39}})).status,400)
+    const repriced=await send({action:'update-pricing',retailPrices:{print:34}})
+    assert.equal(repriced.value.prices[0].donation,5.7)
+    assert.deepEqual(syncedCampaigns,[])
+    assert.equal((await send({action:'publish'})).status,200)
+    assert.deepEqual(syncedCampaigns,['campaign','flag'])
+    slug='macac'
+    for(const finish of ['glass',null,'constructor','__proto__']){
+      existing=null
+      assert.equal((await send({...input,spec:{...spec,kind:'sticker',width:3,height:3,finish}})).status,400)
+    }
+    for(const [finish,label] of [['white','White Vinyl'],['clear','Clear'],['glitter','Glitter'],['holographic','Holographic']])
+    for(const [size,cost] of [[3,'1.50'],[4,'2.00'],[5,'3.00']]){
+      existing=null
+      const sticker={...input,title:'Logo sticker',retailPrice:6,spec:{...spec,kind:'sticker',width:size,height:size,finish}}
+      assert.equal((await send({...sticker,collectionId:'88'})).status,400)
+      assert.equal((await send(sticker)).status,200)
+      assert.equal(savedInput.productType,'Sticker')
+      assert.equal(savedInput.variants[0].inventoryItem.cost,cost)
+      assert.equal(savedInput.productOptions[0].name,'Size')
+      assert.equal(savedInput.variants[0].price,'6.00')
+      assert.equal(savedInput.productOptions[1].name,'Material')
+      assert.equal(savedInput.productOptions[1].values[0].name,label)
+      assert.equal(savedInput.variants[0].optionValues[1].name,label)
+      assert.equal(JSON.parse(existing.metafield.value).design.printSpec.finish,finish)
+      assert.ok(savedInput.descriptionHtml.includes(label+' Sticker'))
+    }
+    console.log('PASS print products: permission checks, server pricing, proofs, sticker tiers, magnet contour, draft, repricing and dual-store publication.')
   }
   console.log('PASS product builder: manager/tenant/origin gates, live quote pricing, selected color and size upcharges, draft isolation, production assets, idempotent saves, publication sync and donations.')
 })().catch(e=>{console.error(e);process.exitCode=1})
