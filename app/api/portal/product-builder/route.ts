@@ -199,7 +199,7 @@ export async function GET(request:Request){
       if(error)throw error
       const groups=await a.db.from('store_artwork_collections').select('name').eq('organization_id',q.get('organizationId')!).order('name')
       if(groups.error)throw groups.error
-      return NextResponse.json({graphics:data||[],collections:groups.data||[]},{headers:{'Cache-Control':'no-store'}})
+      return NextResponse.json({graphics:data||[],collections:groups.data||[],canDeleteCollections:a.canDeleteArtworkCollections===true},{headers:{'Cache-Control':'no-store'}})
     }
     if(q.get('graphics')==='1'){
       const {data,error}=await a.db.from('organization_graphics').select('id,name,url,collection_name').eq('organization_id',q.get('organizationId')!).is('deleted_at',null).order('created_at',{ascending:false}).limit(500)
@@ -252,6 +252,22 @@ export async function POST(request:Request){
         const removed=await a.db.from('store_featured_products').delete().eq('organization_id',body.organizationId).eq('product_id',id)
         if(removed.error)throw removed.error
       }
+      return NextResponse.json({ok:true})
+    }
+    if(body.action==='delete-artwork-collection'){
+      if(!a.canDeleteArtworkCollections)return NextResponse.json({error:'Only admins and owners can delete artwork collections.'},{status:403})
+      const name=body.collectionName
+      if(typeof name!=='string'||!name.trim()||name.trim()!==name||name.length>80){
+        return NextResponse.json({error:'Select an artwork collection to delete.'},{status:400})
+      }
+      // The foreign key unfiles matching graphics in this same transaction, including archived ones.
+      const {data,error}=await a.db.from('store_artwork_collections').delete()
+        .eq('organization_id',a.campaign.organization_id).eq('name',name).select('name').maybeSingle()
+      if(error){
+        console.error('Artwork collection deletion failed',error)
+        return NextResponse.json({error:'Unable to delete the collection. Please try again.'},{status:500})
+      }
+      if(!data)return NextResponse.json({error:'That artwork collection no longer exists.'},{status:404})
       return NextResponse.json({ok:true})
     }
     if(body.action==='create-artwork-collection'||body.action==='move-artwork'){

@@ -81,6 +81,49 @@ async function add(title,index){
   })
   await click(document.querySelectorAll('input[type=checkbox]')[index])
 }
+async function testArtworkCollections(){
+  const Artwork=load('components/portal/StoreDesignerArtwork.tsx').default
+  const context={organizationId:'org',campaignId:'volleyball'}
+  const requests=[]
+  let canDeleteCollections=false,confirmed=false,prompt=''
+  let collections=[{name:'Team marks'},{name:'Empty'}]
+  let graphics=[{id:'g',name:'Logo',url:'logo.png',collection_name:'Team marks',storefront_enabled:true}]
+  window.confirm=message=>{prompt=message;return confirmed}
+  global.fetch=async (url,opts)=>{
+    if(!opts?.body)return {ok:true,json:async()=>({collections,graphics,canDeleteCollections})}
+    const body=JSON.parse(opts.body)
+    requests.push({url,method:opts.method,body})
+    collections=collections.filter(c=>c.name!==body.collectionName)
+    graphics=graphics.map(g=>g.collection_name===body.collectionName?{...g,collection_name:null}:g)
+    return {ok:true,json:async()=>({ok:true})}
+  }
+  const render=()=>act(async()=>root.render(React.createElement(Artwork,{...context,key:String(canDeleteCollections),refreshVersion:0,autoPublish:true})))
+  await render()
+  await click(btn('Team marks'))
+  assert.equal(btn('Delete collection'),undefined)
+  canDeleteCollections=true
+  await render()
+  assert.equal(btn('Delete collection'),undefined)
+  await click(btn('Team marks'))
+  await click(btn('Delete collection'))
+  assert.match(prompt,/Team marks/)
+  assert.match(prompt,/Unfiled/i)
+  assert.equal(requests.length,0)
+  confirmed=true
+  await click(btn('Delete collection'))
+  assert.deepEqual(requests,[{url:'/api/portal/product-builder',method:'POST',body:{...context,action:'delete-artwork-collection',collectionName:'Team marks'}}])
+  assert.equal(btn('Team marks'),undefined)
+  assert.equal(btn('All artwork').getAttribute('aria-pressed'),'true')
+  assert.equal(document.querySelector('.artwork-card select').value,'')
+  assert.ok(document.querySelector('.artwork-card input[name=storefront]').checked)
+  assert.equal(document.querySelector('option[value="Team marks"]'),null)
+  await click(btn('Empty'))
+  await click(btn('Delete collection'))
+  assert.equal(requests[1].body.collectionName,'Empty')
+  assert.equal(btn('Empty'),undefined)
+  assert.ok(document.querySelector('.artwork-card img[alt=Logo]'))
+  console.log('PASS: only admins can delete selected collections, cancellation, empty collections and preserved artwork.')
+}
 ;(async()=>{
   await act(async()=>root.render(React.createElement(StoreSectionsEditor,{campaignId:'active',organizationId:'owner'})))
   await add('Shirts',1)
@@ -207,6 +250,7 @@ async function add(title,index){
     assert.equal(shop.products[0].variants[0].image.url,'new-front')
   }
   console.log('PASS: both stores show the updated cover and back for a legacy lowercase color without a Fit option.')
+  await testArtworkCollections()
   await act(()=>root.unmount())
   console.log('PASS: create sections, select items, reorder, save, discard, jump links and fallback grid.')
 })().catch(e=>{console.error(e);process.exitCode=1})

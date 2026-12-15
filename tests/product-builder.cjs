@@ -110,7 +110,7 @@ const route=load('app/api/portal/product-builder/route.ts',{
   '@/lib/artwork/placement':load('lib/artwork/placement.ts',{}),
   fetch:async url=>{catalogUrl=new URL(url);return {ok:true,json:async()=>({products:[{id:'p',title:'Jacket',...catalogRange('24.47','33.95'),cardImage:{url:'/catalog-cutouts/jacket.webp'},featuredImage:{url:'https://cdn.shopify.com/jacket.jpg'}}],categories:[{id:'outerwear'}],vendors:['Nike'],totalCount:1})}},
   'next/server':{NextResponse:{json:(value,init)=>({value,status:init?.status||200})}},
-  '@/lib/portal/authorize-campaign':{authorizeCampaignManagement:async id=>denied||denyFlag&&id==='flag'?{ok:false,status:403,error:'Denied'}:{ok:true,db,campaign:{id,organization_id:'org'},actorId:'manager',canRemoveProducts}},
+  '@/lib/portal/authorize-campaign':{authorizeCampaignManagement:async id=>denied||denyFlag&&id==='flag'?{ok:false,status:403,error:'Denied'}:{ok:true,db,campaign:{id,organization_id:'org'},actorId:'manager',canRemoveProducts,canDeleteArtworkCollections:canRemoveProducts}},
   '@/lib/shopify/admin':{shopifyGraphQL:gql,stripShopifyGid:value=>value.split('/').pop(),clearShopifyAccessToken:()=>{clears++}},
   '@/lib/shopify/sync-collection':{collectionGid:value=>value.startsWith('gid:')?value:'gid://shopify/Collection/'+value,syncCollection:async(id)=>{syncs++;syncedCampaigns.push(id)}},
   '@/lib/portal/product-builder':helpers,
@@ -130,16 +130,16 @@ const base={organizationId:'org',campaignId:'campaign',draftId,title:'MACAC Tee'
 async function send(body,origin='https://www.fundraisercommand.com'){return route.POST({url:'https://www.fundraisercommand.com/api/portal/product-builder',headers:new Headers({origin}),json:async()=>({...base,...body})})}
 ;(async()=>{
   for(const role of ['owner','admin','manager']){
-    memberRole=role;const access=await campaignAccess.authorizeCampaignManagement('campaign','org');assert.equal(access.ok,true);assert.equal(access.canRemoveProducts,role!=='manager')
+    memberRole=role;const access=await campaignAccess.authorizeCampaignManagement('campaign','org');assert.equal(access.ok,true);assert.equal(access.canRemoveProducts,role!=='manager');assert.equal(access.canDeleteArtworkCollections,role!=='manager')
   }
   memberRole='viewer';assert.equal((await campaignAccess.authorizeCampaignManagement('campaign','org')).ok,false)
   memberRole='admin';assigned=false;assert.equal((await campaignAccess.authorizeCampaignManagement('campaign','org')).ok,false);assigned=true
   authUser=null;
   for(const role of ['owner','admin','manager']){
-    authPin={organizationId:'org',role,campaignIds:['campaign'],credentialId:'pin'};const access=await campaignAccess.authorizeCampaignManagement('campaign','org');assert.equal(access.ok,true);assert.equal(access.canRemoveProducts,role!=='manager')
+    authPin={organizationId:'org',role,campaignIds:['campaign'],credentialId:'pin'};const access=await campaignAccess.authorizeCampaignManagement('campaign','org');assert.equal(access.ok,true);assert.equal(access.canRemoveProducts,role!=='manager');assert.equal(access.canDeleteArtworkCollections,role!=='manager')
   }
   authPin={organizationId:'foreign',role:'admin',campaignIds:['campaign']};assert.equal((await campaignAccess.authorizeCampaignManagement('campaign','org')).ok,false)
-  authPin=null;authUser={id:'user'};memberRole='viewer';platformAdmin=true;assert.equal((await campaignAccess.authorizeCampaignManagement('campaign','org')).canRemoveProducts,true);platformAdmin=false;memberRole='admin'
+  authPin=null;authUser={id:'user'};memberRole='viewer';platformAdmin=true;const platformAccess=await campaignAccess.authorizeCampaignManagement('campaign','org');assert.equal(platformAccess.canRemoveProducts,true);assert.equal(platformAccess.canDeleteArtworkCollections,true);platformAdmin=false;memberRole='admin'
   const catalog=await route.GET({url:'https://www.fundraisercommand.com/api/portal/product-builder?organizationId=org&campaignId=campaign&catalog=1&category=outerwear&subcategory=vests&vendor=Nike&query=fleece'});assert.equal(catalog.status,200);assert.equal(catalogUrl.searchParams.get('category'),'outerwear');assert.equal(catalogUrl.searchParams.get('subcategory'),'vests');assert.equal(catalogUrl.searchParams.get('vendor'),'Nike');assert.equal(catalogUrl.searchParams.get('query'),'fleece');assert.equal(catalog.value.products[0].cardImage.url,'https://detroit-design-studio.vercel.app/catalog-cutouts/jacket.webp');assert.equal(catalog.value.totalCount,1)
   assert.equal(catalog.value.products[0].basePrice.base,helpers.contributionPrice('24.47',1,undefined,catalog.value.locationFee).base)
   assert.equal(catalog.value.products[0].basePrice.varies,true)
@@ -155,6 +155,47 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
   denied=true;assert.equal((await send({action:'save-graphic',url:'https://xdlgfhoirpcivtxlxmec.supabase.co/storage/v1/object/public/design-assets/artwork/logo.png',name:'Logo'})).status,403);denied=false
   assert.equal((await send({action:'save-graphic',url:'https://cdn.shopify.com/foreign.png',name:'Wrong source'})).status,400)
   assert.equal((await send({action:'save-graphic',url:'https://xdlgfhoirpcivtxlxmec.supabase.co/storage/v1/object/public/design-assets/artwork/logo.png',name:'Uploaded logo'})).status,200);assert.equal(graphicSaved.organization_id,'org');assert.equal(graphicSaved.created_by,'manager')
+  {
+    const settings=()=>route.GET({url:'https://www.fundraisercommand.com/api/portal/product-builder?organizationId=org&campaignId=campaign&artwork-settings=1'})
+    const remove={action:'delete-artwork-collection',collectionName:'Team logos'}
+    const deletes=[]
+    let failDelete=false
+    db.from=table=>{
+      if(table!=='store_artwork_collections')return dbQuery(table)
+      const filters={}
+      const q=dbQuery(table)
+      q.delete=()=>{
+        deletes.push(filters)
+        q.eq=(key,value)=>{filters[key]=value;return q}
+        q.maybeSingle=async()=>({
+          data:filters.name==='Team logos'?{name:filters.name}:null,
+          error:failDelete?{message:'Database error'}:null
+        })
+        return q
+      }
+      return q
+    }
+    slug='play-manakoa'
+    canRemoveProducts=false
+    assert.equal((await settings()).value.canDeleteCollections,false)
+    assert.equal((await send(remove)).status,403)
+    canRemoveProducts=true
+    denied=true;assert.equal((await send(remove)).status,403);denied=false
+    assert.equal((await send(remove,'https://evil.example')).status,403)
+    assert.equal((await settings()).value.canDeleteCollections,true)
+    for(const collectionName of [null,123,'','   ',' Team logos','a'.repeat(81)]){
+      assert.equal((await send({...remove,collectionName})).status,400)
+    }
+    assert.equal(deletes.length,0)
+    assert.equal((await send(remove)).status,200)
+    assert.deepEqual(deletes,[{organization_id:'org',name:'Team logos'}])
+    assert.equal((await send({...remove,collectionName:'Missing'})).status,404)
+    failDelete=true
+    assert.equal((await send(remove)).status,500)
+    db.from=dbQuery
+    slug='macac'
+    console.log('PASS admin-only artwork collection deletion, organization scope, names and failure handling.')
+  }
   const artworkBody={organizationId:'org',campaignId:'campaign',graphicId:draftId,name:'  Renamed logo  ',printWidth:3.5,placementNote:'Left chest',storefrontEnabled:true}
   async function artwork(method,body=artworkBody,origin='https://www.fundraisercommand.com') {return route[method]({url:origin==='https://evil.example'?'https://www.fundraisercommand.com/api/portal/product-builder':origin+'/api/portal/product-builder',headers:new Headers({origin}),json:async()=>body})}
   for(const method of ['PATCH','DELETE']){

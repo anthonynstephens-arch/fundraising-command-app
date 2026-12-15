@@ -8,6 +8,10 @@ import { getPortalPinSession } from '@/lib/pin-auth'
 const CAMPAIGN_MANAGER_ROLES = new Set(['owner', 'admin', 'manager'])
 const CAMPAIGN_STOREFRONT_EDITOR_ROLES = new Set(['owner', 'admin', 'manager', 'viewer'])
 
+function adminPermissions(isAdmin: boolean) {
+  return {canRemoveProducts: isAdmin, canDeleteArtworkCollections: isAdmin}
+}
+
 async function authorizeCampaignForRoles(
   campaignId: string,
   organizationId: string,
@@ -47,7 +51,7 @@ async function authorizeCampaignForRoles(
     pinSession?.organizationId === organizationId &&
     allowedRoles.has(pinSession.role) && pinSession.campaignIds?.includes(campaignId)
   ) {
-    return { ok: true as const, db, campaign, actorId: `pin:${pinSession.credentialId}`, canRemoveProducts: new Set(['owner','admin']).has(pinSession.role) }
+    return { ok: true as const, db, campaign, actorId: `pin:${pinSession.credentialId}`, ...adminPermissions(new Set(['owner','admin']).has(pinSession.role)) }
   }
 
   if (!user) {
@@ -60,7 +64,7 @@ async function authorizeCampaignForRoles(
   ])
 
   if (platform || (allowedRoles.has(membership?.role || '') && (await assignedCampaignIds(db,user.id)).includes(campaignId))) {
-    return { ok: true as const, db, campaign, actorId: user.id, canRemoveProducts: !!platform || new Set(['owner','admin']).has(membership?.role || '') }
+    return { ok: true as const, db, campaign, actorId: user.id, ...adminPermissions(!!platform || new Set(['owner','admin']).has(membership?.role || '')) }
   }
 
   return { ok: false as const, status: 403, error: 'You do not have permission to manage this campaign.' }

@@ -22,6 +22,7 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
 }) {
   const [uploadVersion,setUploadVersion]=useState(0)
   const [collections,setCollections]=useState<{name:string}[]>([])
+  const [canDeleteCollections,setCanDeleteCollections]=useState(false)
   const [filter,setFilter]=useState<string|null>(null)
   const [graphics, setGraphics] = useState<Graphic[]>([])
   const [message, setMessage] = useState('')
@@ -35,7 +36,12 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
         const response = await fetch('/api/portal/product-builder?' + params, {signal: controller.signal})
         const data = await response.json()
         if (!response.ok) throw new Error(data.error || 'Unable to load store artwork.')
-        if (!controller.signal.aborted) {setGraphics(data.graphics);setCollections(data.collections)}
+        if (!controller.signal.aborted) {
+          setGraphics(data.graphics)
+          setCollections(data.collections)
+          setCanDeleteCollections(data.canDeleteCollections===true)
+          setFilter(current=>data.collections.some((c:{name:string})=>c.name===current)?current:null)
+        }
       } catch (error) {
         if (!controller.signal.aborted) setMessage((error as Error).message)
       }
@@ -117,14 +123,27 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
     return true
   }
 
-  async function organize(action:string,collectionName:string,graphicId?:string){
+  async function organize(action:'create-artwork-collection'|'delete-artwork-collection'|'move-artwork',collectionName:string,graphicId?:string){
+    const deleting=action==='delete-artwork-collection'
+    if(deleting&&(!canDeleteCollections||!window.confirm(
+      `Delete “${collectionName}” from this organization's artwork library?\n\nAny artwork inside will move to Unfiled. Customer visibility, designs and orders will stay the same.`
+    )))return false
     setSaving('collection')
+    setMessage('')
     try{
       const response=await fetch('/api/portal/product-builder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({organizationId,campaignId,action,collectionName,graphicId})})
       const data=await response.json()
+      if(deleting&&response.status===404)setUploadVersion(v=>v+1)
       if(!response.ok)throw Error(data.error||'Unable to update collection.')
+      if(deleting){
+        setFilter(null)
+        setCollections(current=>current.filter(c=>c.name!==collectionName))
+        setGraphics(current=>current.map(g=>g.collection_name===collectionName?{...g,collection_name:null}:g))
+        setMessage(`Deleted “${collectionName}”. All artwork was kept.`)
+      }else{
+        setMessage(action==='create-artwork-collection'?'Collection created.':'Artwork moved.')
+      }
       setUploadVersion(v=>v+1)
-      setMessage(action==='create-artwork-collection'?'Collection created.':'Artwork moved.')
       return true
     }catch(error){setMessage((error as Error).message);return false}finally{setSaving(null)}
   }
@@ -155,7 +174,18 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
       <button disabled={saving!==null}>Edit and upload artwork</button>
     </form>
     {!graphics.length && <p>No artwork uploaded yet.</p>}
-    {collections.length>0&&<div className="portal-collection-buttons" role="group" aria-label="Filter artwork collections">{[null,...collections.map(c=>c.name)].map(name=><button key={name??'all-collections'} aria-pressed={name===filter} onClick={()=>setFilter(name)}>{name??'All artwork'}</button>)}</div>}
+    {collections.length>0&&<div className="portal-collection-buttons" role="group" aria-label="Filter artwork collections">
+      {[null,...collections.map(c=>c.name)].map(name=><button key={name??''} type="button" disabled={saving!==null} aria-pressed={name===filter} onClick={()=>{setFilter(name);setMessage('')}}>{name??'All artwork'}</button>)}
+    </div>}
+    {canDeleteCollections&&collections.length>0&&(filter===null
+      ? <p className="artwork-collection-hint">Select a collection to see its artwork or delete the collection.</p>
+      : <div className="artwork-collection-actions">
+          <div><h3>{filter}</h3><p>Deleting this collection moves its artwork to Unfiled.</p></div>
+          <button className="artwork-delete" type="button" disabled={saving!==null}
+            onClick={()=>void organize('delete-artwork-collection',filter)}>Delete collection</button>
+        </div>
+    )}
+    <p className="artwork-feedback" role="status" aria-live="polite">{message}</p>
     {filter&&!graphics.some(g=>g.collection_name===filter)&&<p>No artwork in this collection yet.</p>}
     {graphics.filter(g=>filter===null||g.collection_name===filter).map(graphic => <form key={graphic.id} className="artwork-card" aria-label={graphic.name+' settings'} onSubmit={event => void save(event, graphic)}>
       <div className="artwork-preview"><img src={graphic.url} alt={graphic.name} width={112} height={112} loading="lazy"/></div>
@@ -182,6 +212,5 @@ export default function StoreDesignerArtwork({organizationId, campaignId, refres
       </div>
       </div>
     </form>)}
-    <p className="artwork-feedback" role="status" aria-live="polite">{message}</p>
   </section>
 }
