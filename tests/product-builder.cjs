@@ -232,10 +232,11 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
   const quote=await send({action:'quote'});assert.equal(quote.status,200);assert.equal(quote.value.prices.length,2);assert.equal(quote.value.prices[0].customizerPrice,15);assert.equal(quote.value.prices[0].base,15);assert.equal(quote.value.prices[0].price,25);assert.equal(quote.value.prices[0].donation,7.5);assert.equal(quote.value.prices[1].base,17);assert.equal(quote.value.prices[1].price,28);assert.equal(quote.value.prices[1].donation,8.25)
   assert.equal(savedInput,null,'Quotes must not create a product')
   {
-    const logo={type:'image',left:100,top:105,scaleX:0.6,scaleY:0.6}
+    const logo={type:'Image',ddType:'image',left:100,top:105,scaleX:0.6,scaleY:0.6}
     const embroidered={decorationMethod:'Embroidery',objects:[logo]}
     const hat={...design,shopifyProductId:hatId,shopifyVariantId:hatVariant(1),placements:{front:embroidered}}
-    assert.throws(()=>helpers.validateDesign(hat),'Customer validation still requires printing')
+    assert.equal(helpers.validateDesign(hat),hat)
+    assert.throws(()=>helpers.validateDesign({...hat,placements:{front:{...embroidered,decorationMethod:'Unknown'}}}),/supported decoration/)
     const retailPrices={[hatVariant(1)]:25,[hatVariant(2)]:28}
     const quoteHat=(extra={})=>send({action:'quote',design:hat,retailPrices,...extra})
     const result=await quoteHat({base:1,unitCost:0.01,locationFee:1})
@@ -254,17 +255,50 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
     }
     hatCost=usd('5.36')
     hatType='Sweatshirts'
-    assert.equal((await quoteHat({design:{...hat,productType:'Caps',productTitle:'Hat'}})).status,400,'Only the Shopify category can qualify a hat')
+    const sweatshirt={...hat,productType:'Caps',productTitle:'Hat'}
+    const stitched=await quoteHat({design:sweatshirt,retailPrices:{}})
+    assert.equal(stitched.status,200,JSON.stringify(stitched.value))
+    assert.equal(stitched.value.prices[0].base,45,'Shopify category controls pricing even if the client claims a hat')
+    assert.equal((await send({action:'save',design:sweatshirt,retailPrices})).status,400,'Stale lower hat prices cannot save a sweatshirt')
+    const text={type:'Text',ddType:'text',text:'Club'}
+    const teeDesign={...design,placements:{front:embroidered}}
+    for(const [objects,expected] of [[[text,text],15],[[logo],19],[[text,logo],19],[[{type:'Group',ddType:'word'}],19],[[{...text,src:design.artworkFiles[0]}],19]]){
+      const row=await send({action:'quote',design:{...teeDesign,placements:{front:{...embroidered,objects}}}})
+      assert.equal(row.status,200,JSON.stringify(row.value))
+      assert.deepEqual(Array.from(row.value.prices,p=>p.base),[expected,expected+2],'Bill once per location and keep size upcharges')
+    }
+    const mixed={...teeDesign,proofImages:twoSides.proofImages,placements:{front:embroidered,back:design.placements.front}}
+    const previousFee=process.env.CUSTOMIZER_DECORATION_LOCATION_FEE
+    try{
+      process.env.CUSTOMIZER_DECORATION_LOCATION_FEE='6.25'
+      const order=await send({action:'quote',design:mixed,retailPrices:{}})
+      assert.equal(order.status,200)
+      assert.equal(order.value.prices[0].base,25.25,'Add the configured print fee to the embroidered logo')
+      const twoStitched=await send({action:'quote',design:{...mixed,placements:{front:embroidered,back:{...embroidered,objects:[text]}}}})
+      assert.equal(twoStitched.value.prices[0].base,24,'One embroidered logo and one embroidered text location')
+    }finally{
+      if(previousFee===undefined)delete process.env.CUSTOMIZER_DECORATION_LOCATION_FEE
+      else process.env.CUSTOMIZER_DECORATION_LOCATION_FEE=previousFee
+    }
     hatType='Headwear'
-    const garments=[{fit:'Unisex',productId:hatId,colors:['Black','White']}]
     const tee={fit:'Youth',productId:'gid://shopify/Product/2',colors:['Black'],productType:'Headwear'}
-    assert.equal((await quoteHat({garments:[...garments,tee]})).status,400,'A non-hat secondary fit is ineligible even with a valid cost')
+    const garments=[{fit:'Unisex',productId:hatId,colors:['Black','White']},tee]
+    const youthId='gid://shopify/ProductVariant/21'
+    const combined=await quoteHat({garments})
+    assert.equal(combined.status,200,JSON.stringify(combined.value))
+    assert.equal(combined.value.prices.find(p=>p.sourceVariantId===youthId).base,17,'Secondary tee uses its own catalog price plus logo fee')
     const views=garments[0].colors.map((color,i)=>({fit:'Unisex',color,productId:hatId,variantId:hatVariant(i?3:1),
       confirmed:true,placements:hat.placements,proofImages:{front:i?'https://test.supabase.co/white.png':hat.proofImages.front},
       printDimensions:{front:{widthIn:3,heightIn:2}}}))
-    const save={action:'save',garments,retailPrices:{...retailPrices,[hatVariant(3)]:26},design:{...hat,garments,variantPreviews:views}}
-    assert.equal((await send({...save,design:{...save.design,variantPreviews:[views[0],{...views[1],placements:design.placements}]}})).status,400,
+    views.push({...views[0],fit:tee.fit,productId:tee.productId,variantId:youthId,proofImages:{front:'https://test.supabase.co/youth.png'}})
+    const save={action:'save',garments,retailPrices:{...retailPrices,[hatVariant(3)]:26,[youthId]:25},design:{...hat,garments,variantPreviews:views}}
+    assert.equal((await send({...save,design:{...save.design,variantPreviews:[views[0],{...views[1],placements:design.placements},views[2]]}})).status,400,
       'A second color cannot use a different decoration method')
+    const placements={front:{...embroidered,objects:[text]}}
+    const swapped=views.map(view=>view.fit==='Youth'?view:{...view,placements})
+    const mismatched=await send({...save,design:{...save.design,placements,variantPreviews:swapped}})
+    assert.equal(mismatched.status,400,'A secondary fit cannot insert image embroidery at the text-only rate')
+    assert.match(mismatched.value.error,/Youth/)
     hatCost=usd('14.50')
     assert.equal((await send(save)).status,400,'Save checks the latest Shopify cost against the selling price')
     assert.equal(savedInput,null)
@@ -275,6 +309,8 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
     assert.doesNotMatch(JSON.stringify(record),/unitCost|inventoryItem|5\.36|8\.64/)
     assert.equal(record.design.placements.front.decorationMethod,'Embroidery')
     assert.equal(record.pricing.find(p=>p.sourceVariantId===hatVariant(3)).base,19.5)
+    const youth=record.pricing.find(p=>p.sourceVariantId===youthId)
+    assert.deepEqual([youth.base,youth.price,youth.donation],[17,25,6])
     assert.equal(helpers.builderContribution(record,'campaign',{sku:record.pricing.find(p=>p.sourceVariantId===hatVariant(1)).sku,price:25}),5.73)
     const layouts=views.map((view,i)=>({...view,
       proofImages:{front:'https://xdlgfhoirpcivtxlxmec.supabase.co/storage/v1/object/public/design-assets/proof/2026-12-16/1234-ab'+i+'.png'},
@@ -282,10 +318,11 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
     const revised=load('lib/portal/saved-products.ts',{}).revisePlacement(record,{layouts,designId:'DD-20261216-ABCDEFFF'},'manager')
     assert.equal(revised.design.placements.front.decorationMethod,'Embroidery')
     assert.equal(revised.design.variantPreviews[1].placements.front.objects[0].left,111)
+    assert.equal(revised.design.variantPreviews[2].placements.front.decorationMethod,'Embroidery')
     assert.deepEqual(revised.pricing,record.pricing)
     existing=null
     savedInput=null
-    console.log('PASS embroidered hat unit costs, pagination, per-hat surcharge, mixed printing, proofs and saved proceeds.')
+    console.log('PASS embroidery pricing by product, text and logo locations, mixed printing, proofs and saved proceeds.')
   }
   paginate=true;const paginated=await send({action:'quote'});assert.equal(paginated.value.prices.length,3);assert.equal(paginated.value.prices[2].base,19);assert.equal(paginated.value.prices[2].donation,0);paginate=false
   assert.equal((await send({action:'save',collectionId:'88'})).status,400)

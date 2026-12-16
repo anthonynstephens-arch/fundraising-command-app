@@ -16,13 +16,15 @@ export async function GET(req:Request){
     if(!store)return fail('Store unavailable.',403)
     if(q.has('product')||q.has('cards')){
       const locations=q.has('locations')?Number(q.get('locations')):1
+      const embroidered=Number(q.get('embroidered')||0)
+      if(!Number.isInteger(locations)||locations<1||locations>4||!Number.isInteger(embroidered)||embroidered<0||embroidered>locations)return fail('Check your decoration locations.')
       const rule=await readDesignerPricing(createAdminClient(),store.id)
       const headers={'Cache-Control':'private, no-store'}
       if(q.has('cards')){
         const ids=q.get('cards')!.split(',').map(id=>'gid://shopify/Product/'+id)
-        return NextResponse.json({prices:await customerCardPrices(ids,locations,rule)},{headers})
+        return NextResponse.json({prices:await customerCardPrices(ids,locations,rule,embroidered)},{headers})
       }
-      const garment=await garmentOptions(q.get('product')!,locations)
+      const garment=await garmentOptions(q.get('product')!,locations,embroidered)
       const variants=garment.variants.map(variant=>pricedVariant(variant,rule).variant)
       return NextResponse.json({...garment,variants},{headers})
     }
@@ -58,20 +60,27 @@ export async function POST(req:Request){
         return await printOrder(req,b,store,db,row)
       }
       if(b.design){
-        const checked=approvedStudioDesign(b.design,await graphicsFor(store.organization_id))
+        const graphics=await graphicsFor(store.organization_id)
+        let checked
+        try{checked=approvedStudioDesign(b.design,graphics)}
+        catch{return fail('Use approved store artwork and review a new proof for each decorated side.')}
         const paidVariant=await shopifyGraphQL('query($id:ID!){node(id:$id){... on ProductVariant{product{id} selectedOptions{name value}}}}',{id:row.variant_id})
         if(!paidVariant.node||checked.design.shopifyProductId!==paidVariant.node.product.id)return fail('Keep the garment from your paid order.')
         const paidColor=paidVariant.node.selectedOptions.find((o:any)=>/colou?r/i.test(o.name))?.value
         if(paidColor&&checked.design.garmentColor!==paidColor)return fail('Keep the garment color from your paid order.')
-        const paidLocations=Object.keys(row.proof.design?.proofImages||{front:1}).length
+        const paidSides=Object.keys(row.proof.design?.proofImages||{front:1})
+        const paidEmbroidery=paidSides.filter(side=>row.proof.design?.placements?.[side]?.decorationMethod==='Embroidery')
         if(checked.design.shopifyProductId!==row.proof.design?.shopifyProductId && row.proof.design) return fail('Keep the garment from your paid order.')
         if(row.proof.design&&checked.design.garmentColor!==row.proof.design.garmentColor)return fail('Keep the garment color from your paid order.')
-        if(checked.locations>paidLocations)return fail('The revised design can use the print locations included in your order.')
+        if(checked.locations>paidSides.length||checked.embroidered!==paidEmbroidery.length||
+          paidEmbroidery.some(side=>!checked.design.proofImages[side]||checked.design.placements[side]?.decorationMethod!=='Embroidery'))
+          return fail('Keep the embroidery and number of locations included in your paid order.')
         const proof={...row.proof,graphic:checked.graphics[0],graphics:checked.graphics,design:checked.design}
         const updated=await db.from('customer_design_reviews').update({proof,graphic_id:checked.graphics[0].id,status:'pending_review',revision:row.revision+1,updated_at:new Date().toISOString()}).eq('id',row.id).eq('revision',row.revision).eq('status','revision_requested').select('id').maybeSingle()
         if(updated.error)throw updated.error
         return updated.data?NextResponse.json({ok:true}):fail('Proof already updated.',409)
       }
+      if(row.proof.design)return fail('Open the original designer to revise this garment.')
       const graphic=(await graphicsFor(store.organization_id)).find(g=>g.id===b.graphicId)
       if(!graphic)return fail('Choose an approved graphic.')
       if(b.printWidth!==undefined)graphic.print_width_inches=b.printWidth
@@ -81,11 +90,14 @@ export async function POST(req:Request){
       return data?NextResponse.json({ok:true}):fail('Proof already updated.',409)
     }
     if(b.design){
-      const checked=approvedStudioDesign(b.design,await graphicsFor(store.organization_id))
+      const graphics=await graphicsFor(store.organization_id)
+      let checked
+      try{checked=approvedStudioDesign(b.design,graphics)}
+      catch{return fail('Use approved store artwork and review a new proof for each decorated side.')}
       if(!Array.isArray(b.lines)||!b.lines.length||b.lines.length>30)return fail('Enter quantities for your sizes.')
       if(new Set(b.lines.map((l:any)=>l.variantId)).size!==b.lines.length)return fail('Combine quantities for each size.')
       const [garment,rule]=await Promise.all([
-        garmentOptions(checked.design.shopifyProductId,checked.locations),readDesignerPricing(db,store.id)
+        garmentOptions(checked.design.shopifyProductId,checked.locations,checked.embroidered),readDesignerPricing(db,store.id)
       ])
       const lines=[]
       for(const line of b.lines){
@@ -108,7 +120,7 @@ export async function POST(req:Request){
       const rows=records.map((r:any)=>({id:r.id,campaign_id:store.id,graphic_id:checked.graphics[0].id,variant_id:r.line.variantId,quantity:r.line.quantity,designer_pricing:r.line.pricing,proof:{garment:garment.title,variant:r.line.variant.title,image:r.line.variant.image,graphic:checked.graphics[0],graphics:checked.graphics,design:checked.design,price:r.line.variant.price},customer_token_hash:hash(r.token)}))
       const insert=await db.from('customer_design_reviews').insert(rows)
       if(insert.error)throw insert.error
-      const result=await shopifyGraphQL(`mutation($input:DraftOrderInput!){draftOrderCreate(input:$input){draftOrder{id invoiceUrl} userErrors{message}}}`,{input:{tags:['Custom Design'],customAttributes:[{key:'fundraiser_campaign_id',value:store.id},{key:'fundraiser_organization_id',value:store.organization_id}],lineItems:records.map((r:any)=>({variantId:r.line.variantId,quantity:r.line.quantity,priceOverride:{amount:r.line.variant.price.toFixed(2),currencyCode:config.shop.currencyCode},customAttributes:[{key:'_fc_design',value:r.id},{key:'Artwork',value:checked.graphics.map(g=>g.name).join(', ').slice(0,250)},{key:'Design ID',value:checked.design.designId},{key:'Print dimensions',value:JSON.stringify(checked.design.printDimensions).slice(0,250)},{key:'Design review link',value:r.reviewUrl}]}))}})
+      const result=await shopifyGraphQL(`mutation($input:DraftOrderInput!){draftOrderCreate(input:$input){draftOrder{id invoiceUrl} userErrors{message}}}`,{input:{tags:['Custom Design'],customAttributes:[{key:'fundraiser_campaign_id',value:store.id},{key:'fundraiser_organization_id',value:store.organization_id}],lineItems:records.map((r:any)=>({variantId:r.line.variantId,quantity:r.line.quantity,priceOverride:{amount:r.line.variant.price.toFixed(2),currencyCode:config.shop.currencyCode},customAttributes:[{key:'_fc_design',value:r.id},{key:'Artwork',value:checked.graphics.map(g=>g.name).join(', ').slice(0,250)},{key:'Design ID',value:checked.design.designId},{key:'Decoration',value:Object.keys(checked.design.proofImages).map(side=>side+' · '+checked.design.placements[side].decorationMethod).join(', ')},{key:'Print dimensions',value:JSON.stringify(checked.design.printDimensions).slice(0,250)},{key:'Design review link',value:r.reviewUrl}]}))}})
       const draft=result.draftOrderCreate.draftOrder
       if(!draft)throw Error('Checkout unavailable.')
       const saved=await db.from('customer_design_reviews').update({draft_order_id:draft.id}).in('id',records.map((r:any)=>r.id))

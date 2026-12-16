@@ -1,5 +1,5 @@
 import 'server-only'
-import {contributionPrice} from '@/lib/portal/product-builder'
+import {apparelPrice,isHeadwear,hasHatCost} from '@/lib/portal/product-builder'
 import {designerBreakdown} from '@/lib/customer-design/pricing'
 import type {PricingRule} from '@/lib/customer-design/pricing'
 import {createAdminClient} from '@/lib/supabase/admin'
@@ -23,7 +23,6 @@ export async function graphicsFor(org:string) {
   return data||[]
 }
 const fee=()=>Number(process.env.CUSTOMIZER_DECORATION_LOCATION_FEE||5)
-const printedPrice=(price:string,locations:number)=>contributionPrice(price,locations,undefined,fee()).base
 const handle=()=>process.env.SHOPIFY_CUSTOMIZABLE_COLLECTION_HANDLE||'customizable-apparel'
 export async function garments(cursor:string|null) {
   const data=await shopifyGraphQL(`query($handle:String!,$after:String){collectionByHandle(handle:$handle){products(first:24,after:$after){nodes{id title status featuredImage{url}} pageInfo{hasNextPage endCursor}}}}`,{handle:handle(),after:cursor})
@@ -31,16 +30,18 @@ export async function garments(cursor:string|null) {
   const page=data.collectionByHandle.products
   return {products:page.nodes.filter((p:any)=>p.status==='ACTIVE'),cursor:page.pageInfo.hasNextPage?page.pageInfo.endCursor:null}
 }
-export async function garmentOptions(productId:string,locations=1) {
-  if(!Number.isInteger(locations)||locations<1||locations>4)throw Error("Choose one to four print locations.")
+export async function garmentOptions(productId:string,locations=1,embroidered=0) {
+  if(!Number.isInteger(locations)||locations<1||locations>4||!Number.isInteger(embroidered)||embroidered<0||embroidered>locations)throw Error("Choose one to four decoration locations.")
+  const costFields=embroidered?'inventoryItem{unitCost{amount currencyCode}}':''
   const lookup=await shopifyGraphQL('query($handle:String!){collectionByHandle(handle:$handle){id}}',{handle:handle()})
   const variants:any[]=[]
   let after:string|null=null,product:any
   do{
-    const result:any=await shopifyGraphQL(`query($id:ID!,$collection:ID!,$after:String){product(id:$id){id title status inCollection(id:$collection) featuredImage{url} variants(first:250,after:$after){nodes{id title selectedOptions{name value} availableForSale price image{url}} pageInfo{hasNextPage endCursor}}}}`,{id:productId,collection:lookup.collectionByHandle.id,after})
+    const result:any=await shopifyGraphQL(`query($id:ID!,$collection:ID!,$after:String){product(id:$id){id title status productType inCollection(id:$collection) featuredImage{url} variants(first:250,after:$after){nodes{id title selectedOptions{name value} availableForSale price image{url} ${costFields}} pageInfo{hasNextPage endCursor}}}}`,{id:productId,collection:lookup.collectionByHandle.id,after})
     product=result.product
     if(!product?.inCollection||product.status!=='ACTIVE')throw Error('Choose a garment in this catalog.')
-    variants.push(...product.variants.nodes.filter((v:any)=>v.availableForSale).map((v:any)=>({id:v.id,title:v.title,color:v.selectedOptions.find((o:any)=>/colou?r/i.test(o.name))?.value,price:printedPrice(v.price,locations),image:v.image?.url||product.featuredImage?.url})))
+    const hat=isHeadwear(product)
+    variants.push(...product.variants.nodes.filter((v:any)=>v.availableForSale&&(!hat||!embroidered||hasHatCost(v))).map((v:any)=>({id:v.id,title:v.title,color:v.selectedOptions.find((o:any)=>/colou?r/i.test(o.name))?.value,price:apparelPrice(v,hat,{locations,embroidered,textOnly:0},undefined,fee()).base,image:v.image?.url||product.featuredImage?.url})))
     after=product.variants.pageInfo.hasNextPage?product.variants.pageInfo.endCursor:null
   }while(after)
   return {id:product.id,title:product.title,variants}
@@ -48,18 +49,20 @@ export async function garmentOptions(productId:string,locations=1) {
 
 // One request per page of customer-facing cards. Do not send store settings or
 // the private base/markup breakdown to the embedded designer.
-export async function customerCardPrices(ids:string[],locations:number,rule:PricingRule) {
+export async function customerCardPrices(ids:string[],locations:number,rule:PricingRule,embroidered=0) {
   if(!ids.length||ids.length>48||ids.some(id=>!/^gid:\/\/shopify\/Product\/\d+$/.test(id))||
-    !Number.isInteger(locations)||locations<1||locations>4)throw Error('Invalid catalog request.')
+    !Number.isInteger(locations)||locations<1||locations>4||!Number.isInteger(embroidered)||embroidered<0||embroidered>locations)throw Error('Invalid catalog request.')
   const lookup=await shopifyGraphQL('query($handle:String!){collectionByHandle(handle:$handle){id}}',{handle:handle()})
   const result=await shopifyGraphQL(`query CustomerCards($ids:[ID!]!,$collection:ID!){
-    nodes(ids:$ids){... on Product{id status inCollection(id:$collection) priceRangeV2{minVariantPrice{amount currencyCode}}}}
+    nodes(ids:$ids){... on Product{id status productType inCollection(id:$collection) priceRangeV2{minVariantPrice{amount currencyCode}}}}
   }`,{ids,collection:lookup.collectionByHandle.id})
   const prices:Record<string,number>={}
   for(const product of result.nodes){
     const min=product?.priceRangeV2?.minVariantPrice
     if(!product?.inCollection||product.status!=='ACTIVE'||min?.currencyCode!=='USD'||min.amount==null)continue
-    prices[product.id]=designerBreakdown(printedPrice(min.amount,locations),rule).priceCents/100
+    // A hat's minimum selling price does not identify its lowest blank cost.
+    if(embroidered && isHeadwear(product))continue
+    prices[product.id]=designerBreakdown(apparelPrice({price:min.amount},false,{locations,embroidered,textOnly:0},undefined,fee()).base,rule).priceCents/100
   }
   return prices
 }

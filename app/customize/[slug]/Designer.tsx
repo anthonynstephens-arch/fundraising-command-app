@@ -64,7 +64,7 @@ export default function Designer({slug,storeName,graphics,initialProduct,feature
         try{
           if(!Array.isArray(productIds)||!productIds.length||productIds.length>48||
             !productIds.every((id:unknown)=>typeof id==='string'&&/^gid:\/\/shopify\/Product\/\d+$/.test(id)))throw Error('Invalid product list.')
-          const query=new URLSearchParams({slug,cards:productIds.map((id:string)=>id.split('/').pop()).join(','),locations:String(locations)})
+          const query=new URLSearchParams({slug,cards:productIds.map((id:string)=>id.split('/').pop()).join(','),locations:String(locations),embroidered:String(event.data.embroidered??0)})
           const response=await fetch('/api/customer-design?'+query,{cache:'no-store'})
           if(!response.ok)throw Error('Preview unavailable.')
           const {prices}=await response.json()
@@ -74,7 +74,7 @@ export default function Designer({slug,storeName,graphics,initialProduct,feature
       }
       if(event.data.type==='fc:customer-quote'){
         try{
-          const query=new URLSearchParams({slug,product:event.data.productId,locations:String(event.data.locations)})
+          const query=new URLSearchParams({slug,product:event.data.productId,locations:String(event.data.locations),embroidered:String(event.data.embroidered??0)})
           const response=await fetch('/api/customer-design?'+query,{cache:'no-store'})
           const quote=await response.json()
           if(!response.ok)throw Error(quote.error)

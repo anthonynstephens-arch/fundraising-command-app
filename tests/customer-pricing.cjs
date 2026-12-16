@@ -38,6 +38,7 @@ const graphic={id:'art',url:'https://cdn.shopify.com/photo.png',name:'Team'}
 const store={id:'store',slug:'manakoa-volleyball',organization_id:'org',status:'active',organizations:{slug:'play-manakoa',is_active:true}}
 const gid=(type,id)=>'gid://shopify/'+type+'/'+id
 const productId=gid('Product',1),variantId=gid('ProductVariant',11),other=gid('ProductVariant',12)
+const hatId=gid('Product',3),hatVariant=gid('ProductVariant',31),unpricedHat=gid('ProductVariant',32)
 let rule=percent,authorized=true,stale=false
 const rows=[],drafts=[],updates=[],items=[],settings=[],uploads=[]
 const db={
@@ -88,8 +89,16 @@ modules['@/lib/shopify/admin']={stripShopifyGid:id=>String(id||'').split('/').po
  if(query.includes('draftOrder(id:'))return {draftOrder:{order:{id:gid('Order',66)}}}
  if(query.includes('accessScopes'))return {shop:{currencyCode:'USD'},currentAppInstallation:{accessScopes:[{handle:'write_merchant_managed_fulfillment_orders'},{handle:'write_draft_orders'}]}}
  if(query.includes('collectionByHandle'))return {collectionByHandle:{id:'collection'}}
- if(query.includes('CustomerCards'))return {nodes:[{id:productId,status:'ACTIVE',inCollection:true,priceRangeV2:{minVariantPrice:{currencyCode:'USD',amount:'20'}}}]}
- if(query.includes('product(id:'))return {product:{id:productId,title:'Tee',inCollection:true,status:'ACTIVE',variants:{nodes:[variantId,other].map((id,index)=>({id,title:'Black',selectedOptions:[{name:'Color',value:'Black'}],availableForSale:true,price:String(20+2*index)})),pageInfo:{hasNextPage:false}}}}
+ if(query.includes('CustomerCards'))return {nodes:args.ids.map(id=>({id,status:'ACTIVE',inCollection:true,productType:id===hatId?'Caps':'T-Shirts',priceRangeV2:{minVariantPrice:{currencyCode:'USD',amount:'20'}}}))}
+ const selectedOptions=[{name:'Color',value:'Black'}]
+ if(query.includes('node(id:'))return {node:{product:{id:args.id===hatVariant?hatId:productId},selectedOptions}}
+ if(query.includes('product(id:')){
+   const hat=args.id===hatId
+   if(hat){assert.match(query,/productType/);assert.match(query,/unitCost/)}
+   const nodes=(hat?[hatVariant,unpricedHat]:[variantId,other]).map((id,index)=>({id,title:'Black',selectedOptions,
+     availableForSale:true,price:String(20+2*index),inventoryItem:{unitCost:id===unpricedHat?null:{amount:'6.25',currencyCode:'USD'}}}))
+   return {product:{id:args.id,title:hat?'Team Cap':'Tee',productType:hat?'Caps':'T-Shirts',inCollection:true,status:'ACTIVE',variants:{nodes,pageInfo:{hasNextPage:false}}}}
+ }
  throw Error('Unexpected Shopify call')
 }}
 const api=load('app/api/customer-design/route'),admin=load('app/api/portal/customer-pricing/route')
@@ -147,6 +156,62 @@ for(const side of ['front','back']){
  await assert.rejects(importShopifyOrder({...payload,line_items:[payload.line_items[0],payload.line_items[0]]},'shop'),/Duplicate/)
  const plain=await api.GET({url:req().url+'&product='+productId+'&locations=2'})
  assert.equal(plain.value.variants[0].price,30)
+ {
+   rule=percent
+   const get=async(query,count)=>api.GET({url:req().url+'&'+query+'&locations=2&embroidered='+count})
+   for(const query of ['product='+productId,'cards=1,3'])for(const count of [-1,0.5,3,'abc']){
+     assert.equal((await get(query,count)).status,400)
+   }
+   const mixed=copy(design)
+   mixed.placements.front.decorationMethod='Embroidery'
+   const shirt=await get('product='+productId,1),cards=await get('cards=1,3',1)
+   assert.deepEqual(copy(shirt.value.variants.map(v=>v.price)),[40.80,43.20])
+   assert.equal(cards.value.prices[productId],40.80)
+   assert.equal(cards.value.prices[hatId],undefined,'Embroidered hats require a variant-specific quote')
+   const hat=await get('product='+hatId,2),mixedHat=await get('product='+hatId,1)
+   assert.deepEqual(copy(hat.value.variants.map(v=>v.id)),[hatVariant],'Skip hats with no blank cost')
+   assert.equal(hat.value.variants[0].price,21.90,'Two embroidered sides use one hat surcharge before markup')
+   assert.equal(mixedHat.value.variants[0].price,27.90,'A separate printed side adds the print fee')
+   for(const response of [shirt,cards,hat,mixedHat]){
+     assert.doesNotMatch(JSON.stringify(response.value),/inventoryItem|unitCost|6\.25|markup|Cents|campaign_product_id|designer_pricing/)
+   }
+   const checkout=(art,id,price)=>api.POST(req({design:art,embroidered:0,lines:[{quantity:1,variantId:id,price}]}))
+   const start=drafts.length
+   assert.equal((await checkout(mixed,variantId,36)).status,409,'Checkout prices the design, ignoring a forged printing-only count')
+   const invalid=copy(mixed)
+   invalid.placements.front.objects[0].ddUrl=invalid.placements.front.objects[0].src='https://cdn.shopify.com/unapproved.png'
+   assert.equal((await checkout(invalid,variantId,40.80)).status,400)
+   assert.equal(drafts.length,start)
+   const order=await checkout(mixed,variantId,40.80)
+   assert.equal(order.status,200)
+   assert.equal(drafts.at(-1).lineItems[0].priceOverride.amount,'40.80')
+   assert.equal(drafts.at(-1).lineItems[0].customAttributes.find(a=>a.key==='Decoration').value,'front · Embroidery, back · Printing')
+   const paid=rows.at(-1)
+   assert.equal(paid.designer_pricing.shareCents,510)
+   assert.equal(paid.proof.design.placements.front.decorationMethod,'Embroidery')
+   paid.status='revision_requested'
+   paid.revision=1
+   const resubmit=art=>api.POST(req({token:order.value.reviewUrl.split('review=')[1],revision:1,design:art}))
+   const stitched=copy(mixed)
+   stitched.placements.back.decorationMethod='Embroidery'
+   assert.ok((await resubmit(stitched)).status>=400,'A revision cannot add unpaid embroidery')
+   const swapped=copy(stitched)
+   swapped.placements.front.decorationMethod='Printing'
+   assert.equal((await resubmit(swapped)).status,400,'A revision cannot move embroidery to another side')
+   assert.equal(paid.status,'revision_requested')
+   const moved=copy(mixed)
+   moved.placements.front.objects[0].left=12
+   assert.equal((await resubmit(moved)).status,200)
+   assert.equal(paid.proof.design.placements.front.objects[0].left,12)
+   assert.equal(paid.proof.price,40.80)
+   const cap={...stitched,shopifyProductId:hatId}
+   assert.equal((await checkout(cap,unpricedHat,21.90)).status,409)
+   assert.equal((await checkout(cap,hatVariant,21.90)).status,200)
+   assert.equal(drafts.at(-1).lineItems[0].priceOverride.amount,'21.90')
+   assert.equal(rows.at(-1).designer_pricing.shareCents,274)
+   rule=null
+   console.log('PASS customer embroidery quotes, mixed checkout, private hat costs, approved art and paid revision protection.')
+ }
  const sticker={kind:'sticker',width:3,height:3,cut:'contour',border:'#ffffff',removeWhite:false}
  const magnet={...sticker,kind:'magnet',width:12,height:8}
  const printQuote=async spec=>api.POST(req({action:'print-quote',spec}))

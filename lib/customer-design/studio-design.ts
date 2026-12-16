@@ -1,4 +1,4 @@
-import {validateDesign} from '@/lib/portal/product-builder'
+import {validateDesign,decorationCounts} from '@/lib/portal/product-builder'
 
 export function approvedStudioDesign(value:any,graphics:any[]){
   const design=validateDesign(value)
@@ -8,7 +8,7 @@ export function approvedStudioDesign(value:any,graphics:any[]){
   for(const [side,placement] of Object.entries(design.placements) as [string,any][]){
     if(!['front','back','leftSleeve','rightSleeve'].includes(side)||!Array.isArray(placement.objects)||placement.objects.length>24)throw Error('Invalid design placement.')
     if(!placement.objects.length)continue
-    if(!sides.includes(side)||placement.decorationMethod!=='Printing')throw Error('Generate a printed proof for every decorated side.')
+    if(!sides.includes(side))throw Error('Generate a proof for every decorated side.')
     for(const object of placement.objects){
       const graphic=graphicsByUrl.get(object.ddUrl)
       if(!graphic||object.ddType!=='image'||object.src!==graphic.url||!['Image','image'].includes(object.type))throw Error('Choose artwork approved by this store.')
@@ -25,5 +25,5 @@ export function approvedStudioDesign(value:any,graphics:any[]){
   }
   if(!used.size)throw Error('Add approved artwork to your garment.')
   if(!Array.isArray(design.artworkFiles)||design.artworkFiles.some((url:string)=>!graphicsByUrl.has(url)))throw Error('Use approved store artwork.')
-  return {design,graphics:[...used.values()],locations:sides.length}
+  return {design,graphics:[...used.values()],...decorationCounts(design)}
 }

@@ -10,7 +10,7 @@ import {revalidateTag} from 'next/cache'
 import {authorizeCampaignManagement} from '@/lib/portal/authorize-campaign'
 import {shopifyGraphQL,clearShopifyAccessToken} from '@/lib/shopify/admin'
 import {collectionGid,syncCollection} from '@/lib/shopify/sync-collection'
-import {STUDIO_ORIGIN,BUILDER_NAMESPACE,requireBuilderId,assetUrl,validateDesign,embroideredHatPrice,isHeadwear,checkedGarmentProofs,contributionPrice,MACAC_BASE_MULTIPLIER,normalizeCatalogProduct,catalogBasePrice,apparelSizeRank} from '@/lib/portal/product-builder'
+import {STUDIO_ORIGIN,BUILDER_NAMESPACE,requireBuilderId,assetUrl,validateDesign,apparelPrice,decorationCounts,isHeadwear,checkedGarmentProofs,contributionPrice,MACAC_BASE_MULTIPLIER,normalizeCatalogProduct,catalogBasePrice,apparelSizeRank} from '@/lib/portal/product-builder'
 
 export const dynamic='force-dynamic'
 export const maxDuration=120
@@ -150,7 +150,6 @@ async function loadSource(id:string,catalogId:string,embroidery=false){
   const data=await shopifyGraphQL(`query BuilderSource($id:ID!,$collection:ID!,$after:String){product(id:$id){id title productType status inCollection(id:$collection) options{name} variants(first:250,after:$after){pageInfo{hasNextPage endCursor} nodes{id price selectedOptions{name value} sku ${costFields}}}}}`,{id,collection:catalogId})
   const source=data.product
   if(!source||source.status!=='ACTIVE'||!source.inCollection)throw new Error('Choose an active garment from the approved customizer catalog.')
-  if(embroidery && !isHeadwear(source))throw Error('Direct embroidery pricing is available for hats only. Choose headwear for every fit or save the design for a quote.')
   while(source.variants.pageInfo.hasNextPage){
     const after=source.variants.pageInfo.endCursor
     if(!after||source.variants.nodes.length>2500)throw new Error('Unable to finish loading garment sizes. Try again.')
@@ -522,14 +521,16 @@ export async function POST(request:Request){
       if(!result.product)throw Error('Shopify did not return a product. Retry with the same draft.')
       return NextResponse.json({ok:true,productId:result.product.id,status:result.product.status,record,prices:record.pricing})
     }
-    const design=validateDesign(body.design,true)
-    const sides=Object.keys(design.proofImages)
-    const printedSides=sides.filter(side=>design.placements[side].decorationMethod==='Printing').length
-    const embroidery=printedSides<sides.length
+    const design=validateDesign(body.design)
+    const counts=decorationCounts(design)
+    const embroidery=counts.embroidered>0
     const catalog=await shopifyGraphQL(`query BuilderCatalog($query:String!){collections(first:2,query:$query){nodes{id handle}}}`,{query:`handle:${process.env.SHOPIFY_CUSTOMIZABLE_COLLECTION_HANDLE||'customizable-apparel'}`})
     const catalogId=catalog.collections.nodes.find((c:any)=>c.handle===(process.env.SHOPIFY_CUSTOMIZABLE_COLLECTION_HANDLE||'customizable-apparel'))?.id
     if(!catalogId)throw new Error('The approved blank garment catalog is unavailable.')
     const source=await loadSource(design.shopifyProductId,catalogId,embroidery)
+    // Resolve each blank independently, including mixed headwear/apparel listings.
+    const hats=new Set<string>()
+    if(isHeadwear(source))hats.add(source.id)
     const selected=source.variants.nodes.find((v:any)=>v.id===design.shopifyVariantId)
     if(!selected)throw new Error('The selected garment variant no longer exists.')
     const color=selected.selectedOptions.find((o:any)=>/colou?r/i.test(o.name))
@@ -559,6 +560,7 @@ export async function POST(request:Request){
         fits.add(fit)
         sourceIds.add(productId)
         const garment=index===0?source:await loadSource(productId,catalogId,embroidery)
+        if(isHeadwear(garment))hats.add(garment.id)
         const matches=garment.variants.nodes.filter((variant:any)=>getSize(variant)&&colors.includes(getColor(variant)))
         if(colors.some(color=>!matches.some((variant:any)=>getColor(variant)===color)))throw new Error('A selected color is no longer available for this fit.')
         for(const variant of matches){
@@ -581,9 +583,7 @@ export async function POST(request:Request){
     if(typeof retailPrices!=='object'||Array.isArray(retailPrices))throw new Error('Invalid selling prices.')
     const pricing=[...variants].sort((a:any,b:any)=>apparelSizeRank(getSize(a))-apparelSizeRank(getSize(b))).map((v:any)=>{
       if(body.action==='save'&&!Object.prototype.hasOwnProperty.call(retailPrices,v.id))throw new Error('Set a selling price for every size before saving.')
-      return {sourceVariantId:v.id,title:v.selectedOptions.map((o:any)=>o.value).join(' / '),sku:`${a.brand.skuPrefix}-${id.slice(0,8)}-${v.id.split('/').pop()}`,sourceSku:v.sku||null,sourceProductId:v.sourceProductId||source.id,...(embroidery
-        ? embroideredHatPrice(v,printedSides,retailPrices[v.id],fee())
-        : contributionPrice(v.price,printedSides,retailPrices[v.id],fee()))}
+      return {sourceVariantId:v.id,title:v.selectedOptions.map((o:any)=>o.value).join(' / '),sku:`${a.brand.skuPrefix}-${id.slice(0,8)}-${v.id.split('/').pop()}`,sourceSku:v.sku||null,sourceProductId:v.sourceProductId||source.id,...apparelPrice(v,hats.has(v.sourceProductId||source.id),counts,retailPrices[v.id],fee())}
     })
     if(body.action==='quote')return NextResponse.json({prices:pricing,baseMultiplier:MACAC_BASE_MULTIPLIER})
     const previews=body.garments ? checkedGarmentProofs(design,variants) : []
@@ -596,7 +596,7 @@ export async function POST(request:Request){
         const row=pricingByVariant.get(v.id)!
         const blank=sourcing?.variants.get(v.id)
         if(sourcing&&!blank)throw Error('Unable to match a selected size to its original blank.')
-        if(embroidery && blank && Number(blank.cost)!==Number(v.inventoryItem.unitCost.amount))
+        if(embroidery && hats.has(row.sourceProductId) && blank && Number(blank.cost)!==Number(v.inventoryItem.unitCost.amount))
           throw Error('The original hat cost changed. Refresh base pricing and try again.')
         return {price:row.price.toFixed(2),inventoryPolicy:'CONTINUE',optionValues:v.selectedOptions.map((o:any)=>({optionName:o.name,name:o.value})),
           inventoryItem:{sku:row.sku,tracked:false,requiresShipping:true,...(blank?.cost!=null?{cost:blank.cost}:{})},
