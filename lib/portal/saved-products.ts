@@ -66,18 +66,19 @@ export function revisePlacement(record:any, input:any, actorId:string){
     const next=input.layouts.find((p:any)=>p.fit===fit&&p.color===color&&p.productId===productId&&p.variantId===variantId)
     const saved=original.variantPreviews?.find((p:any)=>p.confirmed&&p.fit===fit&&p.color===color&&p.productId===productId)
     if(!next?.confirmed || Object.keys(next.proofImages||{}).length!==sides.length)
-      throw Error('Review every fit, color and printed side before saving.')
+      throw Error('Review every fit, color and decorated side before saving.')
     const proofImages:Record<string,string>={},placements:Record<string,any>={},printDimensions:Record<string,any>={}
     for(const side of sides){
       const source=saved?.placements?.[side] || original.placements?.[side]
       const url=next.proofImages[side]
       const dimensions=next.printDimensions?.[side]
       const sleeve=side.endsWith('Sleeve')
-      if(!['front','back','leftSleeve','rightSleeve'].includes(side)||source?.decorationMethod!=='Printing'||
+      if(!['front','back','leftSleeve','rightSleeve'].includes(side)||!['Printing','Embroidery'].includes(source?.decorationMethod)||
+         (next.placements?.[side]?.decorationMethod && next.placements[side].decorationMethod!==source.decorationMethod)||
          typeof url!=='string'||!/^https:\/\/xdlgfhoirpcivtxlxmec\.supabase\.co\/storage\/v1\/object\/public\/design-assets\/proof\/[\d-]+\/[\da-f-]+\.png$/i.test(url)||
          !Number.isFinite(dimensions?.widthIn)||!Number.isFinite(dimensions?.heightIn)||dimensions.widthIn<=0||dimensions.heightIn<=0||
          dimensions.widthIn>(sleeve?4:14)+0.001||dimensions.heightIn>(sleeve?4:16)+0.001)
-        throw Error('Check the saved proof and print dimensions for '+[fit,color,side].filter(Boolean).join(' · ')+'.')
+        throw Error('Check the saved proof and artwork dimensions for '+[fit,color,side].filter(Boolean).join(' · ')+'.')
       const objects=moveObjects(source.objects,next.placements?.[side]?.objects)
       if(saved && url===saved.proofImages[side] && (JSON.stringify(objects)!==JSON.stringify(source.objects) ||
          dimensions.widthIn!==saved.printDimensions[side].widthIn||dimensions.heightIn!==saved.printDimensions[side].heightIn))

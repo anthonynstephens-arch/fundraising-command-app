@@ -42,6 +42,11 @@ let graphicFilters=[],graphicUpdate=null,missingGraphic=false
 const db={from:dbQuery}
 let changedSku=false,priceWrite=null
 let placementsWritten=0
+const hatId='gid://shopify/Product/4'
+const hatVariant=n=>'gid://shopify/ProductVariant/4'+n
+const usd=amount=>({amount,currencyCode:'USD'})
+let hatCost=usd('5.36')
+let hatType='Caps'
 async function gql(query,variables){
   if(query.includes('mutation BuilderPlacement')){
     const [field]=variables.fields
@@ -74,10 +79,20 @@ async function gql(query,variables){
   if(query.includes('BuilderDraft'))return {products:{nodes:existing?[existing]:[]}}
   if(query.includes('BuilderSavedVariants'))return {product:{options:[{name:'Color'},{name:'Size'}],variants:{pageInfo:{hasNextPage:false},nodes:JSON.parse(existing.metafield.value).pricing.map((p,i)=>({id:'gid://shopify/ProductVariant/'+(100+i),sku:p.sku,selectedOptions:[{name:'Color',value:'Black'},{name:'Size',value:i?'2XL':'S'}]}))}}}
   if(query.includes('BuilderCatalog'))return {collections:{nodes:[{id:collection,handle:'customizable-apparel'}]}}
+  if(query.includes('BuilderSource')&&variables.id===hatId){
+    const more=!!variables.after
+    assert.match(query,/unitCost/)
+    if(!more)assert.match(query,/productType/)
+    const variant=(n,color,size,unitCost)=>({id:hatVariant(n),sku:'CAP-'+n,price:'36.00',inventoryItem:{unitCost},
+      selectedOptions:[{name:'Color',value:color},{name:'Size',value:size}]})
+    return {product:{id:hatId,title:'Team Flex',productType:hatType,status:'ACTIVE',inCollection:true,options:[{name:'Color'},{name:'Size'}],
+      variants:{pageInfo:{hasNextPage:!more,endCursor:more?'end':'hat-page-2'},
+        nodes:more?[variant(2,'Black','L',usd('8.64')),variant(3,'White','M',usd('7.50'))]:[variant(1,'Black','M',hatCost)]}}}
+  }
   if(query.includes('BuilderSourcePage'))return {product:{variants:{pageInfo:{hasNextPage:false,endCursor:'end'},nodes:[{id:'gid://shopify/ProductVariant/4',price:'14',selectedOptions:[{name:'Color',value:'Black'},{name:'Size',value:'3XL'}],sku:'BLANK-4'}]}}}
   if(query.includes('BuilderSource')&&variables.id==='gid://shopify/Product/2')return {product:{
-    id:variables.id,title:'Youth Tee',status:'ACTIVE',inCollection:true,options:[{name:'Colour'},{name:'Size'}],
-    variants:{pageInfo:{hasNextPage:false},nodes:[{id:'gid://shopify/ProductVariant/21',price:'8',sku:'YOUTH-21',selectedOptions:[{name:'Colour',value:'Black'},{name:'Size',value:'YM'}]}]}
+    id:variables.id,title:'Youth Tee',productType:'T-Shirts',status:'ACTIVE',inCollection:true,options:[{name:'Colour'},{name:'Size'}],
+    variants:{pageInfo:{hasNextPage:false},nodes:[{id:'gid://shopify/ProductVariant/21',price:'8',sku:'YOUTH-21',inventoryItem:{unitCost:usd('3.44')},selectedOptions:[{name:'Colour',value:'Black'},{name:'Size',value:'YM'}]}]}
   }}
   if(query.includes('BuilderSource')&&variables.id==='gid://shopify/Product/3')return {product:{
     id:variables.id,title:'Women’s Tee',status:'ACTIVE',inCollection:true,options:[{name:'Color'},{name:'Size'}],
@@ -216,6 +231,62 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
   assert.ok(graphicFilters.some(([key,value])=>key==='id'&&value===draftId))
   const quote=await send({action:'quote'});assert.equal(quote.status,200);assert.equal(quote.value.prices.length,2);assert.equal(quote.value.prices[0].customizerPrice,15);assert.equal(quote.value.prices[0].base,15);assert.equal(quote.value.prices[0].price,25);assert.equal(quote.value.prices[0].donation,7.5);assert.equal(quote.value.prices[1].base,17);assert.equal(quote.value.prices[1].price,28);assert.equal(quote.value.prices[1].donation,8.25)
   assert.equal(savedInput,null,'Quotes must not create a product')
+  {
+    const logo={type:'image',left:100,top:105,scaleX:0.6,scaleY:0.6}
+    const embroidered={decorationMethod:'Embroidery',objects:[logo]}
+    const hat={...design,shopifyProductId:hatId,shopifyVariantId:hatVariant(1),placements:{front:embroidered}}
+    assert.throws(()=>helpers.validateDesign(hat),'Customer validation still requires printing')
+    const retailPrices={[hatVariant(1)]:25,[hatVariant(2)]:28}
+    const quoteHat=(extra={})=>send({action:'quote',design:hat,retailPrices,...extra})
+    const result=await quoteHat({base:1,unitCost:0.01,locationFee:1})
+    assert.equal(result.status,200,JSON.stringify(result.value))
+    assert.deepEqual(Array.from(result.value.prices,p=>[p.base,p.price,p.donation]),[[17.36,25,5.73],[20.64,28,5.52]])
+    assert.doesNotMatch(JSON.stringify(result.value),/unitCost|inventoryItem|5\.36|8\.64/)
+    const twoSides={...hat,proofImages:{...hat.proofImages,back:'https://test.supabase.co/back.png'}}
+    for(const [back,amount] of [[embroidered,17.36],[design.placements.front,22.36]]){
+      const sides=await quoteHat({design:{...twoSides,placements:{front:embroidered,back}}})
+      assert.equal(sides.status,200)
+      assert.equal(sides.value.prices[0].base,amount,'Charge embroidery once per hat and printing per printed side')
+    }
+    for(const cost of [null,usd('0.00'),usd('-1.00'),usd('bad'),{amount:'5.36',currencyCode:'CAD'}]){
+      hatCost=cost
+      assert.equal((await quoteHat()).status,400,'Invalid unit cost must never fall back to the retail price')
+    }
+    hatCost=usd('5.36')
+    hatType='Sweatshirts'
+    assert.equal((await quoteHat({design:{...hat,productType:'Caps',productTitle:'Hat'}})).status,400,'Only the Shopify category can qualify a hat')
+    hatType='Headwear'
+    const garments=[{fit:'Unisex',productId:hatId,colors:['Black','White']}]
+    const tee={fit:'Youth',productId:'gid://shopify/Product/2',colors:['Black'],productType:'Headwear'}
+    assert.equal((await quoteHat({garments:[...garments,tee]})).status,400,'A non-hat secondary fit is ineligible even with a valid cost')
+    const views=garments[0].colors.map((color,i)=>({fit:'Unisex',color,productId:hatId,variantId:hatVariant(i?3:1),
+      confirmed:true,placements:hat.placements,proofImages:{front:i?'https://test.supabase.co/white.png':hat.proofImages.front},
+      printDimensions:{front:{widthIn:3,heightIn:2}}}))
+    const save={action:'save',garments,retailPrices:{...retailPrices,[hatVariant(3)]:26},design:{...hat,garments,variantPreviews:views}}
+    assert.equal((await send({...save,design:{...save.design,variantPreviews:[views[0],{...views[1],placements:design.placements}]}})).status,400,
+      'A second color cannot use a different decoration method')
+    hatCost=usd('14.50')
+    assert.equal((await send(save)).status,400,'Save checks the latest Shopify cost against the selling price')
+    assert.equal(savedInput,null)
+    hatCost=usd('5.36')
+    const saved=await send(save)
+    assert.equal(saved.status,200,JSON.stringify(saved.value))
+    const record=JSON.parse(savedInput.metafields[0].value)
+    assert.doesNotMatch(JSON.stringify(record),/unitCost|inventoryItem|5\.36|8\.64/)
+    assert.equal(record.design.placements.front.decorationMethod,'Embroidery')
+    assert.equal(record.pricing.find(p=>p.sourceVariantId===hatVariant(3)).base,19.5)
+    assert.equal(helpers.builderContribution(record,'campaign',{sku:record.pricing.find(p=>p.sourceVariantId===hatVariant(1)).sku,price:25}),5.73)
+    const layouts=views.map((view,i)=>({...view,
+      proofImages:{front:'https://xdlgfhoirpcivtxlxmec.supabase.co/storage/v1/object/public/design-assets/proof/2026-12-16/1234-ab'+i+'.png'},
+      placements:{front:{...embroidered,objects:[{...logo,left:110+i}]}}}))
+    const revised=load('lib/portal/saved-products.ts',{}).revisePlacement(record,{layouts,designId:'DD-20261216-ABCDEFFF'},'manager')
+    assert.equal(revised.design.placements.front.decorationMethod,'Embroidery')
+    assert.equal(revised.design.variantPreviews[1].placements.front.objects[0].left,111)
+    assert.deepEqual(revised.pricing,record.pricing)
+    existing=null
+    savedInput=null
+    console.log('PASS embroidered hat unit costs, pagination, per-hat surcharge, mixed printing, proofs and saved proceeds.')
+  }
   paginate=true;const paginated=await send({action:'quote'});assert.equal(paginated.value.prices.length,3);assert.equal(paginated.value.prices[2].base,19);assert.equal(paginated.value.prices[2].donation,0);paginate=false
   assert.equal((await send({action:'save',collectionId:'88'})).status,400)
   assert.equal((await send({action:'save',retailPrices:{}})).status,400,'Every size needs a selling price')

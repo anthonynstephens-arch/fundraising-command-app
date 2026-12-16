@@ -18,7 +18,7 @@ export function assetUrl(value: unknown) {
   if(url.protocol!=='https:' || url.username || url.password || !(url.hostname==='cdn.shopify.com'||url.hostname.endsWith('.supabase.co'))) throw new Error('Use artwork saved by the Design Studio.')
   return url.href
 }
-export function validateDesign(value:any) {
+export function validateDesign(value:any, allowEmbroidery=false) {
   if(!value || typeof value.designId!=='string' || !/^gid:\/\/shopify\/Product\/\d+$/.test(value.shopifyProductId||'')) throw new Error('Return a saved design from the customizer first.')
   if(JSON.stringify(value).length>500000) throw new Error('This design is too large to publish. Simplify it and try again.')
   const entries=Object.entries(value.proofImages||{})
@@ -27,13 +27,35 @@ export function validateDesign(value:any) {
   for(const [key,url] of entries){
     if(!allowed.has(key))throw new Error('Invalid print placement.')
     assetUrl(url)
-    if(!value.placements?.[key]?.objects?.length)throw new Error('Proof is missing its production artwork.')
-    if(value.placements[key].decorationMethod!=='Printing')throw new Error('Self-service publishing currently supports Printing. Contact us for embroidery pricing.')
+    const placement=value.placements?.[key]
+    if(!Array.isArray(placement?.objects)||!placement.objects.length)throw new Error('Proof is missing its production artwork.')
+    if(placement.decorationMethod!=='Printing' && !(allowEmbroidery && placement.decorationMethod==='Embroidery'))
+      throw new Error('Choose a supported decoration method for every proof.')
+  }
+  for(const [key,placement] of Object.entries(value.placements||{}) as [string,any][]) {
+    if(placement?.objects?.some((object:any)=>object?.visible!==false) && !Object.hasOwn(value.proofImages,key))
+      throw Error('Generate a proof for every decorated side.')
   }
   for(const url of value.artworkFiles||[])assetUrl(url)
   if(typeof value.garmentColor!=='string'||value.garmentColor.length>120)throw new Error('Choose a garment color.')
   return value
 }
+export function isHeadwear(product:{productType?:string}) {
+  return /\b(?:headwear|caps?|hats?|beanies?|visors?)\b/i.test(product.productType||'')
+}
+
+// The embroidery charge covers the hat, even with more than one stitched side.
+// Only the finished base goes into the manager quote and fundraising record.
+export function embroideredHatPrice(variant:any,printedSides:number,retail:unknown,printFee:number) {
+  const cost=variant.inventoryItem?.unitCost
+  if(cost?.currencyCode!=='USD' || typeof cost.amount!=='string' || !/^\d+(?:\.\d+)?$/.test(cost.amount) ||
+    !Number.isFinite(Number(cost.amount)) || Math.round(Number(cost.amount)*100)<=0) {
+    throw Error('Check the Shopify unit cost for '+(variant.sku || variant.id)+'. A positive USD cost is required for embroidered hats.')
+  }
+  const decoration=12 + printedSides*printFee
+  return contributionPrice(cost.amount,1,retail,decoration)
+}
+
 export const MACAC_BASE_MULTIPLIER = 1
 export function checkedGarmentProofs(design:any, variants:any[]) {
   const views=new Map<string,{fit:string;color:string;productId:string;ids:Set<string>}>()
@@ -58,7 +80,7 @@ export function checkedGarmentProofs(design:any, variants:any[]) {
     for(const side of sides){
       const placement=row.placements?.[side], size=row.printDimensions?.[side]
       const sleeve=side.endsWith('Sleeve')
-      if(placement?.decorationMethod!=='Printing'||!Array.isArray(placement.objects)||!placement.objects.length||
+      if(!placement || placement.decorationMethod!==design.placements?.[side]?.decorationMethod || !Array.isArray(placement.objects)||!placement.objects.length||
         !Number.isFinite(size?.widthIn)||!Number.isFinite(size?.heightIn)||size.widthIn<=0||size.heightIn<=0||
         size.widthIn>(sleeve?4:14)+0.001||size.heightIn>(sleeve?4:16)+0.001)
         throw Error('Check the '+side+' artwork and print size for '+fit+' · '+color+'.')
