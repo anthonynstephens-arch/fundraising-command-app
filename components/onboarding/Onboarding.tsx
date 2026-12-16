@@ -47,6 +47,10 @@ function StoreDetails({data:d,step:s}:{data:Workspace;step:Step}){
   </div>}
   {['merchandise','preview'].includes(s.kind)&&<div className="ob-note">
    {c&&<div className="ob-row"><b>{c.name} · {c.status}</b>{(c.status==='active'||c.url==='/stores/macac')&&<a href={c.url} target="_blank" rel="noopener">{c.status==='active'?'View store':'View store sample'} ↗</a>}</div>}
+   {s.kind==='preview'&&d.admin&&d.org.slug==='macac'&&c?.slug==='macac'&&<div>
+    <a href={'/portal/storefront'+query(d)} target="_blank" rel="noopener">Edit storefront ↗</a>
+    <small>Preview and publish the design separately from opening the store for orders.</small>
+   </div>}
    {d.catalog.length?<details open={s.kind==='preview'}><summary>Current products and pricing ({d.catalog.length})</summary>
     <div className="ob-products">{d.catalog.map((p,i)=><div key={i}>
      {p.image&&<img src={p.image} width="48" height="52" alt="" loading="lazy"/>}

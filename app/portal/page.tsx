@@ -25,10 +25,12 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
   const {org,campaign}=await searchParams
   const d=await getPortalData(org,campaign)
   if(!d.collectionOnly&&d.org.slug==='britton-mane')redirect('/designers/britton-mane')
+  const viewingAs = d.org.is_active && !d.collectionOnly && d.campaign?.id && (d.memberRole || d.org.slug==='macac') && !!await viewAsIdentity()
+  const canReviewAccess = (d.platform||d.memberRole==='owner'||d.memberRole==='admin') && (d.org.slug!=='macac'||!viewingAs)
   if(isTrackingOnlyCollection(d.campaign)){
     const stats=portalStats(d)
     const delivered=d.orders.filter((order:any)=>orderFulfillment(order)==="delivered").length
-    return <PortalShell departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||""} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign} canReviewAccess={d.platform||d.memberRole==='owner'||d.memberRole==='admin'}>
+    return <PortalShell departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||""} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign} canReviewAccess={canReviewAccess}>
       <section className="agency-kpis" aria-label="Order tracking summary">
         <div><span>TOTAL ORDERS</span><strong>{d.orders.length}</strong><small>collection orders</small></div>
         <div><span>ITEMS SOLD</span><strong>{stats.units}</strong><small>collection items</small></div>
@@ -40,7 +42,7 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
   }
   // Only use the organization and collection resolved by getPortalData.
   // Onboarding is optional. A missing plan must not block the usual dashboard.
-  const summary = d.org.is_active && d.memberRole && !d.collectionOnly && d.campaign?.id && !await viewAsIdentity()
+  const summary = d.org.is_active && d.memberRole && !d.collectionOnly && d.campaign?.id && !viewingAs
     ? await onboardingSummary(d.organizationId).catch(()=>null)
     : null
   const onboarding = summary && (!summary.campaignId || d.campaigns.some((c:{id:string})=>c.id===summary.campaignId))
@@ -89,7 +91,7 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
       productMap.set(key,row)
     }
     const payoutRows=d.payouts.map((p:any)=>({date:new Date(p.created_at).toLocaleDateString(),status:p.status,gross:Number(p.gross_sales||0),contribution:Number(p.contribution_amount||0),payout:Number(p.payout_amount||0)}))
-    return <PortalShell departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||""} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign} canReviewAccess={d.platform||d.memberRole==='owner'||d.memberRole==='admin'}>
+    return <PortalShell departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||""} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign} canReviewAccess={canReviewAccess}>
       {onboarding}
       <section className="agency-card closeout-hero"><span className="closeout-label">CAMPAIGN COMPLETE</span><h1>{d.campaign.name}</h1><p>Thank you for bringing your community together. Here is your campaign closeout at a glance.</p></section>
       <section className="agency-kpis closeout-kpis"><div><span>FUNDRAISING PROCEEDS</span><strong className="green">{money2(s.raised)}</strong><small>Current total, subject to adjustments</small></div><div><span>TOTAL ORDERS</span><strong>{d.orders.length}</strong><small>Campaign orders, including cancelled orders</small></div><div><span>PAYOUT REVIEW</span><strong>{remaining>0?`${remaining} day${remaining===1?'':'s'}`:'Review due'}</strong><small>{remaining>0?'Until the estimated payout date': 'The estimated payout date has arrived'}</small></div></section>
@@ -112,7 +114,7 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
       {label:'Items sold',value:String(s.units),detail:'View products in this collection',href:'/portal/products',tone:'purple',icon:'◈'},
       {label:'Average order value',value:money2(s.avg),detail:'View sales reporting',href:'/portal/reports',tone:'blue',icon:'▥'},
     ]
-    return <PortalShell greetingName={firstName} departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||''} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign} canReviewAccess={d.platform||d.memberRole==='owner'||d.memberRole==='admin'}>
+    return <PortalShell greetingName={firstName} departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||''} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign} canReviewAccess={canReviewAccess}>
       {onboarding}
       <OverviewBrief organizationId={d.organizationId} campaignId={d.campaign?.id||''} orders={d.orders.length} awaiting={s.awaiting} latestOrder={d.orders[0]?orderLabel(d.orders[0].shopify_order_number):undefined} canManage={!d.collectionOnly&&d.canEditCampaign}/>
       <section className="overview-cards" aria-label="Collection overview">
@@ -137,7 +139,7 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
         <em>{d.campaign?.status||"No campaign"}</em>
         <em>◉ Shopify data · last sync {d.lastWebhook?.created_at?new Date(d.lastWebhook.created_at).toLocaleString("en-US",{timeZone:"America/Detroit",timeZoneName:"short"}):"not yet received"}</em>
       </div>
-    </section>} departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||""} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign} canReviewAccess={d.platform||d.memberRole==='owner'||d.memberRole==='admin'}>
+    </section>} departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||""} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign} canReviewAccess={canReviewAccess}>
     {onboarding}
     {isDmdOrganization(d.org)&&<DmdOrdersOverview orders={dmdOrders} error={dmdOrderError}/>}
 

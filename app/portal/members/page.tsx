@@ -1,3 +1,4 @@
+import {viewAsIdentity} from '@/lib/portal/view-as'
 import AccessCenterTabs from '@/components/portal/AccessCenterTabs'
 import AccessRequests from '@/components/portal/AccessRequests'
 import PortalShell from '@/components/portal/PortalShell'
@@ -24,6 +25,7 @@ export default async function PortalMembers({searchParams}:{searchParams:Promise
   if(!d.canManage||d.collectionOnly)redirect('/portal?org='+organizationId)
   const canViewActivity=platform||d.memberRole==='owner'||d.memberRole==='admin'
 
+  const canReviewAccess=canViewActivity&&(organization.slug!=='macac'||!await viewAsIdentity())
   const pinFields="id,display_name,email,access_status,role,active,created_at,reviewed_at"
   const requestFields=canViewActivity&&organization.slug==='macac'?',requested_position,requested_permissions':''
   const [{data:members,error:membersError},{data:pinCredentials,error:pinError}]=await Promise.all([
@@ -68,7 +70,7 @@ export default async function PortalMembers({searchParams}:{searchParams:Promise
   ]):[{data:[],error:null},{data:[],error:null}]
   const summary=visitorSummary.data?.[0]
 
-  return <PortalShell departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||""} organizationId={d.organizationId} platform={d.platform} pinAccess={!!d.pinSession} canEditCampaign={d.canEditCampaign}><div className={"portal-page"+(organization.slug==="macac"?" macac-theme":"")}>
+  return <PortalShell departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||""} organizationId={d.organizationId} platform={d.platform} pinAccess={!!d.pinSession} canEditCampaign={d.canEditCampaign} canReviewAccess={canReviewAccess}><div className={"portal-page"+(organization.slug==="macac"?" macac-theme":"")}>
     <div className="portal-page-top">
       <div>
         <div className="portal-kicker">USERS &amp; ACCESS</div>

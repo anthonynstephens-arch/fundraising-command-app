@@ -1,3 +1,4 @@
+import {viewAsIdentity} from '@/lib/portal/view-as'
 import {productBuilderBrand} from '@/lib/branding/product-builder'
 import StoreSectionsEditor from '@/components/portal/StoreSectionsEditor'
 import MacacProductBuilder from '@/components/portal/MacacProductBuilder'
@@ -33,6 +34,8 @@ export default async function PortalSection({params,searchParams}:{params:Promis
   const d=await getPortalData(org,campaign,printKind?'product-builder':section)
   if(!d.collectionOnly&&d.org.slug==='britton-mane')redirect('/designers/britton-mane'+(section==='notifications'?'#notifications':section==='payouts'?'#payments':section==='orders'||section==='sales'?'#sales':''))
   if(d.collectionOnly&&!['sales','orders','products','progress','reports','help'].includes(section))redirect('/portal?org='+d.organizationId+'&campaign='+d.campaign?.id)
+  const macacStore=d.org.slug==='macac'&&d.campaign?.slug==='macac'
+  const canReviewAccess=!d.collectionOnly&&(d.platform||d.memberRole==='owner'||d.memberRole==='admin')&&(!macacStore||!await viewAsIdentity())
   const s=portalStats(d)
   const goal=Number(d.campaign?.goal_amount||0)
   const salesGoal=Number(d.campaign?.sales_goal||0)
@@ -119,10 +122,13 @@ export default async function PortalSection({params,searchParams}:{params:Promis
   else if(section==="settings") content=<>
     <div className="agency-page-head"><div><h1>Account Settings</h1><p>Department portal access and profile information</p></div></div>
     {(d.platform||["owner","admin"].includes(d.memberRole||""))&&<DepartmentPortalSettings org={d.org}/>}
-    {d.canEditStorefront&&d.campaign&&<StorefrontHeaderEditor campaign={d.campaign} organizationName={d.org.name}/>}
+    {macacStore ? (canReviewAccess&&d.org.is_active&&d.campaign&&<section className="agency-card">
+      <header><div><h2>Storefront design</h2><p>Change banners, photos, colors and page sections. Preview your draft on desktop and mobile before publishing.</p></div></header>
+      <Link className="agency-primary-link" prefetch={false} href={'/portal/storefront?'+new URLSearchParams({org:d.organizationId,campaign:d.campaign.id})}>Edit storefront</Link>
+    </section>) : d.canEditStorefront&&d.campaign&&<StorefrontHeaderEditor campaign={d.campaign} organizationName={d.org.name}/>}
     <section className="agency-grid-2"><article className="agency-card"><header><div><h2>Department Profile</h2></div></header><div className="agency-detail-list"><div><span>Organization</span><b>{d.org.name}</b></div><div><span>Contact</span><b>{d.org.contact_name||"—"}</b></div><div><span>Email</span><b>{d.org.contact_email||"—"}</b></div><div><span>Your role</span><b>{d.memberRole||"Platform preview"}</b></div></div></article>{d.canManage&&<article className="agency-card"><header><div><h2>Access Management</h2><p>Add users and change department roles</p></div></header><Link className="agency-primary-link" href={d.org.organization_type === "detroit_fire_station" ? "/station/"+d.organizationId+"/members" : "/portal/members?org="+d.organizationId}>Manage Members →</Link></article>}</section>
   </>
   else content=<><div className="agency-page-head"><div><h1>Help Center</h1><p>Support for your fundraiser</p></div></div><section className="agency-card"><header><div><h2>Campaign Support</h2></div></header><div className="agency-detail-list"><div><span>Fundraising calculation</span><b>Based on contribution rules stored with each campaign product</b></div><div><span>Customer checkout</span><b>Shopify</b></div><div><span>Order synchronization</span><b>Shopify webhooks</b></div></div></section></>
 
-  return <PortalShell departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||""} organizationId={d.organizationId} platform={d.platform} lastSynced={lastSynced} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign}>{content}</PortalShell>
+  return <PortalShell departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||""} organizationId={d.organizationId} platform={d.platform} lastSynced={lastSynced} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign} canReviewAccess={canReviewAccess}>{content}</PortalShell>
 }
