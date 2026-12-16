@@ -5,7 +5,7 @@ import type {SectionProduct,StoreLayout,StoreSection} from '@/lib/public/store-s
 import {storeGroups} from '@/lib/public/store-sections'
 import styles from './StoreSectionsEditor.module.css'
 
-type Store = StoreLayout & {name:string;slug:string;products:SectionProduct[]}
+type Store = StoreLayout & {name:string;slug:string;storeUrl:string;products:SectionProduct[]}
 type Props = {campaignId:string;organizationId:string}
 
 export default function StoreSectionsEditor({campaignId,organizationId}:Props) {
@@ -68,9 +68,9 @@ export default function StoreSectionsEditor({campaignId,organizationId}:Props) {
   return <section className={styles.panel} aria-label="Store sections">
     <header className={styles.head}>
       <div><small>{store?.name || 'Storefront'}</small><h2>Store sections</h2>
-        <p>Name a section and choose its garments. Shoppers can jump to each section from the top of the store.</p>
+        <p>Name a section and choose its products. Shoppers can jump to each section from the collection.</p>
       </div>
-      {store&&<a href={'/stores/play-manakoa/'+store.slug.slice('manakoa-'.length)} target="_blank" rel="noreferrer">View store ↗</a>}
+      {store&&<a href={store.storeUrl} target="_blank" rel="noreferrer">View store ↗</a>}
     </header>
     {!store&&!error&&<p role="status">Loading garments…</p>}
     {store&&<fieldset disabled={saving} className={styles.fields}>

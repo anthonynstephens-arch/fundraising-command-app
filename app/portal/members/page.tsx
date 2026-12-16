@@ -24,9 +24,11 @@ export default async function PortalMembers({searchParams}:{searchParams:Promise
   if(!d.canManage||d.collectionOnly)redirect('/portal?org='+organizationId)
   const canViewActivity=platform||d.memberRole==='owner'||d.memberRole==='admin'
 
+  const pinFields="id,display_name,email,access_status,role,active,created_at,reviewed_at"
+  const requestFields=canViewActivity&&organization.slug==='macac'?',requested_position,requested_permissions':''
   const [{data:members,error:membersError},{data:pinCredentials,error:pinError}]=await Promise.all([
     db.from("organization_members").select("id,user_id,role,created_at").eq("organization_id",organizationId).order("created_at"),
-    db.from("portal_pin_credentials").select("id,display_name,email,access_status,role,active,created_at,reviewed_at").eq("organization_id",organizationId).order("created_at")
+    db.from("portal_pin_credentials").select(pinFields+requestFields).eq("organization_id",organizationId).order("created_at")
   ])
 
   const users=new Map<string,{email:string;confirmed:boolean}>()

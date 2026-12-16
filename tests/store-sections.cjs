@@ -3,6 +3,7 @@ const fs=require('node:fs')
 const {stripTypeScriptTypes}=require('node:module')
 const {validSections}=require('../lib/public/store-sections.ts')
 const origin='https://www.fundraisercommand.com'
+let slug='manakoa-volleyball',macacActive=true
 let revision=0,writes=0,allowed=true,invalidated=''
 const db={
   from(table){
@@ -14,6 +15,10 @@ const db={
       update(value){update=value;return this},
       async single(){return {data:{storefront_sections:{sections:[],revision}}}},
       async maybeSingle(){
+        if(table==='organizations'){
+          assert.deepEqual(filters,{id:'org',slug:'macac',is_active:true})
+          return {data:macacActive?{id:'org'}:null}
+        }
         assert.equal(table,'campaigns')
         assert.equal(filters.id,'club')
         assert.equal(filters.organization_id,'org')
@@ -35,7 +40,7 @@ const api=stripTypeScriptTypes(fs.readFileSync('app/api/portal/store-sections/ro
  .replace(/^import .*$/gm,'').replace(/export const /g,'const ')
 const {GET,POST}=new Function('NextResponse','revalidatePath','authorizeCampaignManagement','validSections',
   api+'\nreturn {GET,POST}')({json:(data,init)=>({data,status:init?.status||200})},
-  path=>{invalidated=path},async()=>allowed?{ok:true,db,campaign:{slug:'manakoa-volleyball',name:'Volleyball'}}:{ok:false,status:403,error:'Denied'},
+  path=>{invalidated=path},async()=>allowed?{ok:true,db,campaign:{slug,name:slug}}:{ok:false,status:403,error:'Denied'},
   validSections)
 async function verify(){
   const url=origin+'/api/portal/store-sections?campaignId=club&organizationId=org'
@@ -54,6 +59,23 @@ async function verify(){
   assert.equal(invalidated,'/stores/play-manakoa/volleyball')
   assert.equal((await save(['102'])).status,409)
   assert.equal(writes,1)
+  slug='manakoa-flag-football'
+  assert.equal((await GET({url})).data.storeUrl,'/stores/play-manakoa/flag-football')
+  slug='another-store'
+  assert.equal((await GET({url})).status,400)
+  slug='macac'
+  revision=0
+  macacActive=false
+  assert.equal((await GET({url})).status,403)
+  assert.equal((await save(['101'])).status,403)
+  macacActive=true
+  assert.equal((await GET({url})).data.storeUrl,'/stores/macac')
+  assert.equal((await save(['999'])).status,400)
+  assert.equal((await save(['101'])).status,200)
+  assert.equal(invalidated,'/stores/macac')
+  assert.equal((await save(['102'])).status,409)
+  assert.equal(writes,2)
+  console.log('PASS: MACAC section management, store links, organization scope and stale edits.')
   console.log('PASS: manager access, active club catalog, section writes, revalidation and stale edits.')
 }
 verify().catch(error=>{console.error(error);process.exitCode=1})

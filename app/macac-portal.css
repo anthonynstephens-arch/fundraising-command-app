@@ -8,3 +8,23 @@
 @media(max-width:900px){.macac-theme .agency-wordmark .macac-portal-wordmark{font-size:29px!important}}
 
 .macac-official-logo{display:block;width:100%;height:auto;max-width:340px}.macac-theme .agency-wordmark .macac-official-logo{max-width:220px;margin:0 auto}.macac-login-brand .macac-portal-wordmark{max-width:350px}.macac-login-brand .macac-official-logo{width:100%}.macac-login-brand .macac-portal-wordmark+ h1{margin-top:48px}
+
+/* Keep the request fields in the login card without stacking them below the PIN keypad. */
+.macac-login .fc-login-card:has(.plymouth-request-toggle[aria-expanded=true]) > :not(.eyebrow,.plymouth-request){display:none!important}
+.macac-login .plymouth-request:has([aria-expanded=true]){border:0;margin:0;padding:0}
+.macac-login .plymouth-request-toggle[aria-expanded=true]{text-align:left;border:none;padding:12px 0;text-decoration:underline;cursor:pointer;color:#204b81}
+.macac-login .plymouth-request h2{margin:0 0 20px}
+.macac-login .plymouth-request form{grid-template-columns:minmax(0,1fr);gap:16px}
+.macac-login .plymouth-request form label,.macac-login .macac-permissions legend{color:#102449;margin:0;font-size:0.9375rem;font-weight:700;min-width:0}
+.macac-login .plymouth-request form input{min-width:0;margin:0}
+.macac-login .macac-permissions{border:0;padding:0;margin:0;min-width:0}
+.macac-login .macac-permissions legend{padding:0}
+.macac-login .macac-permissions small{display:block;margin:6px 0 10px;line-height:1.45}
+.macac-login .macac-permissions>div{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}
+.macac-login .plymouth-request .macac-permissions label{display:flex;align-items:center;gap:9px;min-height:46px;padding:10px;border:1px solid #acbdd2;border-radius:8px;font-size:0.875rem;line-height:1.35;cursor:pointer}
+.macac-login .macac-permissions label:first-child{grid-column:1/-1}
+.macac-login .macac-permissions label:has(:checked){background:#e8f1ff;border-color:#204b81}
+.macac-login .macac-permissions label input[type=checkbox]{width:18px;height:18px;flex:none;appearance:auto;padding:0;accent-color:#204b81;cursor:pointer}
+.macac-login .plymouth-request [role=alert]:empty{display:none}
+.macac-login .plymouth-request [role=alert]{color:#a12730!important;font-weight:700}
+.macac-theme .macac-request-details{display:grid;gap:4px;max-width:24rem;white-space:normal;overflow-wrap:anywhere;font-size:0.875rem;line-height:1.45;margin-top:8px}

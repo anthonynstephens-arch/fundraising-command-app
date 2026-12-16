@@ -7,13 +7,65 @@ const roles=load('lib/portal/access-administration.ts',{'./authorize-organizatio
 const common={'next/server':{NextResponse:{json:(body,{status=200}={})=>({body,status})},after:fn=>{calls.push(['after'])}},'@/lib/supabase/admin':{createAdminClient:()=>db},'@/lib/portal/authorize-organization-management':{authorizeOrganizationManagement:async()=>gate},'@/lib/portal/access-administration':roles,'@/lib/portal/access-email':{deliverAccessEmails:async()=>{}}}
 const requests=load('app/api/access-requests/route.ts',common),pins=load('app/api/organizations/pins/route.ts',common),members=load('app/api/organizations/members/route.ts',{...common,'@/lib/portal/member-invite':{inviteMember:async()=>{throw Error('Unexpected invite')}}})
 const id='11111111-1111-1111-1111-111111111111',request=body=>({json:async()=>({id,...body})})
+async function checkAccessIntake(){
+ const submissions=[],lookups=[]
+ let team=[]
+ const intakeDb={
+  from(table){
+   lookups.push(table)
+   const q={select:()=>q,eq:()=>q,limit:()=>q,in:async()=>({data:team}),
+    single:async()=>({data:{id:'department'}}),
+    maybeSingle:async()=>({data:table==='organizations'?{access_requests_enabled:true}:{user_id:'platform-owner'}})}
+   return q
+  },
+  auth:{admin:{getUserById:async id=>({data:{user:{email:id+'@example.test'}}})}},
+  rpc:async(name,input)=>{submissions.push({name,input});return {data:null}}
+ }
+ const intake=load('app/api/access-requests/route.ts',{...common,'@/lib/supabase/admin':{createAdminClient:()=>intakeDb}})
+ const choices=await intake.GET({url:'https://example.test/api/access-requests?slug=macac'})
+ assert.deepEqual(Array.from(choices.body.permissions),['Full Admin','Financials','Orders','Products & Artwork','Marketing','Reports','Users & Access'])
+ const post=extra=>intake.POST({headers:new Headers(),json:async()=>({
+  organizationSlug:'macac',name:'Test Member',email:'member@example.test',pin:'12345678',
+  position:' Treasurer ',permissions:['Financials','Reports'],...extra
+ })})
+ for(const position of [undefined,'','   ','Board\nChair','x'.repeat(101),23])assert.equal((await post({position})).status,400)
+ for(const permissions of [undefined,'Financials',[],['Owner'],['Full Admin','Orders'],['Orders','Orders']])assert.equal((await post({permissions})).status,400)
+ assert.equal(submissions.length,0)
+ assert.equal((await post({role:'owner'})).status,200)
+ const {name,input}=submissions[0]
+ assert.equal(name,'request_macac_access')
+ assert.equal(input.input_position,'Treasurer')
+ assert.deepEqual(Array.from(input.input_permissions),['Financials','Reports'])
+ assert.deepEqual(Array.from(input.input_recipients),['platform-owner@example.test'])
+ assert.ok(!('input_role' in input))
+ team=[{user_id:'org-admin'}]
+ assert.equal((await post({permissions:['Full Admin']})).status,200)
+ assert.deepEqual(Array.from(submissions[1].input.input_recipients),['org-admin@example.test'])
+ team=[]
+ assert.equal((await post({organizationSlug:'plymouth-township-fire-department',position:undefined,permissions:undefined})).status,200)
+ assert.equal(submissions[2].name,'request_department_access')
+ assert.ok(!('input_position' in submissions[2].input)&&!('input_permissions' in submissions[2].input))
+ assert.equal(lookups.filter(t=>t==='platform_admins').length,1)
+}
 ;(async()=>{
+ await checkAccessIntake()
  gate={ok:true,platform:false,role:'manager'};assert.equal((await roles.authorizeAccessAdministration('department')).ok,false);assert.equal((await requests.PATCH(request({decision:'approve'}))).status,403);assert.equal(calls.length,0)
  gate={ok:true,platform:false,role:'admin'};assert.equal((await requests.GET({url:'https://example.test/api/access-requests?organizationId=department'})).body.pending,3);assert.ok(filters.some(([k,v])=>k==='organization_id'&&v==='department'))
  assert.equal((await requests.PATCH(request({decision:'bogus'}))).status,400)
  assert.equal((await requests.PATCH(request({decision:'approve',role:'owner'}))).status,403)
  assert.equal((await requests.PATCH(request({decision:'approve',role:'manager'}))).status,200);assert.deepEqual(JSON.parse(JSON.stringify(calls.find(c=>c[0]==='review_portal_access')[1])),{input_id:id,input_org:'department',input_decision:'approve',input_role:'manager'});assert.ok(calls.some(c=>c[0]==='after'))
  calls=[];assert.equal((await requests.PATCH(request({decision:'deny'}))).status,200);assert.equal(calls[0][1].input_decision,'deny');assert.ok(!calls.some(c=>c[0]==='after'),'denials never send approval emails')
+ credential.requested_position='Treasurer'
+ calls=[]
+ assert.equal((await requests.PATCH(request({decision:'approve',permissions:['Full Admin']}))).status,200)
+ assert.equal(calls[0][0],'review_macac_access')
+ assert.equal(calls[0][1].input_role,'viewer')
+ calls=[]
+ assert.equal((await requests.PATCH(request({decision:'deny'}))).status,200)
+ assert.equal(calls[0][0],'review_macac_access')
+ assert.equal(calls[0][1].input_decision,'deny')
+ assert.ok(!calls.some(c=>c[0]==='after'))
+ delete credential.requested_position
  changed=false;assert.equal((await requests.PATCH(request({decision:'approve'}))).status,409);changed=true
  credential={...credential,access_status:'denied'};assert.equal((await pins.PATCH(request({active:true}))).status,400)
  credential={...credential,access_status:'approved'};calls=[];assert.equal((await pins.PATCH(request({role:'admin'}))).status,200);assert.equal(calls[0][1].role,'admin');assert.equal(calls[0][1].active,undefined,'role update preserves enabled state')

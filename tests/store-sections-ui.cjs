@@ -33,14 +33,14 @@ function load(file){
   if(name==='./product-size-guide')return {getProductSizeGuide:()=>null,productDescriptionWithoutSizeGuide:()=>''}
   if(name==='@/lib/activity/client')return {recordActivity(){}}
   if(name==='./StoreDesignerArtwork')return {default:()=>null,__esModule:true}
-  if(name==='@/components/storefront/BaseStorefront')return {
+  if(name==='@/components/storefront/BaseStorefront'||name==='./BaseStorefront')return {
     useCampaignCart:()=>({count:0}), CartDrawer:()=>null, money:String
   }
   if(name==='@/components/public/useDialogAccessibility')return {}
   if(name==='@/components/storefront/FloatingProductImage')return {FloatingProductImage:()=>null}
   if(name==='next/navigation')return {usePathname:()=>'/dashboard'}
   if(name==='next/link')return {default:({children,...props})=>React.createElement('a',props,children),__esModule:true}
-  if(name==='next/image')return {default:({fill,priority,sizes,...props})=>React.createElement('img',props),__esModule:true}
+  if(name==='next/image')return {default:({fill,priority,sizes,unoptimized,...props})=>React.createElement('img',props),__esModule:true}
   if(name.startsWith('@/')||name.startsWith('.')){
    const target=name.startsWith('@/')?path.resolve(name.slice(2)):path.resolve(path.dirname(file),name)
    for(const suffix of ['.tsx','.ts'])if(fs.existsSync(target+suffix))return load(target+suffix)
@@ -61,7 +61,7 @@ const shopProduct={id:'123',title:'Sample tee',status:'ACTIVE',options:[{name:'c
 const StoreSectionsEditor=load('components/portal/StoreSectionsEditor.tsx').default
 const Club=load('app/stores/play-manakoa/Volleyball.tsx').default
 const products=['Polo','Tee','Hoodie'].map((title,i)=>({title,id:String(100+i),images:[],minPrice:25,maxPrice:25}))
-const view={name:'Volleyball',slug:'manakoa-volleyball',revision:0,sections:[],products}
+const view={name:'Volleyball',slug:'manakoa-volleyball',storeUrl:'/stores/play-manakoa/volleyball',revision:0,sections:[],products}
 const writes=[]
 global.fetch=async (url,opts)=>{
   if(!opts?.body)return {ok:true,json:async()=>view}
@@ -146,6 +146,27 @@ async function testArtworkCollections(){
   await act(async()=>root.render(React.createElement(Club,{campaign:view})))
   assert.equal(document.querySelectorAll('article').length,3)
   assert.equal(document.querySelector('nav[aria-label="Shop by section"]'),null)
+  const {MacacStorefront}=load('components/storefront/MacacStorefront.tsx')
+  const macac={...campaign,name:'MACAC',slug:'macac',storeUrl:'/stores/macac',
+    products:[...products,{id:'103',title:'Conference cap',images:[],minPrice:20,maxPrice:20}]}
+  global.fetch=async()=>({ok:true,json:async()=>macac})
+  await act(async()=>root.render(React.createElement(StoreSectionsEditor,{campaignId:'macac',organizationId:'org'})))
+  assert.equal(document.querySelector('a[target="_blank"]').getAttribute('href'),'/stores/macac')
+  const showMacac=async campaign=>act(async()=>root.render(React.createElement(MacacStorefront,{campaign})))
+  await showMacac(macac)
+  const jumps=[...document.querySelectorAll('nav[aria-label="Shop by section"] a')]
+  assert.deepEqual(jumps.map(a=>document.getElementById(a.hash.slice(1)).querySelector('h3').textContent),['Warm layers','Shirts','More gear'])
+  const titles=()=>[...document.querySelectorAll('.macac-card-meta button')].map(b=>b.textContent)
+  assert.deepEqual(titles(),['Hoodie','Tee','Polo','Conference cap'])
+  await click(btn('Accessories'))
+  assert.deepEqual(titles(),['Conference cap'])
+  await click(btn('All pieces'))
+  await showMacac({...macac,storefront_sections:{revision:2,sections:[]}})
+  assert.equal(document.querySelector('nav[aria-label="Shop by section"]'),null)
+  assert.deepEqual(titles(),['Polo','Tee','Hoodie','Conference cap'])
+  await showMacac(null)
+  assert.equal(document.querySelectorAll('.macac-card').length,5)
+  console.log('PASS: MACAC store link, section jumps, unassigned catalog, filters and preview grid.')
   const Builder=load('components/portal/MacacProductBuilder.tsx').default
   const exampleRecord={campaignId:'flag',draftId:'draft',pricing:[{sourceVariantId:'v1',base:10,price:20}],pricingVersion:3,
     design:{shopifyProductId:'source',shopifyVariantId:'v1',garmentColor:'Black',proofImages:{front:'old'}}}

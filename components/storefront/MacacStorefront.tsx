@@ -4,6 +4,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useState } from 'react'
 import { useDialogAccessibility } from '@/components/public/useDialogAccessibility'
+import { storeGroups, type StoreLayout } from '@/lib/public/store-sections'
 import type { StoreProduct } from '@/lib/public/storefront'
 import { type Campaign, useCampaignCart, CartDrawer, findVariant, selectedColorImage, garmentChoices, selectGarmentOption, campaignIsOpen, money } from './BaseStorefront'
 
@@ -40,7 +41,7 @@ function ProductDetails({ item, campaign, onClose, onAdd }: { item: Item; campai
     </div></div></div>
 }
 
-export function MacacStorefront({ campaign }: { campaign?: Campaign | null }) {
+export function MacacStorefront({ campaign }: { campaign?: (Campaign & {storefront_sections?: StoreLayout}) | null }) {
   const active = campaign || draft
   const cart = useCampaignCart(active)
   const [cartOpen,setCartOpen] = useState(false)
@@ -52,6 +53,13 @@ export function MacacStorefront({ campaign }: { campaign?: Campaign | null }) {
     return {...(base||{key:product.handle,name:product.title,category:'Apparel',color:'',description:product.description}),product}
   }) : collection
   const visible=items.filter(i=>filter==='All pieces'||i.category===filter)
+  const sections=storeGroups(
+    visible.flatMap(item=>item.product?[{id:item.product.id,item}]:[]),
+    campaign?.storefront_sections?.sections
+  )
+  const renderGrid=(rows:Item[])=>(
+      <div className="macac-grid">{rows.map((item,index)=><article className="macac-card" key={item.product?.id||item.key}><button className="macac-card-photo" onClick={()=>setSelected(item)} aria-label={`View ${item.product?.title||item.name}`}><Image src={imageFor(item)} alt={item.product?.title||item.name} fill sizes="(max-width: 600px) 100vw, (max-width: 1000px) 50vw, 33vw" unoptimized={!!item.product}/><span className="macac-card-index">{(index+1).toString().padStart(2,'0')}</span><span className="macac-card-action">Explore piece <span aria-hidden="true">↗</span></span></button><div className="macac-card-meta"><div><small>{item.category} / {item.color||'MACAC'}</small><button onClick={()=>setSelected(item)}>{item.product?.title||item.name}</button></div><span>{item.product?`${item.product.minPrice!==item.product.maxPrice?'From ':''}${money(item.product.minPrice)}`:'Coming soon'}</span></div></article>)}</div>
+  )
   const bottle=items.find(i=>i.key==='bottle')
   return <div className="macac-store" id="macac-top">
     <a className="macac-skip" href="#macac-collection">Skip to collection</a>
@@ -61,7 +69,15 @@ export function MacacStorefront({ campaign }: { campaign?: Campaign | null }) {
       <section className="macac-hero macac-bridge-hero" aria-labelledby="macac-title"><div className="macac-bridge-backdrop"><Image src="/brand/macac/mackinac-bridge.jpg" alt="Mackinac Bridge stretching across Michigan’s blue waters" fill priority sizes="100vw" /></div><div className="macac-hero-copy"><p className="macac-label">ROOTED IN MICHIGAN. CONNECTED BY PURPOSE.</p><h1 id="macac-title">Bridging the path<br/><em>to college.</em></h1><p className="macac-lead">For the professionals connecting Michigan’s students to their next chapter. Wear your MACAC community with pride.</p><a className="macac-cta macac-cta-light" href="#macac-collection">Explore the collection <span aria-hidden="true">↗</span></a><div className="macac-hero-note"><span>TWO PENINSULAS. ONE CONNECTED COMMUNITY.</span><span>The MACAC collection / Apparel & everyday essentials</span></div></div><div className="macac-bridge-caption"><span>THE MACKINAC BRIDGE</span><span>A Michigan connection.</span></div></section>
       <section className="macac-intro" id="macac-story"><p className="macac-label">THE MACAC COMMUNITY.</p><h2>Supporting students.<br/><span>Connecting professionals.</span></h2><p>Like the bridge that connects our peninsulas, MACAC brings people together. Celebrate the counselors and admission professionals helping students find their way from possibility to their next step.</p></section>
       <section className="macac-collection" id="macac-collection"><div className="macac-section-head"><div><p className="macac-label">THE MACAC EDIT</p><h2>Your everyday lineup.</h2></div><span>{items.length.toString().padStart(2,'0')} pieces / One community</span></div><div className="macac-filters" aria-label="Filter collection">{['All pieces','Apparel','Accessories','Drinkware'].map(name=><button key={name} aria-pressed={filter===name} onClick={()=>setFilter(name)}>{name}</button>)}</div>
-      <div className="macac-grid">{visible.map((item,index)=><article className="macac-card" key={item.product?.id||item.key}><button className="macac-card-photo" onClick={()=>setSelected(item)} aria-label={`View ${item.product?.title||item.name}`}><Image src={imageFor(item)} alt={item.product?.title||item.name} fill sizes="(max-width: 600px) 100vw, (max-width: 1000px) 50vw, 33vw" unoptimized={!!item.product}/><span className="macac-card-index">{(index+1).toString().padStart(2,'0')}</span><span className="macac-card-action">Explore piece <span aria-hidden="true">↗</span></span></button><div className="macac-card-meta"><div><small>{item.category} / {item.color||'MACAC'}</small><button onClick={()=>setSelected(item)}>{item.product?.title||item.name}</button></div><span>{item.product?`${item.product.minPrice!==item.product.maxPrice?'From ':''}${money(item.product.minPrice)}`:'Coming soon'}</span></div></article>)}</div>
+      {sections.length ? <>
+        <nav className="macac-section-nav" aria-label="Shop by section">
+          {sections.map(section=><a key={section.id} href={'#macac-group-'+section.id}>{section.title}</a>)}
+        </nav>
+        {sections.map(section=><section className="macac-group" key={section.id} id={'macac-group-'+section.id} aria-labelledby={'macac-heading-'+section.id} tabIndex={-1}>
+          <h3 id={'macac-heading-'+section.id}>{section.title}</h3>
+          {renderGrid(section.items.map(row=>row.item))}
+        </section>)}
+      </> : renderGrid(visible)}
       </section>
       {bottle&&<section className="macac-feature"><div className="macac-feature-image"><Image src={imageFor(bottle)} alt="Navy MACAC insulated bottle" fill sizes="(max-width: 700px) 100vw, 50vw" unoptimized={!!bottle.product}/></div><div className="macac-feature-copy"><p className="macac-label">FOR THE DAYS THAT TAKE YOU PLACES.</p><h2>From campus visits<br/><em>to conference days.</em></h2><p>An everyday essential for campus visits, college fairs, and connecting with colleagues.</p><button className="macac-cta macac-cta-light" onClick={()=>setSelected(bottle)}>Discover the bottle <span aria-hidden="true">↗</span></button></div></section>}
     </main>

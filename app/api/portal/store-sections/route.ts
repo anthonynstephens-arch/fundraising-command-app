@@ -17,7 +17,15 @@ async function sections(request:Request,write:boolean) {
     const access=await authorizeCampaignManagement(campaignId,organizationId)
     if(!access.ok)return failure(access.error,access.status)
     const {db,campaign}=access
-    if(!['manakoa-volleyball','manakoa-flag-football'].includes(campaign.slug))return failure('Choose a Manakoa store.',400)
+    const isMacac=campaign.slug==='macac'
+    if(!isMacac&&!['manakoa-volleyball','manakoa-flag-football'].includes(campaign.slug))return failure('Select a store with section editing enabled.')
+    if(isMacac){
+      const {data:organization,error}=await db.from('organizations').select('id')
+        .eq('id',organizationId).eq('slug','macac').eq('is_active',true).maybeSingle()
+      if(error)throw error
+      if(!organization)return failure('MACAC storefront unavailable.',403)
+    }
+    const storeUrl=isMacac?'/stores/macac':'/stores/play-manakoa/'+campaign.slug.slice('manakoa-'.length)
     const {data:rows,error}=await db.from('campaign_products').select('shopify_product_id,title,image_url')
       .eq('campaign_id',campaignId).eq('is_active',true)
     if(error)throw error
@@ -33,7 +41,7 @@ async function sections(request:Request,write:boolean) {
       if(readError)throw readError
       const layout:StoreLayout=data.storefront_sections
       const sections=layout.sections.map(group=>({...group,productIds:group.productIds.filter(id=>catalog.has(id))}))
-      return NextResponse.json({name:campaign.name,slug:campaign.slug,revision:layout.revision,sections,
+      return NextResponse.json({name:campaign.name,slug:campaign.slug,storeUrl,revision:layout.revision,sections,
         products:[...catalog.values()].sort((a,b)=>a.title.localeCompare(b.title))},{headers:{'Cache-Control':'no-store'}})
     }
     if(!Number.isSafeInteger(body.revision)||body.revision<0) return failure('Reload the section list and try again.')
@@ -45,7 +53,7 @@ async function sections(request:Request,write:boolean) {
       .eq('storefront_sections->>revision',String(body.revision)).select('id').maybeSingle()
     if(saveError)throw saveError
     if(!data)return failure('Another manager saved a newer layout. Reload before editing again.',409)
-    revalidatePath('/stores/play-manakoa/'+campaign.slug.slice('manakoa-'.length))
+    revalidatePath(storeUrl)
     return NextResponse.json(layout)
   }catch(error){
     console.error('Store section request failed',error)
