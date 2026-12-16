@@ -264,6 +264,64 @@ async function testArtworkCollections(){
   await click(btn('Review product'))
   assert.equal(document.querySelector('.mb-fields select').value,'both')
   console.log('PASS: created product badges, popup handoff, same-product artwork revision, card refresh and both club selection.')
+  // Use the real admin component and browser handoff, with no network or Shopify writes.
+  let macacAdmin=false
+  const macacSaves=[]
+  const item={...example,title:'Conference polo',description:'Original',updatedAt:'t1',assignedStores:['MACAC'],liveStores:['MACAC'],
+    record:{...exampleRecord,collectionId:'gid://shopify/Collection/99',campaignId:'macac',design:{...exampleRecord.design,designId:'DD-old'}}}
+  const reply=data=>({ok:true,json:async()=>data})
+  global.fetch=async (url,opts)=>{
+    if(url.includes('catalog=1'))return reply({locationFee:5,products:choices})
+    if(url.includes('graphics=1'))return reply({graphics:[]})
+    if(!opts?.body)return reply({canRemoveProducts:macacAdmin,products:[item],collections:[{shopify_collection_id:'99',title:'MACAC'}]})
+    const write=JSON.parse(opts.body)
+    macacSaves.push(write)
+    if(write.action==='quote')return reply({prices:[{sourceVariantId:'v1',title:'Black / S',base:11,price:11}]})
+    item.record.design=write.design
+    item.title=write.title
+    return reply({ok:true,productId:item.id,status:item.status})
+  }
+  const macacBuilder=()=>React.createElement(Builder,{key:'macac-'+macacAdmin,canSetPricing:macacAdmin,campaignId:'macac',organizationId:'org',storeName:'MACAC'})
+  await act(async()=>root.render(macacBuilder()))
+  await click(btn('Created products'))
+  assert(!btn('Edit product')&&!btn('Store sections'))
+  macacAdmin=true
+  await act(async()=>root.render(macacBuilder()))
+  assert(btn('Store sections')&&btn('Customer pricing'))
+  await click(btn('Created products'))
+  await click(btn('Edit product'))
+  assert(btn('Sync with storefront')&&!btn('Publish to MACAC'))
+  assert.equal(document.querySelector('.mb-fields textarea').value,'Original')
+  assert.equal(document.querySelector('.mb-fields select'),null)
+  await click(btn('Edit design, colors & fits'))
+  assert.equal(target.searchParams.get('fundraiserEdit'),'1')
+  const editNonce=target.searchParams.get('fundraiserNonce')
+  await deliver({type:'fc:graphics-request',nonce:editNonce})
+  assert.equal(sent.at(-1).data.savedDesign.designId,'DD-old')
+  const changedDesign={...item.record.design,designId:'DD-new',proofImages:{front:'revised'}}
+  await deliver({type:'fc:design-export',nonce:'wrong',design:changedDesign})
+  assert.equal(macacSaves.length,0)
+  await deliver({type:'fc:design-export',nonce:editNonce,design:changedDesign})
+  assert.equal(macacSaves[0].action,'quote')
+  assert.equal(document.querySelector('input[aria-label="Starting selling price"]').value,'20')
+  assert.equal(document.querySelector('.mb-proofs img').getAttribute('src'),'revised')
+  assert(btn('Sync with storefront').disabled)
+  const title=document.querySelector('.mb-fields input')
+  await act(async()=>{
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set.call(title,'Annual conference polo')
+    title.dispatchEvent(new window.Event('input',{bubbles:true}))
+  })
+  window.confirm=()=>true
+  await click(btn('Save changes to active product'))
+  assert.equal(macacSaves.length,2)
+  assert.equal(macacSaves[1].action,'update-design')
+  assert.equal(macacSaves[1].title,'Annual conference polo')
+  assert.equal(macacSaves[1].productId,item.id)
+  assert.equal(macacSaves[1].revision,item.revision)
+  assert.equal(macacSaves[1].updatedAt,item.updatedAt)
+  assert.equal(macacSaves[1].draftId,item.record.draftId)
+  assert(!btn('Sync with storefront').disabled)
+  console.log('PASS: MACAC admin and manager controls, saved design handoff, proof replacement, base refresh, price retention and same-product save.')
   const {getCampaignStorefront}=load('lib/public/storefront.ts')
   for(const slug of ['manakoa-volleyball','manakoa-flag-football']){
     const shop=await getCampaignStorefront(slug)

@@ -20,6 +20,7 @@ async function sections(request:Request,write:boolean) {
     const isMacac=campaign.slug==='macac'
     if(!isMacac&&!['manakoa-volleyball','manakoa-flag-football'].includes(campaign.slug))return failure('Select a store with section editing enabled.')
     if(isMacac){
+      if(access.canRemoveProducts!==true)return failure('Only MACAC administrators can manage store sections.',403)
       const {data:organization,error}=await db.from('organizations').select('id')
         .eq('id',organizationId).eq('slug','macac').eq('is_active',true).maybeSingle()
       if(error)throw error

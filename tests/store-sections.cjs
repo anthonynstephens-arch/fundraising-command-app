@@ -3,7 +3,7 @@ const fs=require('node:fs')
 const {stripTypeScriptTypes}=require('node:module')
 const {validSections}=require('../lib/public/store-sections.ts')
 const origin='https://www.fundraisercommand.com'
-let slug='manakoa-volleyball',macacActive=true
+let slug='manakoa-volleyball',macacActive=true,admin=true
 let revision=0,writes=0,allowed=true,invalidated=''
 const db={
   from(table){
@@ -40,7 +40,7 @@ const api=stripTypeScriptTypes(fs.readFileSync('app/api/portal/store-sections/ro
  .replace(/^import .*$/gm,'').replace(/export const /g,'const ')
 const {GET,POST}=new Function('NextResponse','revalidatePath','authorizeCampaignManagement','validSections',
   api+'\nreturn {GET,POST}')({json:(data,init)=>({data,status:init?.status||200})},
-  path=>{invalidated=path},async()=>allowed?{ok:true,db,campaign:{slug,name:slug}}:{ok:false,status:403,error:'Denied'},
+  path=>{invalidated=path},async()=>allowed?{ok:true,db,canRemoveProducts:admin,campaign:{slug,name:slug}}:{ok:false,status:403,error:'Denied'},
   validSections)
 async function verify(){
   const url=origin+'/api/portal/store-sections?campaignId=club&organizationId=org'
@@ -65,6 +65,9 @@ async function verify(){
   assert.equal((await GET({url})).status,400)
   slug='macac'
   revision=0
+  admin=false
+  assert.equal((await save(['101'])).status,403)
+  admin=true
   macacActive=false
   assert.equal((await GET({url})).status,403)
   assert.equal((await save(['101'])).status,403)
