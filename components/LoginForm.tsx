@@ -31,6 +31,22 @@ export default function LoginForm({designer=false,branded=false,macac=false,plym
     if(!value)return null
     const checklist=onboardingDestination(value,window.location.origin)
     if(checklist)return checklist
+    // Only return to exact portal routes with valid store identifiers. Both
+    // destinations repeat authorization after sign-in.
+    try{
+      const url=new URL(value,window.location.origin)
+      const org=url.searchParams.get('org'),campaign=url.searchParams.get('campaign')
+      const id=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
+      if(url.origin===window.location.origin&&!url.username&&!url.password&&org&&campaign&&id.test(org)&&id.test(campaign)){
+        const params=new URLSearchParams({org,campaign})
+        if(url.pathname==='/portal/storefront'){
+          if(url.searchParams.get('home')==='1')params.set('home','1')
+          return '/portal/storefront?'+params
+        }
+        if(url.pathname==='/portal/product-builder'&&url.searchParams.get('tab')==='customer-pricing')
+          return '/portal/product-builder?'+params+'&tab=customer-pricing'
+      }
+    }catch{return null}
     try{const url=new URL(value,window.location.origin);return url.origin===window.location.origin&&url.pathname==='/portal/design-approvals'?url.pathname+url.search+url.hash:null}catch{return null}
   }
   async function submitPin() {

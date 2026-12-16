@@ -1,7 +1,8 @@
 'use client'
 
 import {useRef,useState} from 'react'
-import {defaultStyle,themeColors,textLimit,ranges,type StoreStyle,type Banner} from '@/lib/store-style/model'
+import Theme from './Theme'
+import {originalStyle,textLimit,ranges,type StorePage,type StoreStyle,type Banner} from '@/lib/store-style/model'
 
 export const sectionTitles:Record<string,string>={
  theme:'Colors & typography',header:'Logo & navigation',hero:'Main banner',story:'Community story',
@@ -11,23 +12,11 @@ export const titleFor=(s:StoreStyle,id:string)=>sectionTitles[id]||s.banners.fin
 export const sampleProducts=[
  ['polo','Signature polo'],['quarter-zip','Everyday quarter-zip'],['crewneck','Community crewneck'],['cap','Classic cap'],['bottle','Daily bottle']
 ].map(([id,title])=>({id,title,url:'/brand/macac/'+id+'.webp'}))
-const palettes=[
- ['Great Lakes','#102449','#a8c4ee','#f4f5f7'],['Pine','#103e36','#ebd6a5','#faf9f4'],
- ['Oxblood','#531e33','#f1c5bc','#fff9f5'],['Graphite','#202226','#dededa','#f8f8f6'],
- ['Indigo','#2d2756','#d7ceff','#f7f6fc'],['Lake Erie','#084b64','#9ae1db','#f3f9fb']
-]
 type Upload=(file:File,set:(id:string)=>void)=>void
 type Props={
- style:StoreStyle; images:Record<string,string>; change:(patch:Partial<StoreStyle>)=>void
+ page:StorePage;style:StoreStyle; images:Record<string,string>; change:(patch:Partial<StoreStyle>)=>void
  section:string; upload:Upload; products:typeof sampleProducts; designer:boolean
  remove:()=>void; groupUrl:string; sample:boolean; mobile:boolean; switchDevice:(mobile:boolean)=>void
-}
-function Color({label,value,set}:{label:string;value:string;set:(s:string)=>void}){
- const [entry,edit]=useState<string|null>(null)
- return <div className="se-color"><label><input aria-label={label+' color picker'} type="color" value={value} onChange={e=>{edit(null);set(e.target.value)}}/>{label}</label>
- <input aria-label={label+' hex'} type="text" value={entry??value} spellCheck={false} maxLength={7} onFocus={e=>e.target.select()} onChange={e=>{
-  const v=e.target.value;edit(v);if(/^#?[0-9a-fA-F]{6}$/.test(v))set('#'+v.replace('#','').toLowerCase())
- }} onBlur={()=>edit(null)}/></div>
 }
 function Photo({label,id,images,upload,onSelect,fallback='',tip='',logo=false}:{label:string;id:string;images:Record<string,string>;upload:Upload;onSelect:(id:string)=>void;fallback?:string;tip?:string;logo?:boolean}){
  const input=useRef<HTMLInputElement>(null)
@@ -53,7 +42,10 @@ function Photo({label,id,images,upload,onSelect,fallback='',tip='',logo=false}:{
  </div>
 }
 
-export default function Controls({section,style:s,images,upload,change,products,designer,remove,groupUrl,sample,mobile,switchDevice}:Props){
+export default function Controls({page,section,style:s,images,upload,change,products,designer,remove,groupUrl,sample,mobile,switchDevice}:Props){
+ const home=page==='home',manakoa=page!=='macac'
+ const defaultStyle=originalStyle(page)
+ const heroFallback=manakoa?'/brand/manakoa/shark-mascot.webp':'/brand/macac/mackinac-bridge.jpg'
  const [selected,setSelected]=useState(products[0]?.id||'')
  const product=products.find(p=>p.id===selected)||products[0]
  const tile=s.tiles.find(t=>t.id===product?.id)
@@ -81,31 +73,26 @@ export default function Controls({section,style:s,images,upload,change,products,
    if(key==='heroImage'||key==='heroMobile'){
     const custom=v||(key==='heroImage'?s.heroMobile:s.heroImage)
     const alt=custom&&s.heroAlt===defaultStyle.heroAlt?'':!custom&&!s.heroAlt?defaultStyle.heroAlt:s.heroAlt
-    const captions=key==='heroImage'&&v&&s.heroCaption===defaultStyle.heroCaption&&s.heroCredit===defaultStyle.heroCredit?{heroCaption:'',heroCredit:''}
+    const captions=manakoa?{}:key==='heroImage'&&v&&s.heroCaption===defaultStyle.heroCaption&&s.heroCredit===defaultStyle.heroCredit?{heroCaption:'',heroCredit:''}
      :key==='heroImage'&&!v&&!s.heroCaption&&!s.heroCredit?{heroCaption:defaultStyle.heroCaption,heroCredit:defaultStyle.heroCredit}:{}
     change({[key]:v,heroAlt:alt,...captions})
    }else if(key==='featureImage'&&v&&s.featureAlt===defaultStyle.featureAlt)change({featureImage:v,featureAlt:''})
    else set(key,v)
   }}/>
  const destination=(key:string)=><>
-  {choose(key,'Button destination',{collection:'Product collection',story:'Community story',login:'Member login',designer:'Customer designer'})}
+  {choose(key,'Button destination',home?{collection:'Club cards',story:'Community story',login:'Portal'}:{collection:'Product collection',story:'Community story',login:manakoa?'Portal':'Member login',designer:'Customer designer'})}
   {((values[key]==='designer'&&!designer)||(values[key]==='story'&&s.hidden.includes('story')))&&<p className="se-callout">While this destination is unavailable, shoppers will see a link to the collection.</p>}
  </>
- if(section==='theme'){
-  const adjusted=themeColors(s)
-  return <>
-   <div className="se-presets">{palettes.map(([name,primary,accent,background])=><button key={name} type="button" aria-pressed={s.primary===primary&&s.accent===accent&&s.background===background} onClick={()=>change({primary,accent,background})}>
-    <span>{[primary,accent,background].map(c=><i key={c} style={{background:c}}/>)}</span>{name}
-   </button>)}</div>
-   <h3>Custom palette</h3>
-   <div className="se-colors">{(['primary','accent','background'] as const).map((key,i)=><Color key={key} label={['Brand','Accent','Page'][i]} value={s[key]} set={v=>set(key,v)}/>)}</div>
-   <small>We adjust shades for readable text. The preview shows the final colors.</small>
-   <div className="se-final">{[adjusted.primary,adjusted.accent,adjusted.background].map((c,i)=><span key={i} style={{background:c,color:i?adjusted.primary:'#fff'}}>{c}</span>)}</div>
-   {choose('font','Typography',{classic:'Classic · Sans + italic serif',serif:'Editorial · Serif titles',modern:'Modern · Clean sans'})}
-   {choose('spacing','Section spacing',{compact:'Compact',standard:'Balanced',airy:'Spacious'})}
-   {choose('corners','Button and card corners',{sharp:'Square',soft:'Soft',round:'Rounded'})}
-  </>
- }
+ if(section==='theme')return <Theme style={s} change={change} manakoa={manakoa}/>
+ if(section==='header'&&manakoa)return <>
+  {photo('Header & footer logo','logo','/brand/manakoa/logo.png','Transparent, light logo recommended')}
+  {range('logoWidth','Logo width',' px')}{text('logoAlt','Logo description')}
+  {text('announcement','Announcement bar',2)}
+  {text('navCollection','Clubs link',0,true)}{text('navStory','Play Manakoa website link')}
+  {text('wordmark','Clubs button')}
+  {!home&&<>{text('designerLabel','Customer designer button',0,true)}
+   {!designer&&<small>This button appears when the customer designer is enabled.</small>}</>}
+ </>
  if(section==='header')return <>
   {photo('Header & footer logo','logo','/brand/macac/logo-white.png','Transparent, light logo recommended')}
   {range('logoWidth','Logo width',' px')}{text('logoAlt','Logo description')}
@@ -119,10 +106,10 @@ export default function Controls({section,style:s,images,upload,change,products,
   {choose('heroSize','Banner height',{tall:'Full height',short:'Compact'})}
   <div className="se-segment">{[false,true].map(isPhone=><button key={String(isPhone)} type="button" aria-pressed={isPhone===mobile} onClick={()=>switchDevice(isPhone)}>{isPhone?'Phone photo':'Desktop photo'}</button>)}</div>
   {mobile?<>
-   {photo('Mobile banner','heroMobile',images[s.heroImage]||'/brand/macac/mackinac-bridge.jpg','Optional portrait · 900 × 1350 px')}
+   {photo('Mobile banner','heroMobile',images[s.heroImage]||heroFallback,'Optional portrait · 900 × 1350 px')}
    {range('mobileX','Horizontal focus')}{range('mobileY','Vertical focus')}
   </>:<>
-   {photo('Banner photo','heroImage','/brand/macac/mackinac-bridge.jpg','Landscape · 2200 × 1250 px')}
+   {photo('Banner photo','heroImage',heroFallback,'Landscape · 2200 × 1250 px')}
    {range('heroX','Horizontal focus')}{range('heroY','Vertical focus')}
   </>}
   {s.heroLayout!=='split'&&range('shade','Photo overlay')}
@@ -131,11 +118,22 @@ export default function Controls({section,style:s,images,upload,change,products,
   {text('heroLabel','Eyebrow')}{text('heroTitle','Main headline')}{text('heroAccent','Accent line')}{text('heroText','Introduction',4)}
   {text('heroCta','Button text')}{s.heroCta&&destination('heroTarget')}
   <h3>Details</h3>
-  {text('heroNote','Note')}{text('heroSubnote','Supporting line')}{text('heroCaption','Photo caption')}{text('heroCredit','Caption subtitle')}
+  {manakoa?<>{text('heroNote','Left note')}{text('heroSubnote','Center note')}{text('heroCaption','Right note')}{text('heroCredit','Vertical caption')}{text('ticker','Ribbon below banner',3)}<small>Use ◆ between phrases in the ribbon.</small></>:<>{text('heroNote','Note')}{text('heroSubnote','Supporting line')}{text('heroCaption','Photo caption')}{text('heroCredit','Caption subtitle')}</>}
  </>
  if(section==='story')return <>
   {text('storyLabel','Eyebrow')}{text('storyTitle','Headline')}{text('storyAccent','Second line')}{text('storyText','Story',6)}
   {photo('Community photo','storyImage')}{s.storyImage&&text('storyAlt','Image description',2)}
+ </>
+ if(section==='collection'&&home)return <>
+  {text('collectionLabel','Eyebrow')}{text('collectionTitle','Section title',0,true)}{text('collectionAccent','Accent line')}
+  {text('collectionNote','Introduction',3)}{text('cardAction','Shop button',0,true)}
+  <small>The two cards always link to their own club stores.</small>
+  <h3>Volleyball</h3>
+  {photo('Volleyball artwork','volleyballImage','/brand/manakoa/volleyball-logo.png')}
+  {text('volleyballTitle','Volleyball heading')}{text('volleyballText','Volleyball description')}{text('volleyballCaption','Volleyball tagline')}
+  <h3>Flag Football</h3>
+  {photo('Flag Football artwork','footballImage','/brand/manakoa/flag-football-logo.png')}
+  {text('footballTitle','Flag Football heading')}{text('footballText','Flag Football description')}{text('footballCaption','Flag Football tagline')}
  </>
  if(section==='collection'){
   function updateTile(id:string,alt:string){
@@ -144,9 +142,9 @@ export default function Controls({section,style:s,images,upload,change,products,
    change({tiles})
   }
   return <>
-   {text('collectionLabel','Eyebrow')}{text('collectionTitle','Section title',0,true)}{text('collectionNote','Caption after item count')}
+   {text('collectionLabel','Eyebrow')}{text('collectionTitle','Section title',0,true)}{manakoa?<>{text('collectionAccent','Accent line')}{text('collectionNote','Collection description',3)}</>:text('collectionNote','Caption after item count')}
    {choose('columns','Desktop columns',{'2':'Two','3':'Three','4':'Four'})}{choose('ratio','Tile proportions',{portrait:'Portrait',square:'Square'})}
-   {toggle('showFilters','Show category filters')}{toggle('showNumbers','Number each product')}{text('cardAction','Product button',0,true)}
+   {toggle('showFilters',manakoa?'Show section links':'Show category filters')}{toggle('showNumbers','Number each product')}{text('cardAction','Product button',0,true)}
    <h3>Product covers</h3>
    <small>{sample?'These are sample items. Covers for real merchandise are set separately.':'A cover changes the collection grid only. Product details keep the actual variant photos.'}</small>
    {product&&<>
@@ -158,7 +156,7 @@ export default function Controls({section,style:s,images,upload,change,products,
   </>
  }
  if(section==='feature')return <>
-  <label className="se-field">Link spotlight to<select value={s.featureProduct} onChange={e=>{
+  {!home&&<><label className="se-field">Link spotlight to<select value={s.featureProduct} onChange={e=>{
    const id=e.target.value,p=products.find(x=>x.id===id)
    change({featureProduct:id,featureAlt:p?.title.slice(0,180)||'',featureCta:s.featureCta===defaultStyle.featureCta?(id?'Shop this item':'Shop the collection'):s.featureCta})
   }}>
@@ -166,7 +164,7 @@ export default function Controls({section,style:s,images,upload,change,products,
    {!featured&&s.featureProduct&&<option value={s.featureProduct}>{s.featureProduct==='bottle'?'Original bottle':'Item outside this preview'}</option>}
    {products.map(p=><option value={p.id} key={p.id}>{p.title}</option>)}
   </select></label>
-  {!featured&&s.featureProduct&&!s.featureImage&&<small>Choose a product from this catalog or upload your own spotlight photo.</small>}
+  {!featured&&s.featureProduct&&!s.featureImage&&<small>Choose a product from this catalog or upload your own spotlight photo.</small>}</>}
   {photo('Spotlight image','featureImage',featured?.url)}{text('featureAlt','Image description',2)}
   {choose('featureSide','Photo placement',{left:'Left',right:'Right'})}
   {text('featureLabel','Eyebrow')}{text('featureTitle','Headline')}{text('featureAccent','Accent line')}{text('featureText','Description',4)}{text('featureCta','Button text')}

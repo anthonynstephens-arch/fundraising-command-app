@@ -1,5 +1,7 @@
 import {notFound,redirect} from 'next/navigation'
 import {createAdminClient} from '@/lib/supabase/admin'
+import {customerDesignerChoice} from '@/lib/onboarding/public'
+import StoreFonts from '@/components/store-style/StoreFonts'
 import {loadStudio} from '@/lib/store-style/server'
 import {getCampaignStorefront,type StoreProduct} from '@/lib/public/storefront'
 import {designStore,graphicsFor} from '@/lib/customer-design/store'
@@ -7,9 +9,11 @@ import type {Campaign} from '@/components/storefront/BaseStorefront'
 import type {StoreLayout} from '@/lib/public/store-sections'
 import Editor from '@/components/store-style/Editor'
 import '@/app/stores/macac/store.css'
+import '@/app/stores/play-manakoa/store.css'
+import '@/app/stores/play-manakoa/styled.css'
 
 export const dynamic='force-dynamic'
-export const metadata={title:'Edit storefront | MACAC',robots:{index:false,follow:false}}
+export const metadata={title:'Storefront studio | Fundraiser Command',robots:{index:false,follow:false}}
 
 // The public sample remains available during onboarding. For design decisions,
 // administrators can also preview assigned products before sales are enabled.
@@ -40,14 +44,35 @@ async function preparedCatalog(org:string,id:string):Promise<(Campaign&{storefro
   storefront_eyebrow:null,storefront_supporting_text:null,storefront_header_message:null,
   products:[...products.values()],storefront_sections:data.storefront_sections}
 }
-export default async function Page({searchParams}:{searchParams:Promise<{org?:string;campaign?:string}>}){
- const {org,campaign:id}=await searchParams
+export default async function Page({searchParams}:{searchParams:Promise<{org?:string;campaign?:string;home?:string}>}){
+ const {org,campaign:id,home}=await searchParams
  if(!org||!id)redirect('/portal')
- const state=await loadStudio(org,id)
+ const state=await loadStudio(org,id,home==='1')
  if(!state.ok){
-  if(state.status===401)redirect('/stores/macac/login')
+  if(state.status===401){
+   const destination='/portal/storefront?'+new URLSearchParams({org,campaign:id,...(home==='1'?{home:'1'}:{})})
+   const {data}=await createAdminClient().from('organizations').select('slug').eq('id',org).eq('is_active',true).eq('slug','macac').maybeSingle()
+   redirect((data?'/stores/macac/login':'/login')+'?next='+encodeURIComponent(destination))
+  }
   if(state.status===404)notFound()
   return <main style={{background:'white',color:'#142641',padding:'10vw',minHeight:'100vh'}}><h1>Storefront editor</h1><p>{state.error}</p><a href="/portal">Back to the portal</a></main>
+ }
+ const {page,destinations}=state
+ if(page!=='macac'){
+  const fields={initial:state.data,organizationId:org,campaignId:id,platform:state.platform,page,destinations}
+  if(page==='home'){
+   const availability=await Promise.all((['volleyball','flag-football'] as const).map(async club=>{
+    const store=await getCampaignStorefront('manakoa-'+club).catch(()=>null)
+    return !!(store&&store.organization_id===org&&store.products.length)
+   }))
+   return <><StoreFonts/><Editor key={org+'-home'} {...fields} campaign={null} showDesigner={false}
+    clubs={{volleyball:availability[0],'flag-football':availability[1]}}/></>
+  }
+  const [store,designer]=await Promise.all([
+   getCampaignStorefront('manakoa-'+page).catch(()=>null),customerDesignerChoice('play-manakoa')
+  ])
+  const campaign=store?.id===id&&store?.organization_id===org?store:null
+  return <><StoreFonts/><Editor key={id} {...fields} campaign={campaign} showDesigner={designer!=='disabled'}/></>
  }
  const live=await getCampaignStorefront('macac').catch(()=>null)
  const scoped=live?.id===id&&live?.organization_id===org?live:null
@@ -59,6 +84,6 @@ export default async function Page({searchParams}:{searchParams:Promise<{org?:st
   }catch{ /* The optional designer may be unavailable. */ }
  }
  const prepared=scoped?.products?.length?null:await preparedCatalog(org,id).catch(()=>null)
- return <Editor key={id} initial={state.data} organizationId={org} campaignId={id}
-  platform={state.platform} campaign={scoped} prepared={prepared} showDesigner={showDesigner}/>
+ return <><StoreFonts/><Editor key={id} initial={state.data} organizationId={org} campaignId={id}
+  platform={state.platform} campaign={scoped} prepared={prepared} showDesigner={showDesigner}/></>
 }

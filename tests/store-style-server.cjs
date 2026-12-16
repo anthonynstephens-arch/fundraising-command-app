@@ -19,6 +19,12 @@ const foreign='33333333-3333-4333-8333-333333333333'
 const scope={organizationId:org,campaignId:campaign}
 const owner={slug:'macac',is_active:true,require_details:false,details_status:'incomplete'}
 const store={id:campaign,organization_id:org,slug:'macac',organizations:owner}
+const team='44444444-4444-4444-8444-444444444444',volley='55555555-5555-4555-8555-555555555555',flag='66666666-6666-4666-8666-666666666666'
+const teamOwner={...owner,slug:'play-manakoa'}
+const clubs=[{id:volley,slug:'manakoa-volleyball'},{id:flag,slug:'manakoa-flag-football'}]
+  .map(s=>({...s,organization_id:team,organizations:teamOwner}))
+const campaigns=[store,...clubs]
+const designs=new Map(),directories=new Map()
 const objects=new Map(),signed=[],cache=[]
 let saved=null,casFail=false,failSign=false,grants=[]
 const db={
@@ -26,7 +32,7 @@ const db={
     assert.equal(bucket,'store-style-private')
     return {
       async upload(path,bytes,opts) {
-        assert.ok(path.startsWith(org+'/'+campaign+'/'))
+        assert.ok([org+'/'+campaign,team+'/'+volley,team+'/'+flag,team+'/home'].some(prefix=>path.startsWith(prefix+'/')))
         assert.equal(opts.upsert,false)
         assert.equal(opts.contentType,'image/webp')
         assert.ok(bytes.length<4*1024*1024)
@@ -45,29 +51,44 @@ const db={
     }
   }},
   from(table){
-    assert.ok(['campaigns','store_styles'].includes(table))
+    assert.ok(['campaigns','store_styles','organization_store_styles'].includes(table))
+    const home=table==='organization_store_styles',rows=home?directories:designs
+    const key=home?'organization_id':'campaign_id'
     const tests=[]
     let values=null,insert=false,fields=''
     const q={
       select(s){fields=s;return q},
       eq(k,v){tests.push(r=>k.split('.').reduce((acc,key)=>acc?.[key],r)===v);return q},
+      match(pairs){for(const [k,v] of Object.entries(pairs))q.eq(k,v);return q},
+      in(k,values){
+        assert.equal(table,'campaigns')
+        return Promise.resolve({data:structuredClone(campaigns.filter(r=>values.includes(r[k])&&tests.every(f=>f(r))))})
+      },
       not(k,op,v){assert.equal(op,'is');tests.push(r=>r[k]!==v);return q},
       insert(patch){insert=true;values=patch;return q},
       update(patch){values=patch;return q},
       async maybeSingle(){
         if(insert){
-          if(saved||casFail)return {error:{code:'23505'}}
-          saved={previous:null,published:null,published_at:null,...structuredClone(values)}
+          assert.equal('campaign_id' in values,!home)
+          if(rows.has(values[key])||casFail)return {error:{code:'23505'}}
+          const record={previous:null,published:null,published_at:null,...structuredClone(values)}
+          rows.set(values[key],record)
+          if(values[key]===campaign)saved=record
+          return {data:structuredClone(record)}
         }
-        if(table==='store_styles'&&fields.includes('!inner'))assert.doesNotMatch(fields,/draft|previous|updated_by/)
-        const row=table==='campaigns'?store:saved&&{...saved,campaigns:store,organizations:owner}
-        if(!row||!tests.every(f=>f(row)))return {data:null,error:null}
-        if(values&&!insert){
+        if(fields.includes('!inner'))assert.doesNotMatch(fields,/draft|previous|updated_by/)
+        const matching=[...rows.values()].filter(r=>{
+          const related={...r,campaigns:campaigns.find(s=>s.id===r.campaign_id),organizations:r.organization_id===org?owner:teamOwner}
+          return tests.every(f=>f(related))
+        })
+        if(!matching.length)return {data:null,error:null}
+        assert.equal(matching.length,1,'A design operation must identify one specific page')
+        const row=matching[0]
+        if(values){
           if(casFail)return {data:null,error:null}
-          Object.assign(saved,structuredClone(values))
-          return {data:structuredClone(saved)}
+          Object.assign(row,structuredClone(values))
         }
-        return {data:structuredClone(row)}
+        return {data:structuredClone({...row,campaigns:campaigns.find(s=>s.id===row.campaign_id)})}
       }
     }
     return q
@@ -77,19 +98,20 @@ const admin={ok:true,db,platform:false,admin:true,org:{id:org,slug:'macac'},acto
 let access=admin
 const server=load('lib/store-style/server.ts',{
   './model':model,'node:crypto':require('node:crypto'),
+  '@/lib/branding/store-editor':require('../lib/branding/store-editor.ts'),
   '@/lib/portal/collection-access':{assignedCampaignIds:async(db,userId)=>{assert.equal(userId,'member');return grants}},
   '@/lib/onboarding/access':{getOnboardingAccess:async(id,roster)=>{
     assert.equal(roster,'none')
-    return id===org?access:{ok:false,status:403}
+    return id===access.org.id?access:{ok:false,status:403}
   }},
   '@/lib/supabase/admin':{createAdminClient:()=>db}
 })
 const api=load('app/api/store-style/route.ts',{
-  sharp,'@/lib/store-style/server':server,'next/cache':{revalidatePath:path=>cache.push(path)}
+  sharp,'@/lib/store-style/model':model,'@/lib/store-style/server':server,'next/cache':{revalidatePath:path=>cache.push(path)}
 })
 const origin='https://store.example.test'
 const url=origin+'/api/store-style?'+new URLSearchParams(scope)
-const read=()=>api.GET(new Request(url))
+const read=(fields={})=>api.GET(new Request(origin+'/api/store-style?'+new URLSearchParams({...scope,...fields})))
 const write=(action,style,revision,fields={},source=origin)=>api.POST(new Request(url,{
   method:'POST',headers:{origin:source,'content-type':'application/json'},
   body:JSON.stringify({...scope,action,style,revision,...fields})
@@ -204,11 +226,112 @@ async function check(){
   assert.deepEqual(Object.keys(visible.images),[ids[1]])
   assert.doesNotMatch(JSON.stringify(visible),new RegExp(ids[2]))
   assert.equal((await (await read()).json()).data.draft.heroImage,ids[2])
+  // Simulate version 1 designs. Restore only the new keys, preserving the prior type choice.
+  for(const snapshot of [saved.draft,saved.published,saved.previous]){
+    snapshot.font='serif'
+    for(const key of Object.keys(snapshot))if(/Font$|Tracking$|^(volleyball|football|ticker|collectionAccent)/.test(key))delete snapshot[key]
+  }
+  const restored=(await (await read()).json()).data
+  assert.deepEqual(restored.draft,{...hidden,font:'serif'})
+  assert.deepEqual(restored.previous,{...second,font:'serif'})
+  const restoredLive=await server.publicMacacStyle()
+  assert.deepEqual(restoredLive.style,{...visible.style,font:'serif'})
+  saved.published.font='classic'
   saved.draft={}
   assert.equal((await read()).status,503)
   assert.equal((await write('publish',style,5)).status,503)
   assert.equal(saved.revision,5)
   assert.deepEqual((await server.publicMacacStyle()).style,visible.style)
+  await checkManakoa(ids[1])
   console.log('PASS: MACAC storefront access, scoped photos, EXIF stripping, concurrent saves, private drafts and publish history.')
+}
+async function checkManakoa(macacLogo){
+  const volleyball={organizationId:team,campaignId:volley}
+  const football={organizationId:team,campaignId:flag}
+  const home={...volleyball,home:'1'}
+  const both={...admin,org:{id:team,slug:teamOwner.slug},pinCampaignIds:[volley,flag]}
+  const teamOriginal=model.originalStyle('home')
+  const macac=await server.publicMacacStyle()
+  const expectForbidden=async target=>{
+    assert.equal((await read(target)).status,403)
+    assert.equal((await write('publish',teamOriginal,0,target)).status,403)
+    assert.equal((await upload(file('invalid'),target)).status,403)
+  }
+  // A page parameter never grants access to a different organization or club.
+  await expectForbidden({home:'1'})
+  await expectForbidden(volleyball)
+  access={...both,admin:false}
+  await expectForbidden(volleyball)
+  await expectForbidden(home)
+  access={...both,pinCampaignIds:[volley]}
+  const single=await server.loadStudio(team,volley)
+  assert.deepEqual(single.destinations,[{page:'volleyball',campaignId:volley}])
+  await expectForbidden(football)
+  await expectForbidden(home)
+  await expectForbidden({...football,home:'1'})
+  access=both
+  await expectForbidden(scope)
+  await expectForbidden({...volleyball,campaignId:campaign})
+  assert.deepEqual((await server.loadStudio(team,flag)).destinations.map(d=>d.page).sort(),
+    ['flag-football','home','volleyball'])
+  assert.equal((await write('publish',{...teamOriginal,logo:macacLogo},0,home)).status,422)
+  assert.equal(directories.size,0)
+  const png=await sharp({create:{width:20,height:20,channels:4,background:'#a99acd'}}).png().toBuffer()
+  const pages=[
+    ['volleyball',volleyball,'barlow',-10,'/stores/play-manakoa/volleyball'],
+    ['flag-football',football,'oswald',25,'/stores/play-manakoa/flag-football'],
+    ['home',home,'manrope',0,'/stores/play-manakoa']
+  ]
+  const published=new Map()
+  for(const [page,target,headingFont,headingTracking,path] of pages){
+    const original=model.originalStyle(page)
+    const initial=(await (await read(target)).json()).data
+    assert.equal(initial.revision,0)
+    assert.deepEqual(initial.draft,original)
+    const uploadResult=await upload(file(png),target)
+    assert.equal(uploadResult.status,200)
+    const picture=await uploadResult.json()
+    const folder=team+'/'+(target.home?'home':target.campaignId)+'/'
+    assert.ok(picture.url.includes(folder+picture.id+'.webp'))
+    const style={...original,headingFont,headingTracking,collectionTitle:'Published '+page,
+      [target.home?'volleyballImage':'logo']:picture.id}
+    assert.equal((await write('save',{...style,headingFont:'invalid'},0,target)).status,400)
+    assert.equal((await write('save',{...style,headingTracking:999},0,target)).status,400)
+    assert.equal((await write('save',style,0,target)).status,200)
+    assert.deepEqual(await server.publicStyle(page),{style:original,images:{}})
+    const result=await write('publish',style,1,target)
+    assert.equal(result.status,200)
+    assert.deepEqual((await result.json()).data.previous,original)
+    assert.equal(cache.at(-1),path)
+    const live=await server.publicStyle(page)
+    assert.deepEqual(live,{style,images:{[picture.id]:picture.url}})
+    published.set(page,live)
+    assert.equal((await write('save',{...style,headingTracking:40,collectionTitle:'Private '+page},2,target)).status,200)
+    assert.equal((await write('publish',style,2,target)).status,409)
+  }
+  // The directory is a single workspace regardless of the club used to enter it.
+  assert.equal(directories.size,1)
+  assert.equal(designs.size,3)
+  const shared=(await (await read({...football,home:'1'})).json()).data
+  assert.equal(shared.draft.collectionTitle,'Private home')
+  assert.deepEqual(shared.published,published.get('home').style)
+  for(const [page,target] of pages){
+    for(const [other,live] of published){
+      if(other===page)continue
+      // Even a two-club admin cannot reference an asset from another page.
+      assert.equal((await write('publish',{...live.style,logo:Object.keys(live.images)[0]},3,target)).status,422)
+    }
+    const data=(await (await read(target)).json()).data
+    assert.equal(data.revision,3)
+    assert.equal(data.draft.collectionTitle,'Private '+page)
+    assert.deepEqual(data.images,published.get(page).images)
+    assert.deepEqual(await server.publicStyle(page),published.get(page))
+  }
+  assert.deepEqual(await server.publicMacacStyle(),macac)
+  access={...both,pinCampaignIds:[flag]}
+  await expectForbidden(volleyball)
+  await expectForbidden({...football,home:'1'})
+  assert.equal((await read(football)).status,200)
+  console.log('PASS: Manakoa admin grants, shared directory, independent club designs, scoped images and typography.')
 }
 check().catch(e=>{console.error(e);process.exitCode=1})

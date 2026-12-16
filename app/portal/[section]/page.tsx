@@ -1,5 +1,6 @@
 import {viewAsIdentity} from '@/lib/portal/view-as'
 import {productBuilderBrand} from '@/lib/branding/product-builder'
+import {storeEditorName} from '@/lib/branding/store-editor'
 import StoreSectionsEditor from '@/components/portal/StoreSectionsEditor'
 import MacacProductBuilder from '@/components/portal/MacacProductBuilder'
 import {redirect} from 'next/navigation'
@@ -27,15 +28,16 @@ import {isDmdOrganization} from "@/lib/branding/dmd"
 
 export const dynamic="force-dynamic"
 
-export default async function PortalSection({params,searchParams}:{params:Promise<{section:string}>;searchParams:Promise<{org?:string;campaign?:string}>}){
+export default async function PortalSection({params,searchParams}:{params:Promise<{section:string}>;searchParams:Promise<{org?:string;campaign?:string;tab?:string}>}){
   const {section}=await params
-  const {org,campaign}=await searchParams
+  const {org,campaign,tab}=await searchParams
   const printKind=section==='sticker-designer'?'sticker':section==='magnet-designer'?'magnet':undefined
-  const d=await getPortalData(org,campaign,printKind?'product-builder':section)
+  const initialPricing=section==='product-builder'&&tab==='customer-pricing'
+  const d=await getPortalData(org,campaign,printKind?'product-builder':section,initialPricing)
   if(!d.collectionOnly&&d.org.slug==='britton-mane')redirect('/designers/britton-mane'+(section==='notifications'?'#notifications':section==='payouts'?'#payments':section==='orders'||section==='sales'?'#sales':''))
   if(d.collectionOnly&&!['sales','orders','products','progress','reports','help'].includes(section))redirect('/portal?org='+d.organizationId+'&campaign='+d.campaign?.id)
-  const macacStore=d.org.slug==='macac'&&d.campaign?.slug==='macac'
-  const canReviewAccess=!d.collectionOnly&&(d.platform||d.memberRole==='owner'||d.memberRole==='admin')&&(!macacStore||!await viewAsIdentity())
+  const storeName=storeEditorName(d.org.slug,d.campaign?.slug)
+  const canReviewAccess=!d.collectionOnly&&(d.platform||d.memberRole==='owner'||d.memberRole==='admin')&&(!storeName||!await viewAsIdentity())
   const s=portalStats(d)
   const goal=Number(d.campaign?.goal_amount||0)
   const salesGoal=Number(d.campaign?.sales_goal||0)
@@ -75,7 +77,7 @@ export default async function PortalSection({params,searchParams}:{params:Promis
   let content:React.ReactNode
 
   const builderBrand=productBuilderBrand(d.org.slug)
-  if((section==="product-builder" || printKind) && builderBrand && d.canEditCampaign && d.campaign) content=<MacacProductBuilder printKind={printKind} canSetPricing={d.platform||d.memberRole==='owner'||d.memberRole==='admin'} key={d.campaign.id+section} organizationId={d.organizationId} campaignId={d.campaign.id} storeName={builderBrand.name}/>
+  if((section==="product-builder" || printKind) && builderBrand && d.canEditCampaign && d.campaign) content=<MacacProductBuilder printKind={printKind} initialPricing={initialPricing} canSetPricing={d.platform||d.memberRole==='owner'||d.memberRole==='admin'} key={d.campaign.id+section} organizationId={d.organizationId} campaignId={d.campaign.id} storeName={builderBrand.name}/>
   else if(section==="proofs" && isDmdOrganization(d.org)) content=<DmdSignProofs organizationId={d.organizationId} adminView={d.platform}/>
   else if(section==="contacts") content=<AgencyContacts organizationId={d.organizationId}/>
   else if(section==="sales") content=<SalesExplorer orders={d.orders} items={d.items} products={d.products}/>
@@ -122,9 +124,9 @@ export default async function PortalSection({params,searchParams}:{params:Promis
   else if(section==="settings") content=<>
     <div className="agency-page-head"><div><h1>Account Settings</h1><p>Department portal access and profile information</p></div></div>
     {(d.platform||["owner","admin"].includes(d.memberRole||""))&&<DepartmentPortalSettings org={d.org}/>}
-    {macacStore ? (canReviewAccess&&d.org.is_active&&d.campaign&&<section className="agency-card">
-      <header><div><h2>Storefront design</h2><p>Change banners, photos, colors and page sections. Preview your draft on desktop and mobile before publishing.</p></div></header>
-      <Link className="agency-primary-link" prefetch={false} href={'/portal/storefront?'+new URLSearchParams({org:d.organizationId,campaign:d.campaign.id})}>Edit storefront</Link>
+    {storeName ? (canReviewAccess&&d.canEditCampaign&&d.org.is_active&&d.campaign&&<section className="agency-card">
+      <header><div><h2>Storefront design</h2><p>Change banners, photos, colors and typography. Preview your draft on desktop and mobile before publishing.</p></div></header>
+      <Link className="agency-primary-link" prefetch={false} href={'/portal/storefront?'+new URLSearchParams({org:d.organizationId,campaign:d.campaign.id})}>{storeName==='MACAC'?'Edit storefront':'Edit '+storeName+' storefront'}</Link>
     </section>) : d.canEditStorefront&&d.campaign&&<StorefrontHeaderEditor campaign={d.campaign} organizationName={d.org.name}/>}
     <section className="agency-grid-2"><article className="agency-card"><header><div><h2>Department Profile</h2></div></header><div className="agency-detail-list"><div><span>Organization</span><b>{d.org.name}</b></div><div><span>Contact</span><b>{d.org.contact_name||"—"}</b></div><div><span>Email</span><b>{d.org.contact_email||"—"}</b></div><div><span>Your role</span><b>{d.memberRole||"Platform preview"}</b></div></div></article>{d.canManage&&<article className="agency-card"><header><div><h2>Access Management</h2><p>Add users and change department roles</p></div></header><Link className="agency-primary-link" href={d.org.organization_type === "detroit_fire_station" ? "/station/"+d.organizationId+"/members" : "/portal/members?org="+d.organizationId}>Manage Members →</Link></article>}</section>
   </>

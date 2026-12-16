@@ -16,7 +16,7 @@ function legible(light, dark) {
 
 async function run() {
   const source = stripTypeScriptTypes(readFileSync('lib/store-style/model.ts', 'utf8'))
-  const {defaultStyle: base, validateStyle, assetIds, themeColors, textLimit} =
+  const {defaultStyle: base, validateStyle, assetIds, themeColors, textLimit, originalStyle, typographyVariables, fonts, ranges} =
     await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'))
   const parse = patch => validateStyle({...base, ...patch})
   const reject = patch => assert.throws(() => parse(patch), Error, JSON.stringify(patch).slice(0, 100))
@@ -61,6 +61,25 @@ async function run() {
     {tiles:[{...tile,image:'../'+tile.image}]}, {featureProduct:'https://example.org/'}
   ]) reject(patch)
 
+  for (const page of ['macac','volleyball','flag-football','home']) {
+    const style=originalStyle(page)
+    assert.deepEqual(validateStyle(style),style)
+    assert.deepEqual(typographyVariables(style),{})
+    for (const role of ['heading','accent','label','body']) {
+      const name=role+'Font',space=role+'Tracking',[lo,hi]=ranges[space]
+      for (const face of Object.keys(fonts)) {
+        const vars=typographyVariables(validateStyle({...style,[name]:face,[space]:0}))
+        assert.equal(vars['--sf-'+role+'-tracking'],'0em')
+        if(face!=='default')assert.ok(vars['--sf-'+role+'-font'])
+      }
+      for (const n of [lo,hi])assert.equal(typographyVariables(parse({[space]:n}))['--sf-'+role+'-tracking'],(n/1000)+'em')
+      for (const invalid of [lo-1,hi+1,1.5,null,'1px','0',false])reject({[space]:invalid})
+      for (const invalid of ['constructor','url(invalid)','inherit',null])reject({[name]:invalid})
+    }
+  }
+  reject({footballImage:'https://example.com/tracker'})
+  reject({volleyballImage:'../picture'})
+  assert.deepEqual(assetIds(parse({volleyballImage:uuid(2),footballImage:uuid(3)})),[uuid(2),uuid(3)])
   const swatches = ['#000000','#FFFFFF','#808080','#f90000','#00ff00','#0000ff','#ff00ff','#ffff00']
   for (const primary of swatches) for (const accent of swatches) for (const background of swatches) {
     const c = themeColors(parse({primary, accent, background}))

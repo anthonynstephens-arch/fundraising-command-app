@@ -25,8 +25,9 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
   const {org,campaign}=await searchParams
   const d=await getPortalData(org,campaign)
   if(!d.collectionOnly&&d.org.slug==='britton-mane')redirect('/designers/britton-mane')
-  const viewingAs = d.org.is_active && !d.collectionOnly && d.campaign?.id && (d.memberRole || d.org.slug==='macac') && !!await viewAsIdentity()
-  const canReviewAccess = (d.platform||d.memberRole==='owner'||d.memberRole==='admin') && (d.org.slug!=='macac'||!viewingAs)
+  const hasStudio = d.org.slug==='macac'||d.org.slug==='play-manakoa'
+  const viewingAs = d.org.is_active && !d.collectionOnly && d.campaign?.id && (d.memberRole || hasStudio) && !!await viewAsIdentity()
+  const canReviewAccess = (d.platform||d.memberRole==='owner'||d.memberRole==='admin') && (!hasStudio||!viewingAs)
   if(isTrackingOnlyCollection(d.campaign)){
     const stats=portalStats(d)
     const delivered=d.orders.filter((order:any)=>orderFulfillment(order)==="delivered").length

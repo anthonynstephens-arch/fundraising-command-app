@@ -3,6 +3,7 @@
 import {useEffect,useRef,useState} from 'react'
 import type {Step,Workspace,Change,Attachment} from '@/lib/onboarding/types'
 import {partnerPath} from '@/lib/onboarding/links'
+import {storeEditorName} from '@/lib/branding/store-editor'
 import {progress} from '@/lib/onboarding/workflow'
 import Answers from './Answers'
 import Customize from './Customize'
@@ -30,6 +31,7 @@ function AttachmentRow({org,step,file}:{org:string;step:Step;file:Attachment}){
 }
 function StoreDetails({data:d,step:s}:{data:Workspace;step:Step}){
  const c=d.campaigns.find(c=>c.id===d.plan.campaignId)
+ const storeName=storeEditorName(d.org.slug,c?.slug)
  const design=['macac','play-manakoa','emmett-township-dept-of-public-safety'].includes(d.org.slug)
  const orgUrl='/dashboard/organizations/'+d.org.id
  return <>
@@ -47,8 +49,8 @@ function StoreDetails({data:d,step:s}:{data:Workspace;step:Step}){
   </div>}
   {['merchandise','preview'].includes(s.kind)&&<div className="ob-note">
    {c&&<div className="ob-row"><b>{c.name} · {c.status}</b>{(c.status==='active'||c.url==='/stores/macac')&&<a href={c.url} target="_blank" rel="noopener">{c.status==='active'?'View store':'View store sample'} ↗</a>}</div>}
-   {s.kind==='preview'&&d.admin&&d.org.slug==='macac'&&c?.slug==='macac'&&<div>
-    <a href={'/portal/storefront'+query(d)} target="_blank" rel="noopener">Edit storefront ↗</a>
+   {s.kind==='preview'&&d.admin&&storeName&&<div>
+    <a href={'/portal/storefront'+query(d)} target="_blank" rel="noopener">{storeName==='MACAC'?'Edit storefront':'Edit '+storeName+' storefront'} ↗</a>
     <small>Preview and publish the design separately from opening the store for orders.</small>
    </div>}
    {d.catalog.length?<details open={s.kind==='preview'}><summary>Current products and pricing ({d.catalog.length})</summary>

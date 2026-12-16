@@ -1,13 +1,13 @@
 'use client'
 import {useEffect,useRef,useState,type ComponentProps} from 'react'
-import {assetIds,defaultStyle,validateStyle,type StoreStyle,type Studio,type Banner} from '@/lib/store-style/model'
+import {assetIds,originalStyle,pageLabel,storePath,validateStyle,type StorePage,type ClubAvailability,type StoreStyle,type Studio,type Banner} from '@/lib/store-style/model'
 import type {MacacStorefront} from '@/components/storefront/MacacStorefront'
 import Controls,{sampleProducts,titleFor} from './Controls'
 import Preview from './Preview'
 import './editor.css'
 
 type Catalog=ComponentProps<typeof MacacStorefront>['campaign']
-type Props={organizationId:string;campaignId:string;initial:Studio;platform:boolean;campaign:Catalog;prepared?:Catalog;showDesigner:boolean}
+type Props={page?:StorePage;clubs?:ClubAvailability;destinations?:{page:StorePage;campaignId:string}[];organizationId:string;campaignId:string;initial:Studio;platform:boolean;campaign:Catalog;prepared?:Catalog;showDesigner:boolean}
 const paths:Record<string,string>={
  theme:'M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 0-4h-1a2 2 0 0 1 0-4h6c2 0 3-1 3-3 0-4-5-7-9-7ZM7 11h.1M10 7h.1M15 7h.1',
  header:'M3 4h18v16H3z M3 10h18 M7 7h2',
@@ -29,12 +29,16 @@ function Icon({name}:{name:string}){
  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]||paths.hero}/></svg>
 }
 function stamp(value:string|null){
- if(!value)return 'Original MACAC design'
+ if(!value)return 'Original store design'
  return new Date(value).toLocaleString('en-US',{timeZone:'America/Detroit',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})+' ET'
 }
 function same(a:StoreStyle,b:StoreStyle){return JSON.stringify(a)===JSON.stringify(b)}
 
-export default function Editor({initial,organizationId,campaignId,platform,campaign,prepared,showDesigner}:Props){
+export default function Editor({page='macac',clubs,destinations=[],initial,organizationId,campaignId,platform,campaign,prepared,showDesigner}:Props){
+ const manakoa=page!=='macac',home=page==='home'
+ const defaultStyle=originalStyle(page)
+ const label=pageLabel(page)
+ const sectionTitle=(id:string)=>home&&id==='collection'?'Club cards':home&&id==='feature'?'Club spotlight':titleFor(style,id)
  const [state,setState]=useState(initial)
  const [style,setStyle]=useState(initial.draft)
  const [images,setImages]=useState(initial.images)
@@ -54,12 +58,18 @@ export default function Editor({initial,organizationId,campaignId,platform,campa
  const dialog=useRef<HTMLDialogElement>(null)
  const side=useRef<HTMLDivElement>(null)
  const current=showCatalog&&prepared?prepared:campaign
- const sample=!current?.products.length
- const products=sample?sampleProducts:current!.products.map(p=>({id:p.id,title:p.title,url:p.images[0]?.url||''}))
+ const sample=!manakoa&&!current?.products.length
+ const products=sample?sampleProducts:(current?.products||[]).map(p=>({id:p.id,title:p.title,url:p.images[0]?.url||''}))
  const query='?'+new URLSearchParams({org:organizationId,campaign:campaignId})
  const back=platform?'/dashboard/organizations/'+organizationId:'/portal'+query
  const dirty=!same(style,state.draft)
  const changed=!same(style,state.published)
+ useEffect(()=>{
+  if(!dirty)return
+  const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true}
+  window.addEventListener('beforeunload',warn)
+  return ()=>window.removeEventListener('beforeunload',warn)
+ },[dirty])
  const hidden=style.hidden.includes(section)
  const index=style.order.indexOf(section)
  const editable=section!=='collection'&&index>=0
@@ -119,7 +129,7 @@ export default function Editor({initial,organizationId,campaignId,platform,campa
  }
  function add(){
   const id='banner-'+crypto.randomUUID()
-  const b:Banner={id,image:'',alt:'',caption:'',title:'New collection',text:'',cta:'Explore the collection',target:'collection',layout:'left',focusX:50,focusY:50}
+  const b:Banner={id,image:'',alt:'',caption:'',title:home?'Team news':'New collection',text:'',cta:home?'Shop the clubs':'Explore the collection',target:'collection',layout:'left',focusX:50,focusY:50}
   const order=[...style.order]
   order.splice(order.indexOf('collection'),0,id)
   patch({banners:[...style.banners,b],order});select(id)
@@ -145,11 +155,11 @@ export default function Editor({initial,organizationId,campaignId,platform,campa
      setError('Choose a JPG, PNG or WebP smaller than 4 MB.');return
     }
     const form=new FormData()
-    form.set('action','upload');form.set('file',file);form.set('organizationId',organizationId);form.set('campaignId',campaignId);body=form
+    form.set('action','upload');form.set('file',file);form.set('organizationId',organizationId);form.set('campaignId',campaignId);if(home)form.set('home','1');body=form
    }else{
     try{validateStyle(style)}catch(e){setError(e instanceof Error?e.message:'Check the highlighted fields.');return}
     if(assetIds(style).some(id=>!images[id])){setError('One or more photos are missing. Upload them again.');return}
-    body=JSON.stringify({action,organizationId,campaignId,revision:state.revision,style})
+    body=JSON.stringify({action,organizationId,campaignId,...(home?{home:'1'}:{}),revision:state.revision,style})
    }
    const reply=await fetch('/api/store-style',{method:'POST',headers:file?{}:{'content-type':'application/json'},body})
    const result=await reply.json().catch(()=>null)
@@ -177,7 +187,7 @@ export default function Editor({initial,organizationId,campaignId,platform,campa
   return <button type="button" className="se-icon" aria-label={label} title={label} disabled={disabled||!!busy} onClick={click}><Icon name={name}/></button>
  }
  function row(id:string){
-  const idx=style.order.indexOf(id),title=titleFor(style,id),isHidden=style.hidden.includes(id)
+  const idx=style.order.indexOf(id),title=sectionTitle(id),isHidden=style.hidden.includes(id)
   return <div className="se-row" data-hidden={isHidden} key={id}>
    <button type="button" className="se-row-main" onClick={()=>select(id)}><Icon name={id}/><span>{title}</span></button>
    {idx>=0&&<>
@@ -195,7 +205,7 @@ export default function Editor({initial,organizationId,campaignId,platform,campa
   <div className="se-top">
    <div className="se-name">
     <a href={back} aria-label={platform?'Back to organization':'Back to portal'} className="se-icon"><Icon name="back"/></a>
-    <div><h1>Storefront studio</h1><span>MACAC · The Collection</span></div>
+    <div><h1>Storefront studio</h1><span>{manakoa?(home?'Play Manakoa · Home':'Manakoa · '+label):'MACAC · The Collection'}</span></div>
    </div>
    <div className="se-history">
     {icon('undo','Undo',()=>undo(),!past.length)}
@@ -203,7 +213,7 @@ export default function Editor({initial,organizationId,campaignId,platform,campa
     <span aria-live="polite" data-dirty={dirty}>{busy||draftLabel}</span>
    </div>
    <div className="se-actions">
-    <a className="se-visit" href="/stores/macac" target="_blank" rel="noopener">View store ↗</a>
+    <a className="se-visit" href={storePath(page)} target="_blank" rel="noopener">View store ↗</a>
     <button className="se-btn" disabled={!!busy||!dirty||stale} onClick={()=>void submit('save')}>Save draft</button>
     <button className="se-btn se-solid" disabled={!!busy||!changed||stale} onClick={()=>dialog.current?.showModal()}>Publish design</button>
    </div>
@@ -213,19 +223,37 @@ export default function Editor({initial,organizationId,campaignId,platform,campa
     <fieldset className="se-form" disabled={!!busy}>
     {!active?<div className="se-list">
      <div className="se-intro"><h2>Store design</h2><p>Choose a section here or click it in the preview.</p></div>
+     {manakoa&&destinations.length>1&&<label className="se-field se-destination">
+      Editing page
+      <select value={page} onChange={e=>{
+       const next=destinations.find(d=>d.page===e.target.value)
+       if(!next||next.page===page)return
+       const params=new URLSearchParams({org:organizationId,campaign:next.campaignId})
+       if(next.page==='home')params.set('home','1')
+       window.location.assign('/portal/storefront?'+params)
+      }}>
+       {destinations.map(d=><option key={d.page} value={d.page}>{pageLabel(d.page)}</option>)}
+      </select>
+     </label>}
      <h3>Brand</h3>
      {row('theme')}
      <h3>Page sections</h3>
      {all.map(row)}
      <button type="button" className="se-btn se-add" disabled={style.banners.length>=4} onClick={add}><Icon name="add"/>Add banner</button>
      {style.banners.length>=4&&<small>All four additional banners are in use.</small>}
+     {!home&&<>
+      <h3>Customer designer</h3>
+      <a className="se-pricing" target="_blank" rel="noopener" href={'/portal/product-builder'+query+'&tab=customer-pricing'}>
+       <span>Customer pricing <small>Set the markup above base price</small></span><Icon name="open"/>
+      </a>
+     </>}
      <h3>Versions</h3>
      {row('versions')}
      <small>Save a private working draft. Only published designs appear in the store.</small>
     </div>:<>
      <div className="se-paneltitle">
       <button type="button" className="se-link" onClick={()=>select('')}><Icon name="back"/>All sections</button>
-      <div className="se-line"><h2>{titleFor(style,active)}</h2>
+      <div className="se-line"><h2>{sectionTitle(active)}</h2>
        {editable&&icon(hidden?'hide':'show',hidden?'Show section':'Hide section',()=>toggle(active))}
       </div>
      </div>
@@ -237,11 +265,11 @@ export default function Editor({initial,organizationId,campaignId,platform,campa
         ['Saved draft',state.updatedAt,state.revision?state.draft:null],
         ['Currently published',state.publishedAt,state.published],
         ['Previous publication',null,state.previous],
-        ['MACAC original',null,defaultStyle]
+        [label+' original',null,defaultStyle]
        ] as const).map(([name,at,next])=>next&&<div key={name} className="se-version"><strong>{name}</strong>{at&&<small>{stamp(at)}</small>}
         <button type="button" className="se-btn" disabled={same(style,next)} onClick={()=>restore(next)}>{same(style,next)?'In preview':'Load in preview'}</button>
        </div>)}
-      </>:<Controls key={active+(showCatalog?'products':'store')} section={active} style={style} change={patch} images={images}
+      </>:<Controls page={page} key={active+(showCatalog?'products':'store')} section={active} style={style} change={patch} images={images}
        products={products} designer={showDesigner} upload={(file,cb)=>void submit('upload',file,cb)}
        sample={sample} groupUrl={'/portal/products'+query} remove={remove} mobile={mobile}
        switchDevice={mode=>{setMobile(mode);setFocus({id:section})}}/>}
@@ -262,7 +290,7 @@ export default function Editor({initial,organizationId,campaignId,platform,campa
      </div>
      <button className="se-expand" type="button" onClick={()=>setFull(!full)}><Icon name={full?'close':'open'}/>{full?'Edit':'Preview'}</button>
     </div>
-    <Preview style={style} images={images} mobile={mobile} campaign={current} showDesigner={showDesigner}
+    <Preview page={page} clubs={clubs} style={style} images={images} mobile={mobile} campaign={current} showDesigner={showDesigner}
      select={id=>select(id,false)} inspect={!full} focus={focus}/>
     <div className="se-note">{showCatalog?'Assigned products · Private preview':sample?'Sample items · Ordering is off':'Store preview'}<span>{full?'Shopping is disabled in previews':'Click a section to edit it'}</span></div>
    </div>
@@ -274,11 +302,11 @@ export default function Editor({initial,organizationId,campaignId,platform,campa
   </div>}
   <dialog ref={dialog} className="se-dialog" aria-labelledby="se-publish">
    <h2 id="se-publish">Publish this design?</h2>
-   <p>This updates the public MACAC storefront, including its sample page. The current design will be available in Design history.</p>
+   <p>{manakoa?'This updates only the '+label+' page.':'This updates the public MACAC storefront, including its sample page.'} The current design will be available in Design history.</p>
    <p>Ordering, prices, inventory and the customer designer setting stay unchanged.</p>
    <div className="se-actions">
     <button className="se-btn" autoFocus onClick={()=>dialog.current?.close()}>Cancel</button>
-    <button className="se-btn se-solid" onClick={()=>{dialog.current?.close();void submit('publish')}}>Publish to MACAC</button>
+    <button className="se-btn se-solid" onClick={()=>{dialog.current?.close();void submit('publish')}}>Publish to {label}</button>
    </div>
   </dialog>
  </div>

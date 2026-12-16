@@ -23,8 +23,8 @@ function CatalogProductImage({product}:{product:any}){
   return sources[index]?<img src={sources[index]} alt={product.title} loading="lazy" decoding="async" onError={()=>setIndex(current=>current+1)}/>:<div className="mb-image-placeholder">Image unavailable</div>
 }
 
-export default function MacacProductBuilder({organizationId,campaignId,storeName,canSetPricing=false,printKind}:{printKind?:PrintKind;organizationId:string;campaignId:string;storeName:string;canSetPricing?:boolean}){
-  const [tab,setTab]=useState('create')
+export default function MacacProductBuilder({organizationId,campaignId,storeName,canSetPricing=false,initialPricing=false,printKind}:{initialPricing?:boolean;printKind?:PrintKind;organizationId:string;campaignId:string;storeName:string;canSetPricing?:boolean}){
+  const [tab,setTab]=useState(canSetPricing&&initialPricing?'customer-pricing':'create')
   const [canRemoveProducts,setCanRemoveProducts]=useState(false)
   const [artworkVersion,setArtworkVersion]=useState(0)
   const [query,setQuery]=useState(''),[catalog,setCatalog]=useState<any[]>([]),[cursor,setCursor]=useState<string|null>(null)

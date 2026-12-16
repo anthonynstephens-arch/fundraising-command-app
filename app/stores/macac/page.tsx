@@ -1,3 +1,4 @@
+import StoreFonts from '@/components/store-style/StoreFonts'
 import {publicMacacStyle} from '@/lib/store-style/server'
 import {designStore,graphicsFor} from '@/lib/customer-design/store'
 import {campaignStoreLock} from '@/lib/public/store-password'
@@ -29,5 +30,5 @@ export default async function Page() {
     }
   } catch (error) { console.error('Unable to load MACAC catalog or designer', error) }
   const {style,images}=await appearance
-  return <MacacStorefront campaign={campaign as any} style={style} images={images} showDesigner={showDesigner}/>
+  return <><StoreFonts/><MacacStorefront campaign={campaign as any} style={style} images={images} showDesigner={showDesigner}/></>
 }

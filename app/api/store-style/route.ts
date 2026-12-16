@@ -1,3 +1,4 @@
+import {storePath} from '@/lib/store-style/model'
 import sharp from 'sharp'
 import {revalidatePath} from 'next/cache'
 import {loadStudio,saveStudio,styleEditor,StudioError,uploadStyleImage} from '@/lib/store-style/server'
@@ -39,7 +40,7 @@ async function prepareImage(file:File){
 
 export async function GET(req:Request){
   const params=new URL(req.url).searchParams
-  const result=await loadStudio(params.get('organizationId')||'',params.get('campaignId')||'')
+  const result=await loadStudio(params.get('organizationId')||'',params.get('campaignId')||'',params.get('home')==='1')
   return result.ok?reply({data:result.data}):fail(result.error,result.status)
 }
 
@@ -62,7 +63,7 @@ export async function POST(req:Request){
   if(!body||!(upload?body.action==='upload':body.action==='save'||body.action==='publish'))
     return fail('Unknown store editor action.')
   try{
-    const editor=await styleEditor(body.organizationId,body.campaignId)
+    const editor=await styleEditor(body.organizationId,body.campaignId,body.home==='1')
     if(upload){
       if(!(body.file instanceof File))return fail(typeError)
       return reply(await uploadStyleImage(editor,await prepareImage(body.file)))
@@ -71,7 +72,7 @@ export async function POST(req:Request){
     const data=await saveStudio(editor,body.revision,body.style,publish)
     if(publish){
       // A cache invalidation failure must never prompt a duplicate publish.
-      try{revalidatePath('/stores/macac')}catch{console.warn('Storefront refresh was delayed.')}
+      try{revalidatePath(storePath(editor.page))}catch{console.warn('Storefront refresh was delayed.')}
     }
     return reply({data})
   }catch(e){

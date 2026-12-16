@@ -5,6 +5,7 @@ import AgencyContacts from '@/components/portal/AgencyContacts'
 import { inReportingPeriod } from '@/lib/portal/reporting-period'
 import DepartmentReporting from '@/components/admin/DepartmentReporting'
 import Link from "next/link"
+import {storeEditorName} from '@/lib/branding/store-editor'
 import OrganizationLogoUpload from "@/components/admin/OrganizationLogoUpload"
 import { notFound, redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
@@ -34,7 +35,9 @@ export default async function OrganizationDetailPage({params}:{params:Promise<{i
   ])
 
   if(pinMemberError) throw pinMemberError
-  const macacStore=organization.is_active&&organization.slug==='macac'&&campaigns?.find((c:{slug:string})=>c.slug==='macac')
+  const home=organization.slug==='play-manakoa'&&organization.is_active&&
+    campaigns?.some((c:{slug:string|null})=>c.slug==='manakoa-flag-football')&&
+    campaigns?.find((c:{slug:string|null})=>c.slug==='manakoa-volleyball')
   const gross=(orders||[]).filter((o:any)=>o.status!=="cancelled"&&inReportingPeriod(o.placed_at,organization.reporting_start_date)).reduce((s:number,o:any)=>s+Number(o.total||0),0)
   const payout=(payouts||[]).reduce((s:number,p:any)=>s+Number(p.payout_amount||0),0)
 
@@ -48,7 +51,11 @@ export default async function OrganizationDetailPage({params}:{params:Promise<{i
       <div className="fc-head-actions">
         {organization.slug === "britton-mane" && <Link href="/dashboard/designers/britton-mane" className="fc-btn fc-btn-primary">Designer Setup</Link>}
         <Link href={"/dashboard/onboarding?org="+encodeURIComponent(organization.id)} className="fc-btn">Onboarding</Link>
-        {macacStore&&<Link prefetch={false} href={'/portal/storefront?'+new URLSearchParams({org:organization.id,campaign:macacStore.id})} className="fc-btn">Edit storefront</Link>}
+        {home&&<Link prefetch={false} href={'/portal/storefront?'+new URLSearchParams({org:organization.id,campaign:home.id,home:'1'})} className="fc-btn">Edit Manakoa home</Link>}
+        {organization.is_active&&campaigns?.map(({id,slug}:{id:string;slug:string|null})=>{
+          const name=storeEditorName(organization.slug,slug)
+          return name&&<Link key={id} prefetch={false} href={'/portal/storefront?'+new URLSearchParams({org:organization.id,campaign:id})} className="fc-btn">{name==='MACAC'?'Edit storefront':'Edit '+name+' storefront'}</Link>
+        })}
         <Link href={"/dashboard/organizations/"+id+"/members"} className="fc-btn fc-btn-primary">Manage Access</Link>
         <Link href={organization.slug === "britton-mane" ? "/designers/britton-mane" : "/portal?org="+id} target="_blank" className="fc-btn">Open Department View ↗</Link>
       </div>

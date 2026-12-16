@@ -1,0 +1,48 @@
+.se-editor .se-segment.se-theme-nav button{flex:1;padding-inline:4px}
+.se-editor .se-theme-intro{display:grid;gap:6px}
+.se-editor .se-theme-intro h3{margin:2px 0 0;color:var(--ink)}
+.se-editor .se-looks,.se-editor .se-font-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px}
+.se-editor .se-looks button,.se-editor .se-font-options button,.se-editor .se-font-button{
+ display:grid;justify-content:stretch;gap:0;text-align:left;background:white;border:1px solid #ccd6e3;
+ border-radius:9px;overflow:hidden;min-width:0;font-size:13px
+}
+.se-editor .se-look-sample{
+ display:grid;grid-template-columns:minmax(0,1fr);align-content:center;min-height:92px;padding:13px;
+ color:#fff;font-size:25px;font-weight:800;line-height:1.18;overflow-wrap:anywhere
+}
+.se-editor .se-look-name{
+ display:flex;align-items:center;justify-content:space-between;gap:2px;
+ min-height:36px;padding:6px 10px;font-size:12px;overflow-wrap:anywhere
+}
+.se-editor .se-look-name>span{
+ background:var(--link);color:white;display:grid;place-items:center;flex:none;
+ width:17px;height:17px;line-height:1;border-radius:50%
+}
+.se-editor .se-type{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;font-size:13px}
+.se-editor .se-type+.se-type{border-top:1px solid var(--line);padding-top:16px}
+.se-editor .se-font-button{
+ grid-template-columns:auto minmax(0,1fr) auto;padding:8px 12px;min-height:48px;gap:10px;
+ font-weight:400;border-color:#c0cddd;color:var(--ink);border-radius:7px
+}
+.se-editor .se-font-button>span{font-size:23px;line-height:1.3;min-width:36px}
+.se-editor .se-font-button[aria-expanded=true] svg{transform:rotate(180deg)}
+.se-editor .se-type .se-line{margin-top:4px;font-size:12px}
+.se-editor .se-type output{margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}
+.se-editor .se-type .se-link{font-size:12px}
+.se-editor .se-font-picker{display:grid;gap:12px;padding-bottom:6px}
+.se-editor .se-font-picker h3{margin:6px 0 8px;font-size:10px}
+.se-editor .se-font-options{gap:6px}
+.se-editor .se-font-options button{
+ text-align:center;gap:4px;padding:7px 4px;overflow-wrap:anywhere;
+ font-size:11px;font-weight:500;align-content:center;line-height:1.2
+}
+.se-editor .se-font-options button>span{font-size:22px;line-height:1.35}
+.se-editor :is(.se-looks,.se-font-options) button:hover:not(:disabled),
+.se-editor .se-font-button:is(:hover,[aria-expanded=true]):not(:disabled){border-color:#849dbc;background:var(--hover)}
+.se-editor :is(.se-looks,.se-font-options) button[aria-pressed=true]{
+ border-color:var(--link);box-shadow:0 0 0 1px var(--link);background:var(--hover);color:var(--link)
+}
+@media(max-width:355px){
+ .se-editor .se-look-sample{padding:10px;font-size:22px}
+ .se-editor .se-segment.se-theme-nav button{font-size:11px}
+}

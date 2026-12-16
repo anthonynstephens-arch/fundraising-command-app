@@ -9,13 +9,19 @@ import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getPortalPinSession } from "@/lib/pin-auth"
 
-export async function getPortalData(requestedOrg?:string, requestedCampaign?:string, section="overview"){
+export async function getPortalData(requestedOrg?:string, requestedCampaign?:string, section="overview", pricingLink=false){
   const auth=await createClient()
   const [{data:{user}},savedPinSession]=await Promise.all([
     auth.auth.getUser(),
     getPortalPinSession({includeCollectionAccess:true})
   ])
-  if(!user&&!savedPinSession) redirect("/login")
+  if(!user&&!savedPinSession){
+    if(pricingLink&&section==='product-builder'&&requestedOrg&&requestedCampaign){
+      const next='/portal/product-builder?'+new URLSearchParams({org:requestedOrg,campaign:requestedCampaign,tab:'customer-pricing'})
+      redirect('/login?next='+encodeURIComponent(next))
+    }
+    redirect("/login")
+  }
   const db=createAdminClient()
 
   const [{data:platform},{data:memberships}]=await Promise.all([

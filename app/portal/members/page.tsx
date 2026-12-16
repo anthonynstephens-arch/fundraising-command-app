@@ -25,7 +25,7 @@ export default async function PortalMembers({searchParams}:{searchParams:Promise
   if(!d.canManage||d.collectionOnly)redirect('/portal?org='+organizationId)
   const canViewActivity=platform||d.memberRole==='owner'||d.memberRole==='admin'
 
-  const canReviewAccess=canViewActivity&&(organization.slug!=='macac'||!await viewAsIdentity())
+  const canReviewAccess=canViewActivity&&(!['macac','play-manakoa'].includes(organization.slug)||!await viewAsIdentity())
   const pinFields="id,display_name,email,access_status,role,active,created_at,reviewed_at"
   const requestFields=canViewActivity&&organization.slug==='macac'?',requested_position,requested_permissions':''
   const [{data:members,error:membersError},{data:pinCredentials,error:pinError}]=await Promise.all([

@@ -1,15 +1,17 @@
 'use client'
 import {useEffect,useRef,useState,type ComponentProps} from 'react'
 import {createPortal} from 'react-dom'
+import type {ClubAvailability,StorePage} from '@/lib/store-style/model'
+import {ManakoaStorefront} from '@/components/storefront/ManakoaStorefront'
 import {MacacStorefront} from '@/components/storefront/MacacStorefront'
 
 type Props=ComponentProps<typeof MacacStorefront>&{
- mobile:boolean;inspect:boolean;focus:{id:string};select:(id:string)=>void
+ page:StorePage;clubs?:ClubAvailability; mobile:boolean;inspect:boolean;focus:{id:string};select:(id:string)=>void
 }
 // A real viewport lets media queries, picture sources and viewport-sized text
 // respond exactly as they do in the store. Only styles and React content enter it.
 const frameShell='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="studio-root"></div></body></html>'
-export default function Preview({mobile,inspect,focus,select,...props}:Props){
+export default function Preview({page,clubs,mobile,inspect,focus,select,...props}:Props){
  const container=useRef<HTMLDivElement>(null)
  const frameRef=useRef<HTMLIFrameElement>(null)
  const [target,setTarget]=useState<HTMLElement|null>(null)
@@ -70,6 +72,8 @@ export default function Preview({mobile,inspect,focus,select,...props}:Props){
    <iframe ref={frameRef} title="Storefront preview" srcDoc={frameShell} onLoad={e=>mount(e.currentTarget)}
     style={{width,height,transform:'scale('+scale+')'}}/>
   </div>
-  {target&&createPortal(<MacacStorefront {...props} preview/>,target)}
+  {target&&createPortal(page==='macac'?<MacacStorefront {...props} preview/>:
+    props.style&&<ManakoaStorefront page={page} clubs={clubs} campaign={props.campaign} showDesigner={props.showDesigner}
+      style={props.style} images={props.images||{}} preview/>,target)}
  </div>
 }

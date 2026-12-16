@@ -2,7 +2,7 @@
 
 import Image from 'next/image'
 import { useState, type CSSProperties, type MouseEvent } from 'react'
-import { defaultStyle, themeColors, type StoreStyle, type Banner } from '@/lib/store-style/model'
+import { defaultStyle, typographyVariables, themeColors, type StoreStyle, type Banner } from '@/lib/store-style/model'
 import { useDialogAccessibility } from '@/components/public/useDialogAccessibility'
 import { storeGroups, type StoreLayout } from '@/lib/public/store-sections'
 import type { StoreProduct } from '@/lib/public/storefront'
@@ -89,6 +89,7 @@ function StoreView({campaign, style = defaultStyle, images = {}, preview = false
   )
   const colors = themeColors(style)
   const variables = {
+    ...typographyVariables(style),
     '--navy': colors.primary, '--ink': colors.ink, '--blue': colors.accent, '--paper': colors.background,
     '--muted': colors.muted, '--deep': colors.deep, '--logo-width': style.logoWidth+'px',
     '--desktop-focus': style.heroX+'% '+style.heroY+'%', '--mobile-focus': style.mobileX+'% '+style.mobileY+'%',
