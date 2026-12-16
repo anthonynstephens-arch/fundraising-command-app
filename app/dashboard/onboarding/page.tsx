@@ -8,8 +8,8 @@ import {requirePlatformAdmin} from '@/lib/admin/require-platform-admin'
 import {viewAsIdentity} from '@/lib/portal/view-as'
 
 export const dynamic='force-dynamic'
-export default async function Page({searchParams}:{searchParams:Promise<{org?:string}>}){
- const {org}=await searchParams
+export default async function Page({searchParams}:{searchParams:Promise<{org?:string;step?:string}>}){
+ const {org,step}=await searchParams
  if(!(await requirePlatformAdmin()).ok||await viewAsIdentity())redirect('/portal')
  if(!org){
   const organizations=await listOnboardingOrganizations()
@@ -23,5 +23,5 @@ export default async function Page({searchParams}:{searchParams:Promise<{org?:st
  if(!a.ok||!a.platform)notFound()
  const data=await workspace(a)
  if(!data)notFound()
- return <Onboarding key={a.org.id} initial={present(data)}/>
+ return <Onboarding key={a.org.id+'-'+(step||'')} initialStep={step} initial={present(data)}/>
 }

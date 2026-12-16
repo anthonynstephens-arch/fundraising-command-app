@@ -102,3 +102,4 @@
  .fc-ob .ob-hero .ob-kicker{font-size:10px}
  .fc-ob .ob-note select{width:100%}
 }
+.fc-ob .ob-meta button.ob-link-copy{background:transparent;color:var(--accent);border:0;box-shadow:none;font:700 14px/1.4 Arial,sans-serif;letter-spacing:0;text-transform:none;text-decoration:underline;text-underline-offset:3px;padding:3px 0;width:auto}

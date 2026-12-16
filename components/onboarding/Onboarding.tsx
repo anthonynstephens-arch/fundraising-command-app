@@ -2,6 +2,7 @@
 
 import {useEffect,useRef,useState} from 'react'
 import type {Step,Workspace,Change,Attachment} from '@/lib/onboarding/types'
+import {partnerPath} from '@/lib/onboarding/links'
 import {progress} from '@/lib/onboarding/workflow'
 import Answers from './Answers'
 import Customize from './Customize'
@@ -175,9 +176,9 @@ function startTask(d:Workspace){
    choices.find(s=>s.state==='open'&&s.assigneeId===d.actor.id)||
    choices.find(s=>s.state==='open'&&d.editable.includes(s.id))||choices[0]||d.plan.steps[0]).id
 }
-export default function Onboarding({initial}:{initial:Workspace}){
+export default function Onboarding({initial,initialStep}:{initial:Workspace;initialStep?:string}){
  const [data,setData]=useState(initial)
- const [active,setActive]=useState(()=>startTask(initial))
+ const [active,setActive]=useState(()=>initialStep&&initial.readable.includes(initialStep)?initialStep:startTask(initial))
  const [tab,setTab]=useState(initial.revision?'Checklist':'Customize')
  const [busy,setBusy]=useState(false)
  const [dirty,setDirty]=useState(false)
@@ -239,6 +240,14 @@ export default function Onboarding({initial}:{initial:Workspace}){
   if(id)setActive(id)
   if(top.current&&top.current.getBoundingClientRect().top<0)top.current.scrollIntoView({block:'start'})
  }
+ async function copyStep(){
+  const link=window.location.origin+partnerPath(org.id,step.id,org.slug)
+  setError('')
+  try{
+   await navigator.clipboard.writeText(link)
+   setNotice('Step link copied. Recipients need approved access.')
+  }catch{window.prompt('Copy this private step link. Recipients need approved access.',link)}
+ }
  function launch(){
   if(!c||busy)return
   if(window.confirm((c.status==='active'?'Record launch of the already active store ':'Open this storefront to shoppers now? ')+c.name+' · '+org.name))void change('publish',{confirm:c.id})
@@ -283,7 +292,9 @@ export default function Onboarding({initial}:{initial:Workspace}){
    <div className="ob-card">
     <div className="ob-row"><span className="ob-kicker">Step {n+1} of {steps.length} · {step.required?'Required':'Optional'}</span><span className="ob-pill" data-state={step.state}>{stateNames[step.state]}</span></div>
     <h2>{step.title}</h2>
-    <p className="ob-meta">{step.assignee||'Team task'}{step.assigneeId===data.actor.id?' · Assigned to you':''}{step.due?' · Due '+date(step.due):''}</p>
+    <div className="ob-row ob-meta"><span>{step.assignee||'Team task'}{step.assigneeId===data.actor.id?' · Assigned to you':''}{step.due?' · Due '+date(step.due):''}</span>
+     {platform&&p.enabled&&<button type="button" className="ob-link-copy" disabled={busy} onClick={copyStep}>Copy step link</button>}
+    </div>
     {data.readable.includes(step.id)?<Task key={step.id} step={step} data={data} change={change} busy={busy} dirty={setDirty}/>:<div className="ob-note">This step is private to the assigned person and administrators.</div>}
     <div className="ob-foot">
      <button className="ob-btn" disabled={busy||n===0} onClick={()=>navigate('Checklist',steps[n-1].id)}>← Previous</button>

@@ -12,6 +12,15 @@ function load(name) {
     .replace(/^export /gm,'')
   return vm.runInThisContext('(function(load){\n'+source+'\nreturn {'+names.join(',')+'}\n})',{filename})(load)
 }
+const {partnerPath,onboardingDestination}=load('links')
+const orgId='00000000-0000-4000-8000-000000000003', origin='https://portal.example.test'
+const taskLink=partnerPath(orgId,'domain','macac')
+assert.equal(taskLink,'/portal/onboarding?org='+orgId+'&step=domain&store=macac')
+assert.equal(onboardingDestination(taskLink+'&extra=unused',origin),taskLink)
+assert.equal(onboardingDestination('//another.example.test'+taskLink,origin),null)
+assert.equal(onboardingDestination('/portal/onboarding?org=invalid',origin),null)
+assert.equal(onboardingDestination('/dashboard/onboarding?org='+orgId,origin),null)
+assert.equal(onboardingDestination(partnerPath(orgId,'designer'),origin),partnerPath(orgId,'designer'))
 const {template} = load('template')
 const {canRead,canWork,day,changePlan,InputError,progress} = load('workflow')
 const people = ['platform','owner','admin','manager','viewer'].map(role=>({

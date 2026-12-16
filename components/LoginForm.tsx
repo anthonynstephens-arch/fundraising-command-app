@@ -1,5 +1,6 @@
 'use client'
 
+import {onboardingDestination} from '@/lib/onboarding/links'
 import { CSSProperties, FormEvent, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
@@ -28,6 +29,8 @@ export default function LoginForm({designer=false,branded=false,macac=false,plym
   function approvalDestination(){
     const value=new URLSearchParams(window.location.search).get('next')
     if(!value)return null
+    const checklist=onboardingDestination(value,window.location.origin)
+    if(checklist)return checklist
     try{const url=new URL(value,window.location.origin);return url.origin===window.location.origin&&url.pathname==='/portal/design-approvals'?url.pathname+url.search+url.hash:null}catch{return null}
   }
   async function submitPin() {
