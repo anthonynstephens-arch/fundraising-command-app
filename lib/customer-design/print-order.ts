@@ -9,7 +9,7 @@ import {parsePrintSpec,printBase,printLabel,printSize,printFinish} from '@/lib/p
 import {checkPrintFile} from '@/lib/prints/assets'
 
 type Database=ReturnType<typeof createAdminClient>
-type Store={id:string;organization_id:string;slug:string}
+type Store={id:string;organization_id:string;slug:string;approvedArtworkOnly:boolean}
 const fail=(error:string,status=400)=>NextResponse.json({error},{status})
 
 // A review requires a graphic reference. Keep customer uploads outside every
@@ -54,7 +54,10 @@ export async function printOrder(req:Request,body:any,store:Store,db:Database,pa
   }
 
   let proofUrl:string,upload:string|undefined
-  const previous=paid?.proof.graphic
+  // In approved-only mode, verify the selected logo against today's catalog on
+  // every checkout and revision. A private upload or an old proof is insufficient.
+  if(store.approvedArtworkOnly&&!body.graphicId)return fail('Choose a logo approved by this store.',403)
+  const previous=store.approvedArtworkOnly?undefined:paid?.proof.graphic
   let graphic=previous?.url===body.artworkUrl&&previous?.id===body.graphicId?previous:null
   try{
     ;[proofUrl,upload]=await Promise.all([
@@ -64,7 +67,7 @@ export async function printOrder(req:Request,body:any,store:Store,db:Database,pa
   }catch{return fail('Upload the artwork and proof again.')}
   if(!graphic&&!upload){
     graphic=(await graphicsFor(org)).find((g:{id:string;url:string})=>g.id===body.graphicId&&g.url===body.artworkUrl)
-    if(!graphic)return fail('Choose an available logo or upload your own artwork.')
+    if(!graphic)return fail(store.approvedArtworkOnly?'Choose a logo approved by this store.':'Choose an available logo or upload your own artwork.')
   }
 
   if(!paid){

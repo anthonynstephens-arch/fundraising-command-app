@@ -1,3 +1,4 @@
+import {designStore,graphicsFor} from '@/lib/customer-design/store'
 import {campaignStoreLock} from '@/lib/public/store-password'
 import StorePasswordGate from '@/components/storefront/StorePasswordGate'
 import { MacacStorefront } from '@/components/storefront/MacacStorefront'
@@ -15,7 +16,15 @@ export default async function Page() {
   // The collection remains browsable before the agency's catalog is activated.
   // Only real campaign variants can enter the existing validated checkout.
   let campaign = null
-  try { campaign = await getCampaignStorefront('macac') }
-  catch (error) { console.error('Unable to load MACAC catalog', error) }
-  return <><a className="agency-storefront-link" href="/customize/macac">Design your apparel</a><MacacStorefront campaign={campaign as any} /></>
+  let showDesigner = false
+  try {
+    campaign = await getCampaignStorefront('macac')
+    if(campaign?.status==='active'&&campaign.organization?.slug==='macac'){
+      const store=await designStore('macac')
+      if(store&&store.id===campaign.id&&store.organization_id===campaign.organization_id){
+        showDesigner=(await graphicsFor(store.organization_id)).length>0
+      }
+    }
+  } catch (error) { console.error('Unable to load MACAC catalog or designer', error) }
+  return <>{showDesigner&&<a className="agency-storefront-link" href="/customize/macac">Design your apparel</a>}<MacacStorefront campaign={campaign as any} /></>
 }

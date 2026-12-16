@@ -17,6 +17,7 @@ export async function POST(req:Request){
     if(q.has('slug')){
       const store=await designStore(q.get('slug')||'')
       if(!store)return fail('Store unavailable.',403)
+      if(store.approvedArtworkOnly&&q.get('role')==='art')return fail('Choose a logo approved by this store.',403)
       org=store.organization_id
     }else{
       org=q.get('organizationId')||''

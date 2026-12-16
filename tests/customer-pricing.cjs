@@ -81,7 +81,12 @@ const db={
  rpc(name,args){assert.equal(name,'save_customer_designer_pricing');settings.push(args);return {data:stale?null:3}}
 }
 modules['@/lib/supabase/admin']={createAdminClient:()=>db}
-modules['@/lib/public/store-password']={storeAllowed:async()=>true}
+let designerChoice=null,unlocked=true
+modules['@/lib/public/store-password']={storeAllowed:async()=>unlocked}
+modules['@/lib/onboarding/public']={customerDesignerChoice:async slug=>{
+ assert.equal(slug,store.organizations.slug,'The policy is scoped to the store organization')
+ return designerChoice
+}}
 modules['@/lib/portal/authorize-campaign']={authorizeCampaignAdministration:async(id,org)=>authorized&&id===store.id&&org==='org'?{ok:true,db,campaign:store,actorId:'owner'}:{ok:false,status:403,error:'Denied'}}
 modules['@/lib/artwork/placement']={placements:{}}
 modules['@/lib/shopify/admin']={stripShopifyGid:id=>String(id||'').split('/').pop(),toShopifyGid:gid,shopifyGraphQL:async(query,args)=>{
@@ -112,6 +117,24 @@ for(const side of ['front','back']){
  design.printDimensions[side]={widthIn:10,heightIn:10}
 }
 ;(async()=>{
+ const {designStore}=load('@/lib/customer-design/store')
+ assert.equal((await designStore(store.slug)).approvedArtworkOnly,false)
+ designerChoice='disabled'
+ assert.equal(await designStore(store.slug),null)
+ assert.equal((await api.GET({url:req().url+'&product='+productId})).status,403)
+ assert.equal((await api.POST(req({design}))).status,403)
+ assert.equal(rows.length,0)
+ designerChoice='enabled'
+ unlocked=false
+ assert.equal(await designStore(store.slug),null,'An enabled designer never bypasses the store password')
+ unlocked=true
+ assert.equal((await designStore(store.slug)).approvedArtworkOnly,true)
+ const original={...store.organizations}
+ store.organizations={slug:'unsupported',is_active:true}
+ assert.equal(await designStore(store.slug),null)
+ store.organizations={slug:'macac',is_active:true}
+ assert.equal((await designStore(store.slug)).approvedArtworkOnly,true)
+ store.organizations=original
  const save={organizationId:'org',campaignId:'store',kind:'percent',amount:'20',revision:2}
  authorized=false
  assert.equal((await admin.POST(req(save))).status,403)
@@ -237,6 +260,9 @@ for(const side of ['front','back']){
  }
  assert.equal((await api.POST(req({design:{...design,printSpec:sticker},lines}))).status,400)
  assert.equal(drafts.length,count)
+ assert.equal((await api.POST(req({...purchase,graphicId:null,artworkUrl:asset('art')}))).status,403)
+ assert.equal(uploads.length,0,'A private print file cannot enter an approved-only customer order')
+ assert.equal(drafts.length,count)
  const checkout=await api.POST(req(purchase))
  assert.equal(checkout.status,200)
  const row=rows.at(-1),cart=drafts.at(-1).lineItems[0]
@@ -275,6 +301,8 @@ for(const side of ['front','back']){
  assert.equal(row.status,'pending_review')
  assert.equal(drafts.length,count+1)
  const holoOrder={...purchase,spec:{...sticker,finish:'holographic'},price:6.5,graphicId:null,artworkUrl:asset('art')}
+ assert.equal((await api.POST(req(holoOrder))).status,403)
+ designerChoice=null
  const holo=await api.POST(req(holoOrder))
  assert.equal(holo.status,200)
  assert.equal(rows.at(-1).proof.design.printSpec.finish,'holographic')
@@ -288,6 +316,12 @@ for(const side of ['front','back']){
  assert.equal(rows.at(-1).graphic_id,uploads.at(-1).id)
  assert.equal(rows.at(-1).designer_pricing.shareCents,375)
  assert.equal(drafts.at(-1).lineItems[0].originalUnitPriceWithCurrency.amount,'6.50')
+ designerChoice='enabled'
+ const deniedRevision=await api.POST(req({...holoOrder,graphicId:rows.at(-1).graphic_id,token:holo.value.reviewUrl.split('review=')[1],revision:1}))
+ assert.equal(deniedRevision.status,400)
+ assert.equal(rows.at(-1).status,'revision_requested')
+ designerChoice=null
+ console.log('PASS customer designer: organization choice, locked stores, disabled checkout, approved logos, revisions and legacy defaults.')
  // Verify paid custom lines with no catalog variant enter the same review
  // and fulfillment hold flow. A garment line cannot satisfy a print review.
  const held=[],released=[],synced=[]

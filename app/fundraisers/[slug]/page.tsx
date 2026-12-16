@@ -1,3 +1,4 @@
+import {customerDesignerChoice} from '@/lib/onboarding/public'
 import EmmettStoreGate from '@/components/storefront/EmmettStoreGate'
 import {emmettStoreMember} from '@/lib/public/emmett-access'
 import {campaignStoreLock} from '@/lib/public/store-password'
@@ -26,5 +27,6 @@ export default async function Page({params}:{params:Promise<{slug:string}>}){
   }
   const campaign=await getCampaignStorefront(slug)
   if(!campaign)notFound()
-  return <>{slug===EMMETT_SLUG&&<a className="agency-storefront-link" href={'/customize/'+slug}>Design your apparel</a>}<CampaignStorefront campaign={campaign as any} welcomeName={member ?? undefined}/></>
+  const showDesigner=slug===EMMETT_SLUG&&await customerDesignerChoice(EMMETT_SLUG)!=='disabled'
+  return <>{showDesigner&&<a className="agency-storefront-link" href={'/customize/'+slug}>Design your apparel</a>}<CampaignStorefront campaign={campaign as any} welcomeName={member ?? undefined}/></>
 }

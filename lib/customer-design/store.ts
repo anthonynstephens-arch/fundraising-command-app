@@ -1,4 +1,5 @@
 import 'server-only'
+import {customerDesignerChoice} from '@/lib/onboarding/public'
 import {apparelPrice,isHeadwear,hasHatCost} from '@/lib/portal/product-builder'
 import {designerBreakdown} from '@/lib/customer-design/pricing'
 import type {PricingRule} from '@/lib/customer-design/pricing'
@@ -14,7 +15,10 @@ export async function designStore(slug:string) {
   const org:any=Array.isArray(data?.organizations)?data.organizations[0]:data?.organizations
   if(!data||data.status!=='active'||!org?.is_active||!productBuilderBrand(org.slug)||!await storeAllowed(data.organization_id,slug))return null
   if((data.starts_at&&Date.parse(data.starts_at)>Date.now())||(data.ends_at&&Date.parse(data.ends_at)<Date.now()))return null
-  return data
+  // Resolve the organization from the authorized campaign, not the URL or client payload.
+  const choice=await customerDesignerChoice(org.slug)
+  if(choice==='disabled')return null
+  return {...data,approvedArtworkOnly:choice==='enabled'}
 }
 export async function graphicsFor(org:string) {
   const {data,error}=await createAdminClient().from('organization_graphics')

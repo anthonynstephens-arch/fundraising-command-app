@@ -16,5 +16,5 @@ export default async function Page({params}:{params:Promise<{slug:string}>}){
   const [graphics,catalog,featured]=await Promise.all([graphicsFor(store.organization_id),garments(null).catch(()=>({products:[]})),storeFeaturedProducts(createAdminClient(),store.organization_id).catch(()=>[])])
   const initialProduct=catalog.products[0]?.id
 
-  return <Designer featuredProductIds={featured.map((p:{product_id:string})=>p.product_id)} slug={slug} storeName={store.name} graphics={graphics} initialProduct={initialProduct||''}/>
+  return <Designer key={slug+':'+store.approvedArtworkOnly} approvedArtworkOnly={store.approvedArtworkOnly} featuredProductIds={featured.map((p:{product_id:string})=>p.product_id)} slug={slug} storeName={store.name} graphics={graphics} initialProduct={initialProduct||''}/>
 }

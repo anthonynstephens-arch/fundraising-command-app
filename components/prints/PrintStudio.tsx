@@ -11,7 +11,7 @@ type Portal={
   organizationId:string;campaignId:string;collections:{shopify_collection_id:string;title:string}[]
   disabled:boolean;getBase:(spec:PrintSpec)=>number;onSaved:(data:any,title:string)=>void
 }
-type Buyer={slug:string;graphics:Graphic[];review?:any;token?:string}
+type Buyer={approvedArtworkOnly?:boolean;slug:string;graphics:Graphic[];review?:any;token?:string}
 type Props={kind:PrintKind;storeName:string;portal?:Portal;buyer?:Buyer}
 const money=(n:number)=>'$'+n.toFixed(2)
 const palette=['#ffffff','#121b30','#0d62d6','#25cbbc','#ffcb41','#ed4762']
@@ -24,6 +24,10 @@ const sizes=[[6,4],[12,6],[18,12],[24,12]]
 export default function PrintStudio({kind,storeName,portal,buyer}:Props){
   const magnet=kind==='magnet',manakoa=storeName==='Play Manakoa'
   const paid=buyer?.review
+  const approvedOnly=buyer?.approvedArtworkOnly===true
+  const paidLogo=approvedOnly
+    ? buyer?.graphics.find(item=>item.id===paid?.proof.graphic?.id&&item.url===paid?.proof.graphic?.url)
+    : paid?.proof.graphic
   const editing=portal?.editing
   const original:PrintSpec|undefined=editing?.record.design.printSpec??paid?.proof.design.printSpec
   const currentArtwork=editing?.record.design.artworkFiles?.[0]
@@ -36,7 +40,7 @@ export default function PrintStudio({kind,storeName,portal,buyer}:Props){
   const [border,setBorder]=useState(original?.border??palette[0])
   const [removeWhite,setRemoveWhite]=useState(original?.removeWhite??false)
   const [graphics,setGraphics]=useState<Graphic[]>(buyer?.graphics??[])
-  const [logo,setLogo]=useState<Graphic|null>(originalLogo??paid?.proof.graphic??defaultLogo(buyer?.graphics))
+  const [logo,setLogo]=useState<Graphic|null>(originalLogo??paidLogo??defaultLogo(buyer?.graphics))
   const [filter,setFilter]=useState('')
   const [galleryError,setGalleryError]=useState('')
   const [upload,setUpload]=useState<Graphic|null>(null)
@@ -72,7 +76,7 @@ export default function PrintStudio({kind,storeName,portal,buyer}:Props){
   const ready=portal?!portal.disabled&&!invalidPrice&&title.trim()&&(manakoa?destination:collectionId):
     Number.isInteger(+quantity)&&+quantity>=1&&+quantity<=100
   const isPortal=!!portal,slug=buyer?.slug
-  const logos=[...(originalLogo&&!graphics.some(g=>g.url===originalLogo.url)?[originalLogo]:[]),...(upload?[upload]:[]),...(paid?.proof.graphic&&!graphics.some(g=>g.url===paid.proof.graphic.url)?[paid.proof.graphic]:[]),...graphics] as Graphic[]
+  const logos=[...(originalLogo&&!graphics.some(g=>g.url===originalLogo.url)?[originalLogo]:[]),...(upload?[upload]:[]),...(paidLogo&&!graphics.some(g=>g.url===paidLogo.url)?[paidLogo]:[]),...graphics] as Graphic[]
   const filtered=logos.filter(g=>g.name.toLowerCase().includes(filter.trim().toLowerCase()))
 
   useEffect(()=>{
@@ -121,7 +125,7 @@ export default function PrintStudio({kind,storeName,portal,buyer}:Props){
   },[slug,paid,quoteKey,reload])
 
   async function pick(file?:File){
-    if(!file||working)return
+    if(approvedOnly||!file||working)return
     setWorking('Opening file…');setError('')
     try{
       const art=await openFile(file)
@@ -135,6 +139,7 @@ export default function PrintStudio({kind,storeName,portal,buyer}:Props){
   }
   async function submit(){
     if(working||!shown||!logo||!spec||!ready||price===null)return
+    if(approvedOnly&&(!logo.id||logo.file)){setError('Choose an approved logo.');return}
     if(editing?.status==='ACTIVE'&&!window.confirm('Save the new artwork, options and price to the active product?'))return
     setWorking('Saving artwork…');setError('')
     try{
@@ -173,7 +178,7 @@ export default function PrintStudio({kind,storeName,portal,buyer}:Props){
           {preview&&source&&spec&&!renderError?<button className="ps-zoom" disabled={!shown} type="button" onClick={()=>dialog.current?.showModal()} aria-label="Enlarge mockup">
             <img src={preview.src} alt={logo?.name+' on '+(magnet?'a car door magnet':'a stack of stickers')}/>
             <span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M7 10h6M10 7v6"/></svg></span>
-          </button>:<div className="ps-empty" role="status">{renderError||(!spec?'Check your dimensions.':source?'Creating mockup…':<button type="button" disabled={!!working} onClick={()=>uploadInput.current?.click()}>Drop your logo here or choose a file</button>)}</div>}
+          </button>:<div className="ps-empty" role="status">{renderError||(!spec?'Check your dimensions.':source?'Creating mockup…':approvedOnly?'Choose an approved logo.':<button type="button" disabled={!!working} onClick={()=>uploadInput.current?.click()}>Drop your logo here or choose a file</button>)}</div>}
         </div>
         <div className="ps-caption" aria-live="polite"><strong>{!magnet&&stickerFinishes[finish]+' · '}{spec?printSize(spec):'Custom size'} · {cut==='contour'?'Contour cut':magnet?'Rectangle':'Square'}</strong>
           <span>{magnet?'Vehicle preview is illustrative.':finish==='clear'?'Clear film shown on glass.':'Preview shows a stack. Sold individually.'}</span>
@@ -188,15 +193,15 @@ export default function PrintStudio({kind,storeName,portal,buyer}:Props){
           {paid&&<div className="ps-note"><strong>Revision requested</strong><p>{paid.revision_note}</p>Your paid size, material, cut and quantity stay the same.</div>}
           <div className="ps-block">
             <div className="ps-heading"><h3>Artwork</h3>
-              <input ref={uploadInput} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={e=>{void pick(e.target.files?.[0]);e.target.value=''}}/>
+              {!approvedOnly&&<><input ref={uploadInput} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={e=>{void pick(e.target.files?.[0]);e.target.value=''}}/>
               <button type="button" className="ps-upload" onClick={()=>uploadInput.current?.click()}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M3 15v5h18v-5"/></svg>Upload logo</button>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M3 15v5h18v-5"/></svg>Upload logo</button></>}
             </div>
             {logos.length>10&&<input aria-label="Search artwork" type="search" placeholder="Search artwork" value={filter} onChange={e=>setFilter(e.target.value)}/>}
             {!!logos.length&&<div className="ps-logos">{filtered.map(g=><button type="button" key={g.url} aria-pressed={logo?.url===g.url} title={g.name} onClick={()=>setLogo(g)}>
               <img src={g.url} alt={g.name} loading="lazy"/>
             </button>)}{!filtered.length&&<span>No matching artwork.</span>}</div>}
-            <p className="ps-hint">{galleryError||logo?.name||'PNG, JPG, WebP or SVG up to 25 MB'}</p>
+            <p className="ps-hint">{galleryError||logo?.name||(approvedOnly?'Choose an approved logo.':'PNG, JPG, WebP or SVG up to 25 MB')}</p>
             <label className="ps-check"><input type="checkbox" checked={removeWhite} onChange={e=>setRemoveWhite(e.target.checked)}/>Remove white background</label>
           </div>
           <div className="ps-block">

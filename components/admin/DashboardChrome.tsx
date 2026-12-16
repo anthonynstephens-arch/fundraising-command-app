@@ -10,6 +10,7 @@ const nav = [
   { href: "/dashboard", label: "Overview", exact: true },
   { href: "/dashboard/users", label: "Users & Access" },
   { href: "/dashboard/organizations", label: "Departments" },
+  { href: "/dashboard/onboarding", label: "Onboarding" },
   { href: "/dashboard/campaigns", label: "Campaigns" },
   { href: "/dashboard/orders", label: "Orders" },
   { href: "/dashboard/payouts", label: "Payout Engine" },

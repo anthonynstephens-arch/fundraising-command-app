@@ -1,0 +1,30 @@
+.fc-onboarding-progress {
+  display:flex; align-items:center; gap:1rem 1.5rem; flex-wrap:wrap;
+  margin:0 0 1.25rem; padding:1.125rem 1.375rem; border:1px solid #cddce7;
+  border-radius:1rem; background:#fff; color:#102449; box-shadow:0 3px 10px #17354b08;
+}
+.fc-onboarding-copy { flex:1 1 19rem; min-width:0; overflow-wrap:anywhere }
+.fc-onboarding-meta { display:flex; flex-wrap:wrap; gap:.25rem .875rem; font-size:.875rem; line-height:1.4; color:#455e74 }
+.fc-onboarding-meta strong { color:#07695d }
+.fc-onboarding-progress h2 { margin:.25rem 0 0; font-size:1.1875rem; line-height:1.3; letter-spacing:-.02em; color:#102449 }
+.fc-onboarding-progress p { margin:.25rem 0 0; font-size:1rem; line-height:1.4; color:#334c65 }
+.fc-onboarding-meter { display:grid; flex:1 1 10rem; min-width:0; max-width:14rem; gap:.5rem; font-size:.875rem; font-weight:700 }
+.fc-onboarding-meter progress { display:block; width:100%; height:.5rem; border:none; border-radius:1rem; background:#dfeae9; color:#08796a; appearance:none; overflow:hidden }
+.fc-onboarding-meter progress::-webkit-progress-bar { background:#dfeae9 }
+.fc-onboarding-meter progress::-webkit-progress-value { background:#08796a; border-radius:1rem }
+.fc-onboarding-meter progress::-moz-progress-bar { background:#08796a; border-radius:1rem }
+.fc-onboarding-progress>a {
+  display:inline-flex; align-items:center; justify-content:center; min-height:2.75rem;
+  padding:.75rem 1rem; border-radius:.625rem; background:#173e67; color:white;
+  font-size:.9375rem; font-weight:700; text-decoration:none; text-align:center;
+}
+.fc-onboarding-progress>a:hover { background:#0f2b49 }
+.fc-onboarding-progress>a:focus-visible { outline:3px solid #386cb2; outline-offset:3px }
+@media(max-width:44rem) {
+  .fc-onboarding-progress { padding:1rem }
+  .fc-onboarding-copy { flex-basis:100% }
+  .fc-onboarding-meter { max-width:none }
+}
+@media(max-width:30rem) {
+  .fc-onboarding-progress>a,.fc-onboarding-meter { width:100%; flex-basis:100% }
+}

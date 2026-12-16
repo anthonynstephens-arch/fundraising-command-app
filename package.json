@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "npm run test:feature-updates && npm run test:marketing && npm run test:product-builder && npm run test:activity && npm run test:order-status && npm run test:reporting && npm run test:campaign-controls && npm run test:storefront && npm run test:ui-audit && npm run test:notifications && npm run test:dmd && npm run test:payout-engine && npm run test:email-studio && npm run test:department-details && npm run test:access && next build",
+    "build": "npm run test:feature-updates && npm run test:marketing && npm run test:product-builder && npm run test:activity && npm run test:order-status && npm run test:reporting && npm run test:campaign-controls && npm run test:storefront && npm run test:ui-audit && npm run test:notifications && npm run test:dmd && npm run test:payout-engine && npm run test:email-studio && npm run test:department-details && npm run test:access && npm run test:onboarding && next build",
     "start": "next start",
     "test:reporting": "node tests/department-reporting.cjs",
     "test:campaign-controls": "node tests/campaign-controls.cjs",
@@ -16,6 +16,7 @@
     "test:email-studio": "node tests/email-studio.cjs && node tests/email-studio-ui.cjs",
     "test:order-status": "node tests/order-status.cjs",
     "test:department-details": "node tests/department-required-details-ui.cjs && node tests/department-portal-gate-ui.cjs && node tests/department-portal-access.cjs",
+    "test:onboarding": "node tests/onboarding-access.cjs && node tests/onboarding-documents.cjs && node tests/onboarding-workflow.cjs && node tests/onboarding-api.cjs",
     "test:access": "node tests/view-as.cjs && node tests/multi-collection-access.cjs && node tests/users-access.cjs && node tests/auth-email.cjs && node tests/access-center.cjs && node tests/access-center-ui.cjs",
     "test:activity": "node tests/activity-log.cjs && node tests/store-visitors.cjs",
     "test:product-builder": "node tests/product-builder.cjs && node tests/customer-pricing.cjs",

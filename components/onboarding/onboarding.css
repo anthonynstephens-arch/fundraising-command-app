@@ -1,0 +1,104 @@
+.fc-ob {
+ --ink:#132f48;--soft:#536a80;--border:#d5e0e8;--accent:#00695f;--pale:#e0f5f0;
+ font:15px/1.48 Arial,Helvetica,sans-serif;color:var(--ink);color-scheme:light;background:#f2f6f9;
+ max-width:1250px;width:100%;margin:0 auto;padding:clamp(14px,2.4vw,32px);min-height:100vh;overflow-wrap:anywhere;
+ container:fcob / inline-size;
+}
+.fc-ob *{box-sizing:border-box}
+.fc-ob :is(h1,h2,h3,p){margin:0;padding:0;color:inherit;text-transform:none;letter-spacing:normal;line-height:inherit}
+.fc-ob a{color:var(--accent);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.fc-ob button:not(:disabled),.fc-ob select,.fc-ob summary{cursor:pointer}
+.fc-ob :is(button,input,select,textarea):focus-visible,.fc-ob a:focus-visible{outline:3px solid #148fbb;outline-offset:2px}
+.fc-ob button:disabled{cursor:default;opacity:.56}
+.fc-ob small{display:block;font:400 13px/1.45 Arial,Helvetica,sans-serif;color:var(--soft);letter-spacing:0;text-transform:none}
+.fc-ob .ob-trail,.fc-ob .ob-row,.fc-ob .ob-entry,.fc-ob .ob-foot,.fc-ob .ob-launch,.fc-ob .ob-railhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
+.fc-ob .ob-trail{font-size:13px;color:var(--soft);margin:0 0 16px}
+.fc-ob .ob-trail a,.fc-ob .ob-file a{text-decoration:none}
+.fc-ob .ob-trail a:hover,.fc-ob .ob-file a:hover{text-decoration:underline}
+.fc-ob .ob-hero{border-radius:18px;color:#fff;background:linear-gradient(110deg,#102b48 20%,#134762 100%);padding:clamp(22px,3vw,38px);display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,26%);gap:20px;align-items:center}
+.fc-ob .ob-kicker,.fc-ob .ob-railhead{font:700 11px/1.4 Arial,sans-serif;letter-spacing:1.3px;text-transform:uppercase;color:var(--accent)}
+.fc-ob .ob-hero .ob-kicker{color:#84e3cf}
+.fc-ob .ob-hero h1{color:#fff;font-size:clamp(26px,3.1vw,38px);letter-spacing:-.035em;font-weight:700;line-height:1.12;margin:9px 0}
+.fc-ob .ob-hero p,.fc-ob .ob-status{color:#dbeaf3;max-width:620px}
+.fc-ob .ob-status{font-size:14px}
+.fc-ob .ob-status b{color:white;font-size:15px}
+.fc-ob .ob-status progress{display:block;appearance:none;width:100%;height:9px;margin:10px 0;background:#53748a;color:#75dfcb;accent-color:#75dfcb;border:0;border-radius:8px;overflow:hidden}
+.fc-ob progress::-webkit-progress-bar{background:#53748a}
+.fc-ob progress::-webkit-progress-value{background:#75dfcb;border-radius:8px}
+.fc-ob progress::-moz-progress-bar{background:#75dfcb}
+.fc-ob .ob-tabs{display:flex;gap:clamp(14px,2vw,30px);padding:2px 4px 0;margin:10px 0 20px;border-bottom:1px solid var(--border);scroll-margin-top:70px;flex-wrap:wrap;row-gap:0}
+.fc-ob .ob-tabs button,.fc-ob .ob-rail button,.fc-ob button.ob-btn,.fc-ob .ob-toast button{
+ background:none;color:var(--ink);margin:0;padding:0;border:0;box-shadow:none;min-width:0;height:auto;width:auto;text-align:left;
+ font:700 14px/1.4 Arial,sans-serif;letter-spacing:0;text-transform:none;border-radius:0;white-space:normal;
+}
+.fc-ob .ob-tabs button{padding:11px 0 13px;border-bottom:3px solid transparent;color:var(--soft)}
+.fc-ob .ob-tabs button[aria-pressed=true]{color:var(--accent);border-color:currentColor}
+.fc-ob .ob-grid{display:grid;grid-template-columns:minmax(240px,29%) minmax(0,1fr);align-items:start;gap:20px}
+.fc-ob :is(.ob-rail,.ob-card,.ob-launch){background:white;border:1px solid var(--border);border-radius:15px;box-shadow:0 4px 12px #142c4706;min-width:0}
+.fc-ob .ob-rail{overflow:hidden}
+.fc-ob .ob-railhead{color:var(--soft);padding:18px}
+.fc-ob .ob-rail select{display:none}
+.fc-ob .ob-rail button{display:flex;width:100%;gap:12px;border-top:1px solid #e5ecf1;align-items:center;padding:12px 14px;border-left:3px solid transparent}
+.fc-ob .ob-rail button>span{display:grid;place-items:center;border-radius:50%;flex:none;width:30px;height:30px;background:#edf2f6;color:#4c6379;font-size:12px}
+.fc-ob .ob-rail button:hover,.fc-ob button.ob-btn:not(:disabled):hover{background:#f0f6fa}
+.fc-ob .ob-rail button:focus-visible{outline-offset:-4px}
+.fc-ob .ob-rail button[aria-current]{background:#eef9f6;border-left-color:var(--accent);color:var(--accent)}
+.fc-ob .ob-rail button[aria-current]>span{background:var(--accent);color:white}
+.fc-ob .ob-pill{font-size:12px;font-weight:bold;background:#edf2f7;border-radius:18px;padding:4px 10px}
+.fc-ob .ob-rail button[data-state=review]>span,.fc-ob .ob-pill[data-state=review]{color:#274cb0;background:#e6efff}
+.fc-ob .ob-rail button[data-state=changes]>span,.fc-ob .ob-pill[data-state=changes],.fc-ob .ob-note.ob-warn{color:#834514;background:#fff1d8}
+.fc-ob .ob-rail button[data-state=approved]>span,.fc-ob .ob-pill[data-state=approved]{color:var(--accent);background:var(--pale)}
+.fc-ob .ob-card{padding:clamp(18px,2.5vw,32px)}
+.fc-ob .ob-card h2{font-size:clamp(22px,2.2vw,29px);font-weight:700;line-height:1.14;letter-spacing:-.03em;margin:10px 0}
+.fc-ob .ob-card h3{font-size:18px}
+.fc-ob .ob-meta{color:var(--soft);margin:0 0 16px;font-weight:600;font-size:14px}
+.fc-ob .ob-stack,.fc-ob .ob-files,.fc-ob .ob-discussion,.fc-ob .ob-pick,.fc-ob .ob-file{display:grid;gap:18px;grid-template-columns:minmax(0,1fr);min-width:0}
+.fc-ob .ob-stack .ob-row{justify-content:flex-start}
+.fc-ob .ob-stack p,.fc-ob .ob-launch p{color:#365066;line-height:1.55}
+.fc-ob .ob-copy{white-space:pre-line}
+.fc-ob .ob-note,.fc-ob .ob-launch{padding:16px;border-radius:12px;background:#eff6fa;color:#254962;font-size:14px}
+.fc-ob .ob-note>*+*,.fc-ob .ob-note details{margin-top:8px}
+.fc-ob .ob-note .ob-stack{justify-items:start}
+.fc-ob .ob-launch{margin:0 0 16px;background:var(--pale)}
+.fc-ob .ob-products{max-height:370px;overflow:auto}
+.fc-ob .ob-products>div{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--border)}
+.fc-ob .ob-products img{object-fit:contain;background:#fff;border-radius:6px}
+.fc-ob .ob-products b{margin-left:auto}
+.fc-ob .ob-file{gap:3px}
+.fc-ob .ob-files{gap:12px}
+.fc-ob .ob-pick{gap:5px;padding:14px 16px;background:#f9fbfd;border:1px dashed #9cb3c3;border-radius:12px;font-size:14px}
+.fc-ob .ob-pick input{border:0;background:none;color:var(--soft);font:13px/1.4 Arial,sans-serif;max-width:100%;padding:0;margin:0}
+.fc-ob .ob-pick input::file-selector-button{cursor:pointer;border:1px solid #bfd1db;background:#fff;padding:7px 12px;color:var(--accent);border-radius:7px;font-weight:700}
+.fc-ob .ob-discussion,.fc-ob .ob-foot,.fc-ob .ob-entry{padding-top:20px;margin-top:6px;border-top:1px solid var(--border);gap:12px}
+.fc-ob .ob-foot,.fc-ob .ob-entry{margin-top:20px}
+.fc-ob button.ob-btn{font-size:14px;min-height:40px;color:var(--ink);border:1px solid #bcd0db;background:white;border-radius:9px;padding:10px 15px;text-align:center}
+.fc-ob button.ob-btn.ob-primary{background:var(--accent);color:white;border-color:var(--accent)}
+.fc-ob button.ob-btn.ob-primary:not(:disabled):hover{background:#00544c}
+.fc-ob .ob-discussion textarea,.fc-ob .ob-rail select,.fc-ob .ob-note select{
+ width:100%;min-width:0;max-width:100%;padding:11px 12px;line-height:1.4;background:#fff;margin:0;color:var(--ink);border:1px solid #95a9bc;font-size:15px;border-radius:8px;font-family:inherit;resize:vertical
+}
+.fc-ob .ob-note select{width:auto}
+.fc-ob .ob-discussion textarea::placeholder{color:#61768a}
+.fc-ob .ob-toast{position:fixed;z-index:9999;bottom:20px;left:50%;transform:translateX(-50%);background:#074f49;color:white;max-width:calc(100% - 24px);width:max-content;box-shadow:0 10px 28px #0d283330;padding:14px 20px;border-radius:12px;display:flex;gap:15px;align-items:center}
+.fc-ob .ob-toast[data-error=true]{background:#902d21}
+.fc-ob .ob-toast button{color:white;font-size:17px}
+@container fcob (max-width:780px){
+ .fc-ob .ob-grid,.fc-ob .ob-hero{grid-template-columns:minmax(0,1fr);gap:15px}
+ .fc-ob .ob-hero{padding:22px}
+ .fc-ob .ob-rail{padding:10px}
+ .fc-ob .ob-rail button,.fc-ob .ob-railhead{display:none}
+ .fc-ob .ob-rail select{display:block;font-weight:600}
+ .fc-ob .ob-trail{gap:4px}
+ .fc-ob .ob-tabs{justify-content:space-between;column-gap:6px}
+ .fc-ob .ob-tabs button{font-size:13px}
+ .fc-ob .ob-discussion textarea,.fc-ob .ob-rail select,.fc-ob .ob-note select{font-size:16px}
+}
+@container fcob (max-width:450px){
+ .fc-ob .ob-trail span{display:none}
+ .fc-ob .ob-tabs button{font-size:12px}
+ .fc-ob .ob-card{padding:16px}
+ .fc-ob .ob-hero h1{font-size:25px}
+ .fc-ob .ob-hero p{font-size:14px}
+ .fc-ob .ob-hero .ob-kicker{font-size:10px}
+ .fc-ob .ob-note select{width:100%}
+}

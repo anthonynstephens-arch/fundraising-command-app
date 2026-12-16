@@ -1,3 +1,6 @@
+import OnboardingProgress from '@/components/portal/OnboardingProgress'
+import {onboardingSummary} from '@/lib/onboarding/server'
+import {viewAsIdentity} from '@/lib/portal/view-as'
 import OverviewApprovalCard from '@/components/portal/OverviewApprovalCard'
 import OverviewOperations, {OverviewBrief} from '@/components/portal/OverviewOperations'
 import '@/components/portal/overview.css'
@@ -35,6 +38,15 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
       <OrdersExplorer rows={portalOrderRows(d)} trackingOnly/>
     </PortalShell>
   }
+  // Only use the organization and collection resolved by getPortalData.
+  // Onboarding is optional. A missing plan must not block the usual dashboard.
+  const summary = d.org.is_active && d.memberRole && !d.collectionOnly && d.campaign?.id && !await viewAsIdentity()
+    ? await onboardingSummary(d.organizationId).catch(()=>null)
+    : null
+  const onboarding = summary && (!summary.campaignId || d.campaigns.some((c:{id:string})=>c.id===summary.campaignId))
+    ? <OnboardingProgress summary={summary} organizationId={d.organizationId} campaignId={summary.campaignId||d.campaign.id}/>
+    : null
+
   let dmdOrders:Awaited<ReturnType<typeof getDmdPortalOrders>>=[]
   let dmdOrderError=false
   if(!d.collectionOnly&&isDmdOrganization(d.org)){
@@ -78,6 +90,7 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
     }
     const payoutRows=d.payouts.map((p:any)=>({date:new Date(p.created_at).toLocaleDateString(),status:p.status,gross:Number(p.gross_sales||0),contribution:Number(p.contribution_amount||0),payout:Number(p.payout_amount||0)}))
     return <PortalShell departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||""} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign} canReviewAccess={d.platform||d.memberRole==='owner'||d.memberRole==='admin'}>
+      {onboarding}
       <section className="agency-card closeout-hero"><span className="closeout-label">CAMPAIGN COMPLETE</span><h1>{d.campaign.name}</h1><p>Thank you for bringing your community together. Here is your campaign closeout at a glance.</p></section>
       <section className="agency-kpis closeout-kpis"><div><span>FUNDRAISING PROCEEDS</span><strong className="green">{money2(s.raised)}</strong><small>Current total, subject to adjustments</small></div><div><span>TOTAL ORDERS</span><strong>{d.orders.length}</strong><small>Campaign orders, including cancelled orders</small></div><div><span>PAYOUT REVIEW</span><strong>{remaining>0?`${remaining} day${remaining===1?'':'s'}`:'Review due'}</strong><small>{remaining>0?'Until the estimated payout date': 'The estimated payout date has arrived'}</small></div></section>
       <section className="agency-card closeout-note"><h2>Payout timeline</h2><p>The estimated payout date is <b>{payoutDate.toLocaleDateString('en-US',{timeZone:'America/Detroit',month:'long',day:'numeric',year:'numeric'})}</b>, 35 days after the campaign ends. This allows time for funds to be collected and for returns or chargebacks during the 30-day window to be accounted for. These adjustments can change the final amount.</p><p>This date is an estimate, not confirmation that a transfer has been sent. Check <Link href={'/portal/payouts?org='+encodeURIComponent(d.organizationId)+'&campaign='+encodeURIComponent(d.campaign.id)}>payout activity</Link> for the actual status.</p></section>
@@ -100,6 +113,7 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
       {label:'Average order value',value:money2(s.avg),detail:'View sales reporting',href:'/portal/reports',tone:'blue',icon:'▥'},
     ]
     return <PortalShell greetingName={firstName} departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||''} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign} canReviewAccess={d.platform||d.memberRole==='owner'||d.memberRole==='admin'}>
+      {onboarding}
       <OverviewBrief organizationId={d.organizationId} campaignId={d.campaign?.id||''} orders={d.orders.length} awaiting={s.awaiting} latestOrder={d.orders[0]?orderLabel(d.orders[0].shopify_order_number):undefined} canManage={!d.collectionOnly&&d.canEditCampaign}/>
       <section className="overview-cards" aria-label="Collection overview">
         {!d.collectionOnly&&d.canEditCampaign&&d.campaign&&<OverviewApprovalCard organizationId={d.organizationId} campaignId={d.campaign.id}/>}
@@ -124,9 +138,7 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
         <em>◉ Shopify data · last sync {d.lastWebhook?.created_at?new Date(d.lastWebhook.created_at).toLocaleString("en-US",{timeZone:"America/Detroit",timeZoneName:"short"}):"not yet received"}</em>
       </div>
     </section>} departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||""} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign} canReviewAccess={d.platform||d.memberRole==='owner'||d.memberRole==='admin'}>
-
-
-
+    {onboarding}
     {isDmdOrganization(d.org)&&<DmdOrdersOverview orders={dmdOrders} error={dmdOrderError}/>}
 
     <section className="agency-kpis">

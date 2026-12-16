@@ -6,7 +6,7 @@ import PrintStudio from '@/components/prints/PrintStudio'
 import type {PrintKind} from '@/lib/prints/spec'
 import Proof from '@/components/storefront/CustomerDesignProof'
 
-export default function Designer({slug,storeName,graphics,initialProduct,featuredProductIds}:{slug:string;storeName:string;graphics:any[];initialProduct:string;featuredProductIds:string[]}){
+export default function Designer({slug,storeName,graphics,initialProduct,featuredProductIds,approvedArtworkOnly}:{approvedArtworkOnly:boolean;slug:string;storeName:string;graphics:any[];initialProduct:string;featuredProductIds:string[]}){
   const designerName = isManakoaDesigner(slug) ? MANAKOA_DESIGNER_NAME : storeName + ' Designer'
   const [mode,setMode]=useState<'apparel'|PrintKind>(graphics.length&&initialProduct?'apparel':'sticker')
   const [opened,setOpened]=useState<Set<string>>(new Set())
@@ -14,7 +14,7 @@ export default function Designer({slug,storeName,graphics,initialProduct,feature
     setMode(next)
     setOpened(old=>new Set([...old,mode,next]))
   }
-  const backUrl=isManakoaDesigner(slug)?'/stores/play-manakoa/'+slug.replace('manakoa-',''):'/fundraisers/'+slug
+  const backUrl=slug==='macac'?'/stores/macac':isManakoaDesigner(slug)?'/stores/play-manakoa/'+slug.replace('manakoa-',''):'/fundraisers/'+slug
   const frame=useRef<HTMLIFrameElement>(null)
   const [target,setTarget]=useState<{url:string;nonce:string}|null>(null)
   const [error,setError]=useState('')
@@ -56,7 +56,7 @@ export default function Designer({slug,storeName,graphics,initialProduct,feature
     function send(data:any){frame.current?.contentWindow?.postMessage({...data,nonce:target!.nonce},STUDIO_ORIGIN)}
     async function receive(event:MessageEvent){
       if(event.origin!==STUDIO_ORIGIN||event.source!==frame.current?.contentWindow)return
-      if(event.data?.type==='fc:store-back'){location.assign('/fundraisers/'+slug);return}
+      if(event.data?.type==='fc:store-back'){location.assign(backUrl);return}
       if(event.data?.nonce!==target!.nonce)return
       if(event.data.type==='fc:graphics-request'){send({type:'fc:graphics',graphics,featuredProductIds,customerContext:context.current});return}
       if(event.data.type==='fc:customer-cards'){
@@ -96,10 +96,11 @@ export default function Designer({slug,storeName,graphics,initialProduct,feature
     }
     window.addEventListener('message',receive)
     return()=>window.removeEventListener('message',receive)
-  },[target,graphics,slug,featuredProductIds])
+  },[target,graphics,slug,featuredProductIds,backUrl])
   if(loading)return <main className="custom-apparel"><p role="status">Opening your store designer…</p></main>
   if(error)return <main className="custom-apparel"><h1>{designerName}</h1><p role="alert">{error}</p></main>
   if(review&&review.status!=='revision_requested')return <main className="custom-apparel"><h1>Your design review</h1><p>{review.proof.garment} · {review.proof.variant} · Quantity {review.quantity}</p><strong>{review.status.replaceAll('_',' ')}</strong>{review.revision_note&&<p>{review.revision_note}</p>}<Proof proof={review.proof}/></main>
+  if(approvedArtworkOnly&&!graphics.length)return <main className="custom-apparel"><h1>{designerName}</h1><p>There are no approved logos available right now.</p><a href={backUrl}>Back to store</a></main>
   const apparel=target&&initialProduct&&graphics.length>0?<iframe ref={frame} title={designerName} src={target.url} className="store-studio-frame" allow="clipboard-write"/>:<div className="custom-apparel"><p>The apparel designer is unavailable for this store.</p></div>
   if(review&&!review.proof.design?.printSpec)return <main className="store-studio">{apparel}</main>
   return <main className="store-studio studio-shell">
@@ -121,7 +122,7 @@ export default function Designer({slug,storeName,graphics,initialProduct,feature
       <div hidden={mode!=='apparel'} className="studio-apparel"><h1 className="store-studio-title">{designerName}</h1>{apparel}</div>
       {(['sticker','magnet'] as const).map(kind=>(mode===kind||opened.has(kind))&&<div hidden={mode!==kind} key={kind} className="studio-prints">
         <header><p>{designerName}</p><h1>{kind==='sticker'?'Sticker Designer':'Car Magnet Designer'}</h1></header>
-        <PrintStudio kind={kind} storeName={storeName} buyer={{slug,graphics,review,token:token.current}}/>
+        <PrintStudio kind={kind} storeName={storeName} buyer={{slug,graphics,review,token:token.current,approvedArtworkOnly}}/>
       </div>)}
     </div>
   </main>
