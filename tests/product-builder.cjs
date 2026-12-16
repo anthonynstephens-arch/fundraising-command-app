@@ -41,7 +41,7 @@ function dbQuery(table){let update,deleted=false;const filters={};const q={selec
 let graphicFilters=[],graphicUpdate=null,missingGraphic=false
 const db={from:dbQuery}
 let changedSku=false,priceWrite=null
-let placementsWritten=0
+let placementsWritten=0,writes=0,staleSnapshot=false,externalVariant=false,syncFailure=false
 const hatId='gid://shopify/Product/4'
 const hatVariant=n=>'gid://shopify/ProductVariant/4'+n
 const usd=amount=>({amount,currencyCode:'USD'})
@@ -59,6 +59,9 @@ async function gql(query,variables){
   }
   if(query.includes('ManakoaBlanks'))return {nodes:variables.ids.slice().reverse().map(id=>{
     const n=id.split('/').pop(),youth=n==='21',women=n==='31'
+    if(['41','42','43'].includes(n))return {id,product:{id:hatId,title:'Team Flex',vendor:'Nike',tags:['SanMar'],styleId:{value:'C400'}},
+      sku:'CAP-'+n[1],inventoryItem:{unitCost:n==='41'?hatCost:n==='42'?usd('8.64'):usd('7.50')},
+      selectedOptions:[{name:'Color',value:n==='43'?'White':'Black'},{name:'Size',value:n==='42'?'L':'M'}]}
     const product={id:'gid://shopify/Product/'+(youth?2:women?3:1),vendor:youth?'Gildan':'Nike',title:'Catalog Tee',
       supplier:{value:youth?'S&S Activewear':'Sanmar'},styleId:{value:youth?'11196':women?'DV7312':'DV7299'},
       styleName:youth?{value:'65000B'}:null,tags:['miniOrange']}
@@ -72,10 +75,21 @@ async function gql(query,variables){
   }
   if(query.includes('ManakoaPriceRecord')){
     assert.equal(variables.fields.length,1);assert.equal(variables.fields[0].key,'record')
+    if(variables.fields[0].compareDigest)assert.equal(variables.fields[0].compareDigest,existing.metafield.compareDigest)
     existing.metafield.value=variables.fields[0].value
+    existing.metafield.compareDigest='digest-'+(++writes)
+    existing.updatedAt='time-'+writes
     return {metafieldsSet:{userErrors:[]}}
   }
   if(query.includes('BuilderPermissions'))return {currentAppInstallation:{app:{title:'Connected test app',apiKey:'public-client-id'},accessScopes:grantedScopes.map(handle=>({handle}))}}
+  if(query.includes('MacacPublishedSizes')||query.includes('MacacExistingItem')){
+    assert.equal(variables.id,existing.id)
+    const nodes=JSON.parse(existing.metafield.value).pricing.map((p,i)=>({id:'gid://shopify/ProductVariant/'+(100+i),sku:externalVariant?'external':p.sku}))
+    const pageInfo={hasNextPage:false}
+    return {product:{updatedAt:staleSnapshot?'edited':existing.updatedAt,status:existing.status,metafield:existing.metafield,variants:{pageInfo,nodes},
+      media:{pageInfo,nodes:[{id:'proof',alt:existing.title+' — front'},{id:'extra',alt:'Product details'}]},
+      metafields:{pageInfo,nodes:[{id:'custom-id',key:'custom',namespace:'external',type:'single_line_text_field',value:'Keep me'}]}}}
+  }
   if(query.includes('BuilderDraft'))return {products:{nodes:existing?[existing]:[]}}
   if(query.includes('BuilderSavedVariants'))return {product:{options:[{name:'Color'},{name:'Size'}],variants:{pageInfo:{hasNextPage:false},nodes:JSON.parse(existing.metafield.value).pricing.map((p,i)=>({id:'gid://shopify/ProductVariant/'+(100+i),sku:p.sku,selectedOptions:[{name:'Color',value:'Black'},{name:'Size',value:i?'2XL':'S'}]}))}}}
   if(query.includes('BuilderCatalog'))return {collections:{nodes:[{id:collection,handle:'customizable-apparel'}]}}
@@ -103,11 +117,19 @@ async function gql(query,variables){
     existing.metafield.value=variables.metafields[0].value
     return {metafieldsSet:{userErrors:[]}}
   }
-  if(query.includes('BuilderProduct')){if(deniedWrite)throw new Error('Shopify GraphQL ACCESS_DENIED write_products access scope');savedInput=variables.input;existing={id:'gid://shopify/Product/100',handle:variables.input.handle||existing?.handle,status:existing?.status||'DRAFT',metafield:{value:variables.input.metafields[0].value}};return {productSet:{product:existing,userErrors:[]}}}
+  if(query.includes('BuilderProduct')){
+    if(deniedWrite)throw new Error('Shopify GraphQL ACCESS_DENIED write_products access scope')
+    if(variables.identifier.id)assert.equal(variables.identifier.id,existing.id)
+    savedInput=variables.input
+    existing={id:'gid://shopify/Product/100',handle:savedInput.handle||existing?.handle,status:existing?.status||'DRAFT',
+      title:savedInput.title,description:savedInput.descriptionHtml,updatedAt:'time-'+(++writes),
+      metafield:{value:savedInput.metafields[0].value,compareDigest:'digest-'+writes}}
+    return {productSet:{product:existing,userErrors:[]}}
+  }
   if(query.includes('BuilderMedia'))return {product:{media:{nodes:[{status:'READY'}]}}}
   if(query.includes('BuilderChannels'))return {publications:{nodes:[{id:'gid://shopify/Publication/4',name:'Online Store'}]}}
   if(query.includes('BuilderPublish'))return {publishablePublish:{userErrors:[]}}
-  if(query.includes('BuilderActivate')){if(variables.product.status==='ARCHIVED')archiveCalls++;existing.status=variables.product.status;return {productUpdate:{product:{id:existing.id,status:existing.status},userErrors:[]}}}
+  if(query.includes('BuilderActivate')){if(variables.product.status==='ARCHIVED')archiveCalls++;Object.assign(existing,variables.product,{updatedAt:'time-'+(++writes)});return {productUpdate:{product:{id:existing.id,status:existing.status},userErrors:[]}}}
   if(query.includes('BuilderAssignment'))return {product:{inCollection:false}}
   if(query.includes('BuilderAssign'))return {collectionAddProducts:{userErrors:[]}}
   throw new Error('Unexpected query: '+query)
@@ -127,7 +149,7 @@ const route=load('app/api/portal/product-builder/route.ts',{
   'next/server':{NextResponse:{json:(value,init)=>({value,status:init?.status||200})}},
   '@/lib/portal/authorize-campaign':{authorizeCampaignManagement:async id=>denied||denyFlag&&id==='flag'?{ok:false,status:403,error:'Denied'}:{ok:true,db,campaign:{id,organization_id:'org'},actorId:'manager',canRemoveProducts,canDeleteArtworkCollections:canRemoveProducts}},
   '@/lib/shopify/admin':{shopifyGraphQL:gql,stripShopifyGid:value=>value.split('/').pop(),clearShopifyAccessToken:()=>{clears++}},
-  '@/lib/shopify/sync-collection':{collectionGid:value=>value.startsWith('gid:')?value:'gid://shopify/Collection/'+value,syncCollection:async(id)=>{syncs++;syncedCampaigns.push(id)}},
+  '@/lib/shopify/sync-collection':{collectionGid:value=>value.startsWith('gid:')?value:'gid://shopify/Collection/'+value,syncCollection:async(id)=>{if(syncFailure)throw Error('sync failed');syncs++;syncedCampaigns.push(id)}},
   '@/lib/portal/product-builder':helpers,
   '@/lib/branding/product-builder':brands,
 })
@@ -334,8 +356,10 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
   assert.equal(savedInput.variants.length,2,'Only selected-color sizes are cloned')
   assert.equal(savedInput.variants[1].price,'28.00','Size upcharges must survive')
   assert.equal(savedInput.variants[0].inventoryItem.tracked,false,'Made-to-order stock must not consume blank inventory')
-  assert.equal(savedInput.vendor,'Detroit Decal & Apparel')
-  assert.equal(savedInput.variants[0].inventoryItem.cost,undefined)
+  assert.equal(savedInput.vendor,'Nike')
+  assert.equal(savedInput.variants[0].inventoryItem.cost,'18.26')
+  assert.equal(savedInput.variants[0].metafields.find(f=>f.key==='supplier_sku').value,'BLANK-1')
+  assert.ok(!savedInput.metafields[0].value.includes('18.26'),'The portal record must not expose wholesale costs')
   const record=JSON.parse(savedInput.metafields[0].value);assert.equal(record.design.artworkFiles[0],design.artworkFiles[0]);assert.equal(record.pricingVersion,3);assert.equal(record.baseMultiplier,1);assert.equal(record.pricing[0].base,15);assert.equal(record.pricing[0].donation,7.5);assert.equal(record.pricing[1].donation,8.25);assert.equal(record.pricing[1].sourceSku,'BLANK-2')
   assert.equal(helpers.builderContribution(record,'campaign',{sku:savedInput.variants[0].inventoryItem.sku,title:'Black / S',price:'25'}),7.5)
   assert.equal(helpers.builderContribution(record,'campaign',{sku:savedInput.variants[1].inventoryItem.sku,title:'Black / 2XL',price:'28'}),8.25)
@@ -351,8 +375,87 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
   const legacy={...record,pricingVersion:2,pricing:record.pricing.map(p=>({...p,base:p.customizerPrice*1.2}))};existing.metafield.value=JSON.stringify(legacy)
   assert.equal((await send({action:'publish'})).status,400,'Old pricing must be upgraded before publication')
   assert.equal((await send({action:'update-pricing',retailPrices:{'gid://shopify/ProductVariant/1':14,'gid://shopify/ProductVariant/2':28}})).status,400,'Saved prices cannot go below the new base')
-  const updated=await send({action:'update-pricing'});assert.equal(updated.status,200);assert.equal(updated.value.prices[0].base,15);assert.equal(updated.value.prices[0].donation,7.5);assert.equal(updated.value.prices[1].donation,8.25);assert.equal(savedInput.status,undefined,'Pricing updates preserve publication status');assert.equal(savedInput.files,undefined,'Pricing updates preserve artwork');assert.ok(savedInput.variants.every(v=>v.id),'Pricing updates keep Shopify variant identities')
-  assert.equal((await send({action:'publish'})).status,200);assert.equal(syncs,1);assert.equal(ruleUpdate,null,'Publishing must preserve per-variant proceeds rather than overwrite all sizes with one amount')
+  const updated=await send({action:'update-pricing'});assert.equal(updated.status,200);assert.equal(updated.value.prices[0].base,15);assert.equal(updated.value.prices[0].donation,7.5);assert.equal(updated.value.prices[1].donation,8.25);assert.equal(savedInput,previous,'Pricing updates never replace the product or its source metadata');assert.equal(existing.status,'DRAFT');assert.ok(priceWrite.every(v=>v.id),'Pricing updates keep Shopify variant identities')
+  assert.equal((await send({action:'publish'})).status,200);assert.equal(syncs,1);assert.equal(JSON.stringify(ruleUpdate),'{"is_active":true}','Re-enable the current sizes only, preserving per-variant proceeds')
+  {
+    const edit=(action,extra={})=>({action,productId:existing.id,updatedAt:existing.updatedAt,status:existing.status,revision:existing.metafield.compareDigest,...extra})
+    const list=async()=>route.GET({url:'https://www.fundraisercommand.com/api/portal/product-builder?organizationId=org&campaignId=campaign'})
+    const product=(await list()).value.products[0]
+    assert.equal(product.updatedAt,existing.updatedAt)
+    assert.equal(product.revision,existing.metafield.compareDigest)
+    assert.equal(product.liveStores.length,0,'An active Shopify product still requires a synced listing')
+    liveListings=[{campaign_id:'campaign',shopify_product_id:'100'}]
+    assert.equal((await list()).value.products[0].liveStores.join(','),'MACAC')
+    liveListings=[]
+    const before=writes
+    canRemoveProducts=false
+    for(const action of ['update-listing','return-to-draft','update-design','update-print']){
+      assert.equal((await send(edit(action))).status,403,'Managers cannot replace a listing or change its status')
+    }
+    canRemoveProducts=true
+    for(const stale of [{updatedAt:'older'},{revision:'older'},{status:'DRAFT'}]){
+      assert.equal((await send(edit('update-listing',stale))).status,409)
+      assert.equal((await send(edit('update-design',stale))).status,409)
+      assert.equal((await send(edit('return-to-draft',stale))).status,409)
+    }
+    assert.equal((await send(edit('update-listing',{productId:'other'}))).status,404)
+    assert.equal((await send(edit('update-listing',{description:'x'.repeat(4001)}))).status,400)
+    assert.equal((await send(edit('update-listing',{retailPrices:{[design.shopifyVariantId]:1}}))).status,400)
+    assert.equal((await send(edit('update-print',{spec:{kind:'magnet'}}))).status,400)
+    assert.equal((await send(edit('update-design'))).status,400,'Do not reuse a previous design')
+    const redesign={...design,designId:'DD-20261216-ABCD1234',proofImages:{front:'https://test.supabase.co/fresh.png'}}
+    const oldProof={...redesign,proofImages:design.proofImages,placements:{front:{...design.placements.front,objects:[{type:'image',left:45}]}}}
+    assert.match((await send(edit('update-design',{design:oldProof}))).value.error,/fresh proofs/)
+    const item=edit('update-design',{design:redesign,title:'MACAC staff tee'})
+    assert.equal((await send({...item,retailPrices:{}})).status,400)
+    assert.equal((await send({...item,collectionId:'55'})).status,400)
+    staleSnapshot=true;assert.equal((await send(item)).status,400);staleSnapshot=false
+    externalVariant=true;assert.equal((await send(item)).status,400);externalVariant=false
+    assert.equal(writes,before,'Validation failures should not write a Shopify product')
+    const changed=await send(item)
+    assert.equal(changed.status,200,changed.value.error)
+    assert.equal(changed.value.status,'ACTIVE')
+    assert.equal(existing.id,item.productId)
+    assert.equal(savedInput.status,undefined,'Do not reset an active product to draft while replacing artwork')
+    assert.equal(changed.value.record.previousDesignId,design.designId)
+    assert.equal(changed.value.record.design.proofImages.front,redesign.proofImages.front)
+    assert.equal(changed.value.record.createdAt,record.createdAt)
+    assert.equal(changed.value.record.createdBy,record.createdBy)
+    assert.equal(savedInput.variants[0].id,'gid://shopify/ProductVariant/100')
+    assert.equal(savedInput.variants[1].id,'gid://shopify/ProductVariant/101')
+    assert.equal(savedInput.files.length,2)
+    assert.equal(savedInput.files[0].originalSource,redesign.proofImages.front)
+    assert.equal(savedInput.files[1].id,'extra')
+    assert.equal(savedInput.metafields.at(-1).value,'Keep me')
+    assert.equal(savedInput.vendor,'Nike')
+    assert.equal(savedInput.variants[0].inventoryItem.cost,'18.26')
+    assert.equal((await send(item)).status,409,'A saved revision cannot be replayed')
+    const beforePricing=savedInput
+    const changeDetails=edit('update-listing',{title:'Conference tee',description:'A & B\n<Team>',retailPrices:{...base.retailPrices,[design.shopifyVariantId]:30}})
+    const revised=await send(changeDetails)
+    assert.equal(revised.status,200,revised.value.error)
+    assert.equal(revised.value.prices[0].donation,11.25)
+    assert.equal(existing.title,'Conference tee')
+    assert.equal(existing.descriptionHtml,'<p>A &amp; B<br>&lt;Team&gt;</p>')
+    assert.equal(savedInput,beforePricing,'Editing the listing must not recreate variants or overwrite the design')
+    assert.equal((await send(edit('return-to-draft'))).status,200)
+    assert.equal(existing.status,'DRAFT')
+    assert.equal(ruleUpdate.is_active,false)
+    const beforeDraft=syncs
+    const draftEdit=await send(edit('update-design',{design:{...design,designId:'DD-20261216-ABCD2234'}}))
+    assert.equal(draftEdit.status,200,draftEdit.value.error)
+    assert.equal(existing.status,'DRAFT')
+    assert.equal(syncs,beforeDraft,'No publishing or syncing from a draft edit')
+    assert.equal((await send({action:'publish'})).status,200)
+    assert.equal(ruleUpdate.is_active,true)
+    syncFailure=true
+    const retry=await send(edit('update-design',{design:redesign}))
+    assert.equal(retry.status,200)
+    assert.equal(retry.value.syncPending,true)
+    assert.equal((await send(edit('update-listing'))).value.syncPending,true)
+    syncFailure=false
+    console.log('PASS MACAC admin editing: full authorization, stale edits, drafts, live resync, preserved variants and metadata, title, description and price.')
+  }
   existing.metafield.value=JSON.stringify({...record,campaignId:'other'});assert.equal((await send({action:'publish'})).status,400,'Cross-campaign drafts must be rejected')
   existing=null;slug=brands.EMMETT_SLUG
   assert.equal((await send({action:'save',collectionId:'88'})).status,400)
@@ -575,6 +678,20 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
       assert.equal(savedInput.variants[0].optionValues[1].name,label)
       assert.equal(JSON.parse(existing.metafield.value).design.printSpec.finish,finish)
       assert.ok(savedInput.descriptionHtml.includes(label+' Sticker'))
+    }
+    {
+      const change={...input,productId:existing.id,status:existing.status,revision:existing.metafield.compareDigest,updatedAt:existing.updatedAt,action:'update-print',
+        spec:{kind:'sticker',width:3,height:3,finish:'clear',cut:'contour',border:'#ffffff',removeWhite:false},title:'New sticker',retailPrice:5}
+      assert.equal((await send({...change,spec})).status,400,'Do not replace a sticker with a magnet')
+      assert.equal((await send({...change,revision:'old'})).status,409)
+      assert.equal((await send({...change,retailPrice:0.50})).status,400)
+      const revised=await send(change)
+      assert.equal(revised.status,200,revised.value.error)
+      assert.equal(revised.value.record.design.printSpec.finish,'clear')
+      assert.equal(savedInput.variants[0].inventoryItem.cost,'1.50')
+      assert.equal(savedInput.variants[0].id,'gid://shopify/ProductVariant/100')
+      assert.equal(existing.status,'DRAFT')
+      assert.equal(existing.id,change.productId)
     }
     console.log('PASS print products: permission checks, server pricing, proofs, sticker tiers, magnet contour, draft, repricing and dual-store publication.')
   }

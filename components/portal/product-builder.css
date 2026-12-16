@@ -85,3 +85,29 @@
 .mb-customer-pricing [role=alert]{color:#9d2512}
 .mb-customer-pricing [role=status]{color:#126046;font-weight:650}
 @media(max-width:880px){.mb-pricing-grid{grid-template-columns:minmax(0,1fr);gap:18px}.mb-pricing-example{padding:15px}}
+
+.mb-macac-header,.mb-collection,.mb-edit-actions,.mb-edit-tools,.mb-save-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.mb-macac-header,.mb-collection{justify-content:space-between}
+.mb-macac-header{margin:0 0 24px}
+.mb-macac-header span{font-size:.8125rem;color:#375d85;font-weight:750;letter-spacing:.1em}
+.mb-macac-header h1{margin:.4rem 0 0;font-size:clamp(1.75rem,3vw,2.5rem);letter-spacing:-.035em}
+.mb-macac-header a{color:#16457e;font-weight:650;text-decoration:underline;text-underline-offset:4px}
+.mb-product-filter{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;margin-top:18px}
+.mb-edit-tools{margin:16px 0 24px;background:#f0f5fb;border:1px solid #cedceb;border-radius:10px;padding:16px;gap:18px}
+.mb-edit-tools span{color:#344f6c;flex:1 1 220px;font-size:.9375rem;line-height:1.55}
+.macac-builder[data-macac] .mb-collection{margin:0;padding:12px 0;border-bottom:1px solid #d4dfeb}
+.macac-builder[data-macac] .mb-fields textarea{font:inherit;font-weight:400;min-width:0;max-width:100%;width:100%;padding:12px;border:1px solid #a3b6cc;border-radius:6px;resize:vertical;background:white;color:#102449}
+.macac-builder[data-macac] .mb-save-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.macac-builder[data-macac] .mb-save-actions p{margin:0}
+.macac-builder[data-macac] .mb-steps li[aria-current]{color:#fff;background:#204b81}
+.macac-builder[data-macac] .mb-fields,.macac-builder[data-macac] .mb-proofs{min-width:0;overflow-wrap:anywhere}
+.macac-builder[data-macac] .mb-proofs figure:only-child{grid-column:1/-1}
+.macac-builder[data-macac] .mb-proofs a{display:inline-block;padding-block:10px;color:#204b81;text-decoration:underline}
+.macac-builder[data-macac] .mb-heading{align-items:center;flex-wrap:wrap}
+.macac-builder[data-macac] .mb-heading h2{margin:0}
+@media(max-width:650px){
+ .mb-product-filter{grid-template-columns:minmax(0,1fr)}
+ .mb-edit-actions,.mb-edit-actions button,.mb-edit-tools button{width:100%}
+ .macac-builder[data-macac] .mb-review{grid-template-columns:minmax(0,1fr)}
+ .macac-builder[data-macac] .mb-created{grid-template-columns:minmax(0,1fr)}
+}

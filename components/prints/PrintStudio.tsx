@@ -7,6 +7,7 @@ import {encode,openFile,sendJSON,uploadPrint,type Graphic} from './files'
 import './print-studio.css'
 
 type Portal={
+  editing?:{draftId:string;productId?:string;revision?:string;updatedAt?:string;status?:string;title:string;collectionId:string;record:any}
   organizationId:string;campaignId:string;collections:{shopify_collection_id:string;title:string}[]
   disabled:boolean;getBase:(spec:PrintSpec)=>number;onSaved:(data:any,title:string)=>void
 }
@@ -23,7 +24,10 @@ const sizes=[[6,4],[12,6],[18,12],[24,12]]
 export default function PrintStudio({kind,storeName,portal,buyer}:Props){
   const magnet=kind==='magnet',manakoa=storeName==='Play Manakoa'
   const paid=buyer?.review
-  const original:PrintSpec|undefined=paid?.proof.design.printSpec
+  const editing=portal?.editing
+  const original:PrintSpec|undefined=editing?.record.design.printSpec??paid?.proof.design.printSpec
+  const currentArtwork=editing?.record.design.artworkFiles?.[0]
+  const originalLogo=currentArtwork?{url:currentArtwork,name:'Saved artwork'}:null
   const [width,setWidth]=useState(String(original?.width??(magnet?12:3)))
   const [height,setHeight]=useState(String(original?.height??(magnet?6:3)))
   const [cut,setCut]=useState<PrintSpec['cut']>(original?.cut??(magnet?'rectangle':'contour'))
@@ -32,7 +36,7 @@ export default function PrintStudio({kind,storeName,portal,buyer}:Props){
   const [border,setBorder]=useState(original?.border??palette[0])
   const [removeWhite,setRemoveWhite]=useState(original?.removeWhite??false)
   const [graphics,setGraphics]=useState<Graphic[]>(buyer?.graphics??[])
-  const [logo,setLogo]=useState<Graphic|null>(paid?.proof.graphic??defaultLogo(buyer?.graphics))
+  const [logo,setLogo]=useState<Graphic|null>(originalLogo??paid?.proof.graphic??defaultLogo(buyer?.graphics))
   const [filter,setFilter]=useState('')
   const [galleryError,setGalleryError]=useState('')
   const [upload,setUpload]=useState<Graphic|null>(null)
@@ -44,10 +48,10 @@ export default function PrintStudio({kind,storeName,portal,buyer}:Props){
   const [quoteError,setQuoteError]=useState('')
   const [reload,setReload]=useState(0)
   const [quantity,setQuantity]=useState(String(paid?.quantity??1))
-  const [name,setName]=useState<string|null>(null)
-  const [selling,setSelling]=useState('')
+  const [name,setName]=useState<string|null>(editing?.title??null)
+  const [selling,setSelling]=useState(editing?String(editing.record.pricing[0].price):'')
   const [destination,setDestination]=useState('')
-  const [collection,setCollection]=useState('')
+  const [collection,setCollection]=useState(editing?.collectionId??'')
   const draft=useRef({key:'',id:''})
   const uploadInput=useRef<HTMLInputElement>(null),dialog=useRef<HTMLDialogElement>(null)
   const photo=magnet?'/print-car.webp':undefined
@@ -68,7 +72,7 @@ export default function PrintStudio({kind,storeName,portal,buyer}:Props){
   const ready=portal?!portal.disabled&&!invalidPrice&&title.trim()&&(manakoa?destination:collectionId):
     Number.isInteger(+quantity)&&+quantity>=1&&+quantity<=100
   const isPortal=!!portal,slug=buyer?.slug
-  const logos=[...(upload?[upload]:[]),...(paid?.proof.graphic&&!graphics.some(g=>g.url===paid.proof.graphic.url)?[paid.proof.graphic]:[]),...graphics] as Graphic[]
+  const logos=[...(originalLogo&&!graphics.some(g=>g.url===originalLogo.url)?[originalLogo]:[]),...(upload?[upload]:[]),...(paid?.proof.graphic&&!graphics.some(g=>g.url===paid.proof.graphic.url)?[paid.proof.graphic]:[]),...graphics] as Graphic[]
   const filtered=logos.filter(g=>g.name.toLowerCase().includes(filter.trim().toLowerCase()))
 
   useEffect(()=>{
@@ -131,6 +135,7 @@ export default function PrintStudio({kind,storeName,portal,buyer}:Props){
   }
   async function submit(){
     if(working||!shown||!logo||!spec||!ready||price===null)return
+    if(editing?.status==='ACTIVE'&&!window.confirm('Save the new artwork, options and price to the active product?'))return
     setWorking('Saving artwork…');setError('')
     try{
       const [artworkUrl,proofUrl]=await Promise.all([
@@ -141,9 +146,10 @@ export default function PrintStudio({kind,storeName,portal,buyer}:Props){
       if(portal){
         const key=JSON.stringify([renderKey,title,sellingPrice,collectionId,destination])
         if(draft.current.key!==key)draft.current={key,id:crypto.randomUUID()}
-        setWorking('Saving Shopify draft…')
-        const data=await sendJSON('/api/portal/product-builder',{...payload,action:'save-print',title:title.trim(),
-          draftId:draft.current.id,organizationId:portal.organizationId,campaignId:portal.campaignId,retailPrice:sellingPrice,
+        setWorking(editing?'Updating product…':'Saving Shopify draft…')
+        const data=await sendJSON('/api/portal/product-builder',{...payload,action:editing?'update-print':'save-print',title:title.trim(),
+          ...(editing?{productId:editing.productId,status:editing.status,revision:editing.revision,updatedAt:editing.updatedAt}:{}),
+          draftId:editing?.draftId??draft.current.id,organizationId:portal.organizationId,campaignId:portal.campaignId,retailPrice:sellingPrice,
           collectionId,storeDestination:manakoa?destination:undefined})
         portal.onSaved(data,title.trim())
         return
@@ -223,7 +229,7 @@ export default function PrintStudio({kind,storeName,portal,buyer}:Props){
             <label>Product name<input value={title} maxLength={150} onChange={e=>setName(e.target.value)}/></label>
             {manakoa?<label>Display in<select value={destination} onChange={e=>setDestination(e.target.value)}>
               <option value="">Choose a store</option><option value="volleyball">Manakoa Volleyball</option><option value="flag-football">Manakoa Flag Football</option><option value="both">Both stores</option>
-            </select></label>:<label>Store collection<select value={collectionId} onChange={e=>setCollection(e.target.value)}>
+            </select></label>:<label>Store collection<select disabled={!!editing} value={collectionId} onChange={e=>setCollection(e.target.value)}>
               {portal.collections.map(c=><option key={c.shopify_collection_id} value={c.shopify_collection_id}>{c.title||storeName}</option>)}
             </select></label>}
             <div className="ps-numbers">
@@ -243,9 +249,9 @@ export default function PrintStudio({kind,storeName,portal,buyer}:Props){
           {quoteError&&<p className="ps-error" role="alert">{quoteError} <button type="button" onClick={()=>setReload(n=>n+1)}>Retry</button></p>}
           {error&&<p className="ps-error" role="alert">{error}</p>}
           <button type="button" className="ps-primary" onClick={()=>void submit()} disabled={!shown||!ready||price===null||!!working}>
-            {working||(portal?'Save Shopify draft':paid?'Submit revised design':'Continue to checkout')}
+            {working||(editing?'Save print changes':portal?'Save Shopify draft':paid?'Submit revised design':'Continue to checkout')}
           </button>
-          {portal&&<p className="ps-hint">Review the saved proof before publishing it to your store.</p>}
+          {portal&&!editing&&<p className="ps-hint">Review the saved proof before publishing it to your store.</p>}
         </fieldset>
       </div>
     </div>

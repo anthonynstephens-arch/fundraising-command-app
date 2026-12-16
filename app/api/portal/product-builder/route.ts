@@ -15,7 +15,7 @@ import {STUDIO_ORIGIN,BUILDER_NAMESPACE,requireBuilderId,assetUrl,validateDesign
 export const dynamic='force-dynamic'
 export const maxDuration=120
 const fee=()=>Number(process.env.CUSTOMIZER_DECORATION_LOCATION_FEE||5)
-const queryDraft=`query BuilderDraft($query:String!,$after:String){ products(first:20,after:$after,query:$query,sortKey:CREATED_AT,reverse:true){pageInfo{hasNextPage endCursor} nodes{id title handle status featuredMedia{preview{image{url}}} metafield(namespace:"fundraiser_builder",key:"record"){value compareDigest}}}}`
+const queryDraft=`query BuilderDraft($query:String!,$after:String){ products(first:20,after:$after,query:$query,sortKey:CREATED_AT,reverse:true){pageInfo{hasNextPage endCursor} nodes{id title description updatedAt handle status featuredMedia{preview{image{url}}} metafield(namespace:"fundraiser_builder",key:"record"){value compareDigest}}}}`
 const setProduct=`mutation BuilderProduct($input:ProductSetInput!,$identifier:ProductSetIdentifiers!){productSet(input:$input,identifier:$identifier,synchronous:true){product{id handle status} userErrors{field message}}}`
 const updateProduct=`mutation BuilderActivate($product:ProductUpdateInput!){productUpdate(product:$product){product{id status} userErrors{field message}}}`
 const publishProduct=`mutation BuilderPublish($id:ID!,$input:[PublicationInput!]!){publishablePublish(id:$id,input:$input){userErrors{field message}}}`
@@ -92,13 +92,13 @@ async function clubCatalog(a:BuilderAccess) {
 
 async function liveListings(a:BuilderAccess,clubs:Club[],ids:string[]) {
   const rows:Listing[]=[]
-  if(!clubs.length)return rows
+  if(!clubs.length&&a.brand.slug!=='macac')return rows
   // Include a listing just once even when the product has many sizes.
   for(let i=0;i<ids.length;i+=40){
     const batch=ids.slice(i,i+40).map(id=>id.split('/').pop()!)
     for(let offset=0;;offset+=500){
       const {data,error}=await a.db.from('campaign_products').select('campaign_id,shopify_product_id')
-        .in('campaign_id',clubs.map(c=>c.id)).in('shopify_product_id',batch).eq('is_active',true)
+        .in('campaign_id',clubs.length?clubs.map(c=>c.id):[a.campaign.id]).in('shopify_product_id',batch).eq('is_active',true)
         .order('id').range(offset,offset+499)
       if(error)throw error
       rows.push(...(data||[]))
@@ -120,7 +120,7 @@ async function createdProducts(a:BuilderAccess){
       if(!['ACTIVE','DRAFT'].includes(p.status))continue
       const record=JSON.parse(p.metafield?.value||'{}')
       if(!managers.has(record.campaignId)||record.organizationId!==a.campaign.organization_id)continue
-      products.set(p.id,{id:p.id,title:p.title,handle:p.handle,status:p.status,record,revision:p.metafield.compareDigest,
+      products.set(p.id,{id:p.id,title:p.title,description:p.description,updatedAt:p.updatedAt,handle:p.handle,status:p.status,record,revision:p.metafield.compareDigest,
         image:record.placementUpdatedAt?record.previews[0].url:p.featuredMedia?.preview?.image?.url||record.design?.proofImages?.front,canRemove:managers.get(record.campaignId)})
     }
     const page=result.products.pageInfo
@@ -130,6 +130,10 @@ async function createdProducts(a:BuilderAccess){
   }while(after)
   const rows=await liveListings(a,clubs,[...products.keys()])
   return [...products.values()].map(p=>{
+    if(a.brand.slug==='macac'){
+      const listed=p.status==='ACTIVE' && rows.some(row=>String(row.shopify_product_id)===p.id.split('/').pop())
+      return {...p,assignedStores:['MACAC'],liveStores:listed?['MACAC']:[],canAdjust:true}
+    }
     if(!clubs.length)return {...p,assignedStores:[a.campaign.name||a.brand.name],liveStores:p.status==='ACTIVE'?[a.campaign.name||a.brand.name]:[],canAdjust:true}
     const {campaignIds,...assignment}=storeAssignment(p,p.record,clubs,rows)
     return {...p,...assignment,canAdjust:campaignIds.every(id=>managers.has(id))}
@@ -231,6 +235,63 @@ export async function GET(request:Request){
     return NextResponse.json({canRemoveProducts:a.canRemoveProducts===true,missingScopes,collections:collections||[],products,locationFee:fee()},{headers:{'Cache-Control':'no-store'}})
   }catch(e){console.error('Product builder read failed',e);return NextResponse.json({error:'Unable to load the product builder. Check Shopify product permissions and try again.'},{status:400})}
 }
+function productCopy(value:unknown) {
+  if(typeof value!=='string'||value.length>4000)throw Error('Use up to 4,000 characters for the description.')
+  return '<p>'+value.trim().replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replace(/\r?\n/g,'<br>')+'</p>'
+}
+
+// Only a verified MACAC administrator may replace the design of an existing item.
+// Match retained variants by their production SKU. Never trust posted Shopify IDs.
+async function replaceMacacItem(a:BuilderAccess, existing:any, body:any, input:any, record:any) {
+  const previous=existing.record
+  if(record.collectionId!==previous.collectionId || savedDestinations(previous).some((d:any)=>d.campaignId!==a.campaign.id))
+    throw Error('The collection changed. Reload this item before saving.')
+  const {product}=await shopifyGraphQL(`query MacacExistingItem($id:ID!){
+    product(id:$id){updatedAt status
+      metafield(namespace:"fundraiser_builder",key:"record"){compareDigest}
+      variants(first:250){pageInfo{hasNextPage} nodes{id sku}}
+      media(first:50){pageInfo{hasNextPage} nodes{id alt}}
+      metafields(first:75){pageInfo{hasNextPage} nodes{id namespace key type value}}
+    }
+  }`,{id:existing.id})
+  if(!product||product.updatedAt!==existing.updatedAt||product.status!==existing.status||product.metafield?.compareDigest!==body.revision)
+    throw Error('This item changed while you were editing. Reload Created products and try again.')
+  if(product.variants.pageInfo.hasNextPage||product.media.pageInfo.hasNextPage||product.metafields.pageInfo.hasNextPage)
+    throw Error('This item has additional Shopify data. It cannot be safely replaced here.')
+  const ids=new Map<string,string>(product.variants.nodes.map((v:any)=>[v.sku,v.id]))
+  if(!ids.size||ids.size!==product.variants.nodes.length||ids.size!==previous.pricing.length||previous.pricing.some((v:any)=>!v.sku||!ids.has(v.sku)))
+    throw Error('Shopify variants changed outside the designer. Refresh this product before updating.')
+  const updated={...previous,...record,createdAt:previous.createdAt,createdBy:previous.createdBy,
+    previousDesignId:previous.design.designId,updatedBy:a.actorId,updatedAt:new Date().toISOString()}
+  delete updated.placementUpdatedAt
+  delete updated.placementUpdatedBy
+  const serialized=JSON.stringify(updated)
+  if(serialized.length>500000)throw Error('These proofs exceed the saved product size limit. Try fewer colors.')
+  const variants=input.variants.map((v:any)=>{
+    const id=ids.get(v.inventoryItem.sku)
+    return id?{...v,id}:v
+  })
+  // Keep additional photos and non-builder product metadata when the list is replaced.
+  const extraFiles=product.media.nodes.filter((m:any)=>!/ — (front|back|leftSleeve|rightSleeve)$/.test(m.alt||'')&&
+    !(previous.design.printSpec&&m.alt?.startsWith(existing.title+' — '))).map((m:any)=>({id:m.id}))
+  const keep=product.metafields.nodes.filter((m:any)=>!input.metafields.some((field:any)=>field.namespace===m.namespace&&field.key===m.key))
+    .map((m:any)=>({id:m.id,value:m.value}))
+  const metafields=input.metafields.map((m:any)=>m.key==='record'?{...m,value:serialized}:m)
+  const changes={title:input.title,productOptions:input.productOptions,variants,
+    files:[...input.files,...extraFiles],metafields:[...metafields,...keep],
+    ...(body.description!==undefined?{descriptionHtml:productCopy(body.description)}:{}),
+    ...(!record.design.printSpec?{vendor:input.vendor}:{})}
+  const result=errors((await shopifyGraphQL(setProduct,{input:changes,identifier:{id:existing.id}})).productSet)
+  if(result?.product?.id!==existing.id)throw Error('Shopify could not confirm this update. Refresh Created products.')
+  revalidateTag('builder-proofs-'+a.campaign.organization_id,{expire:0})
+  let syncPending=false
+  if(existing.status==='ACTIVE'){
+    try{await syncCollection(a.campaign.id,record.collectionId,a.campaign.organization_id)}
+    catch{syncPending=true}
+  }
+  return NextResponse.json({ok:true,productId:existing.id,status:existing.status,record:updated,prices:updated.pricing,syncPending})
+}
+
 export async function POST(request:Request){
   try{
     if(request.headers.get('origin')!==new URL(request.url).origin)return NextResponse.json({error:'Invalid request origin.'},{status:403})
@@ -296,6 +357,31 @@ export async function POST(request:Request){
     const id=requireBuilderId(body.draftId)
     const handle=`${a.brand.slug}-${a.campaign.id}-${id}`
     const existing=await getDraft(handle,a.campaign.id)
+    const macac=a.brand.slug==='macac'
+    const replaceApparel=body.action==='update-design',replacePrint=body.action==='update-print'
+    const editListing=body.action==='update-listing'
+    const adminEdit=replaceApparel||replacePrint||editListing||body.action==='return-to-draft'
+    if(adminEdit){
+      if(!macac||a.canRemoveProducts!==true)return NextResponse.json({error:'Only a MACAC administrator can change this listing.'},{status:403})
+      if(!existing||existing.id!==body.productId||existing.record.organizationId!==body.organizationId||
+        existing.record.draftId!==id||!['DRAFT','ACTIVE'].includes(existing.status))
+        return NextResponse.json({error:'Choose a saved MACAC product.'},{status:404})
+      if(!body.revision||body.revision!==existing.metafield.compareDigest||body.status!==existing.status||
+        !body.updatedAt||body.updatedAt!==existing.updatedAt)
+        return NextResponse.json({error:'This product changed. Reload Created products and reopen it.'},{status:409})
+      if((replaceApparel&&existing.record.design?.printSpec)||(replacePrint&&(!body.spec?.kind||existing.record.design?.printSpec?.kind!==body.spec.kind)))
+        throw Error('Reopen the correct designer for this product.')
+      if(body.action==='return-to-draft'){
+        if(existing.status!=='ACTIVE')throw Error('This product is already a draft.')
+        const saved=errors((await shopifyGraphQL(updateProduct,{product:{id:existing.id,status:'DRAFT'}})).productUpdate)
+        if(saved.product?.status!=='DRAFT')throw Error('Shopify did not confirm the draft.')
+        revalidateTag('builder-proofs-'+body.organizationId,{expire:0})
+        const hidden=await a.db.from('campaign_products').update({is_active:false}).eq('campaign_id',a.campaign.id).eq('shopify_product_id',existing.id.split('/').pop())
+        return NextResponse.json({ok:true,status:'DRAFT',productId:existing.id,syncPending:!!hidden.error})
+      }
+      if(typeof body.title!=='string'||!body.title.trim()||body.title.trim().length>150)throw Error('Enter a product name of 1–150 characters.')
+      if(body.description!==undefined)productCopy(body.description)
+    }
     if(body.action==='remove-product'){
       if(!a.canRemoveProducts)return NextResponse.json({error:'Only store admins and owners can delete products.'},{status:403})
       if(!existing)return NextResponse.json({error:'Product was not found in this store.'},{status:404})
@@ -391,7 +477,7 @@ export async function POST(request:Request){
       }
       return NextResponse.json({ok:true,productId:existing.id,storeDestination:body.storeDestination})
     }
-    if(body.action==='update-pricing'){
+    if(body.action==='update-pricing'||editListing){
       if(!existing)throw new Error('Save this product before updating its pricing.')
       const record=existing.record
       const pricing=(record.pricing||[]).map((p:any)=>{
@@ -410,7 +496,7 @@ export async function POST(request:Request){
       })
       const updated={...record,pricingVersion:3,markupShare:0.75,baseMultiplier:1,pricing,updatedAt:new Date().toISOString(),updatedBy:a.actorId}
       const pricingRecord={namespace:BUILDER_NAMESPACE,key:'record',type:'json',value:JSON.stringify(updated)}
-      if(a.brand.slug==='play-manakoa'){
+      if(a.brand.slug==='play-manakoa'||macac){
         // A productSet containing only "record" can delete the other sourcing metafields.
         const saved=await shopifyGraphQL(`mutation ManakoaPrices($id:ID!,$variants:[ProductVariantsBulkInput!]!){
           productVariantsBulkUpdate(productId:$id,variants:$variants,allowPartialUpdates:false){
@@ -420,18 +506,30 @@ export async function POST(request:Request){
         const confirmed=errors(saved.productVariantsBulkUpdate)
         if(confirmed.productVariants?.length!==variants.length)throw Error('Shopify did not confirm every size price. Reload and retry.')
         try{
+          if(editListing&&(body.title.trim()!==existing.title||body.description!==undefined)){
+            const changed=errors((await shopifyGraphQL(updateProduct,{product:{id:existing.id,title:body.title.trim(),
+              ...(body.description!==undefined?{descriptionHtml:productCopy(body.description)}:{})}})).productUpdate)
+            if(changed.product?.id!==existing.id)throw Error('Shopify did not confirm the product details.')
+          }
           const stored=await shopifyGraphQL(`mutation ManakoaPriceRecord($fields:[MetafieldsSetInput!]!){
             metafieldsSet(metafields:$fields){userErrors{field message}}
-          }`,{fields:[{ownerId:existing.id,...pricingRecord}]})
+          }`,{fields:[{ownerId:existing.id,...pricingRecord,...(editListing?{compareDigest:body.revision}:{})}]})
           errors(stored.metafieldsSet)
         }catch{
+          if(editListing)throw Error('Shopify prices saved, but the listing update is incomplete. Reload Created products and check the details before retrying.')
           throw Error('Shopify prices saved. Retry the same prices to finish updating the fundraiser record.')
         }
       }else{
         errors((await shopifyGraphQL(setProduct,{identifier:{id:existing.id},input:{productOptions:current.product.options.map((o:any)=>({name:o.name,values:[...new Set(current.product.variants.nodes.map((v:any)=>v.selectedOptions.find((x:any)=>x.name===o.name)?.value))].map(name=>({name}))})),variants,metafields:[pricingRecord]}})).productSet)
       }
+      if(macac)revalidateTag('builder-proofs-'+body.organizationId,{expire:0})
       if(existing.status==='ACTIVE'){
-        for(const destination of savedDestinations(record))await syncCollection(destination.campaignId,destination.collectionId,body.organizationId)
+        try{
+          for(const destination of savedDestinations(record))await syncCollection(destination.campaignId,destination.collectionId,body.organizationId)
+        }catch(error){
+          if(!macac)throw error
+          return NextResponse.json({ok:true,productId:existing.id,prices:pricing,syncPending:true})
+        }
       }
       return NextResponse.json({ok:true,productId:existing.id,prices:pricing})
     }
@@ -466,10 +564,19 @@ export async function POST(request:Request){
         // Sync is retryable. If it fails, the UI retains the existing Shopify product.
         await syncCollection(destination.campaignId,destination.collectionId,body.organizationId)
       }
+      if(macac){
+        // Re-enable only the current variants, never obsolete sizes from an earlier design.
+        const current=await shopifyGraphQL('query MacacPublishedSizes($id:ID!){product(id:$id){variants(first:250){nodes{id}}}}',{id:existing.id})
+        const ids=current.product.variants.nodes.map((v:any)=>v.id.split('/').pop())
+        const active=await a.db.from('campaign_products').update({is_active:true}).eq('campaign_id',a.campaign.id)
+          .eq('shopify_product_id',existing.id.split('/').pop()).in('shopify_variant_id',ids)
+        if(active.error)throw Error('Product published. Choose Sync with storefront to finish updating availability.')
+        revalidateTag('builder-proofs-'+body.organizationId,{expire:0})
+      }
       return NextResponse.json({ok:true,productId:existing.id,status:'ACTIVE',url:a.brand.storefront})
     }
-    if(!['save','quote','garment-options','save-print'].includes(body.action))throw new Error('Invalid product action.')
-    if(body.action!=='save-print'&&body.design?.printSpec!==undefined)throw Error('Open the sticker or magnet designer to save this product.')
+    if(!replaceApparel&&!replacePrint&&!['save','quote','garment-options','save-print'].includes(body.action))throw new Error('Invalid product action.')
+    if(!replacePrint&&body.action!=='save-print'&&body.design?.printSpec!==undefined)throw Error('Open the sticker or magnet designer to save this product.')
     if(existing&&body.action==='save')return NextResponse.json({ok:true,productId:existing.id,status:existing.status,existing:true})
     const title=typeof body.title==='string'?body.title.trim():''
     if(body.action!=='garment-options'&&(!title||title.length>150))throw new Error('Enter a product name of 1–150 characters.')
@@ -487,7 +594,7 @@ export async function POST(request:Request){
       if(!target&&body.action!=='garment-options')throw new Error('Choose a collection assigned to this campaign.')
       if(target)collectionId=collectionGid(target.shopify_collection_id)
     }
-    if(body.action==='save-print'){
+    if(body.action==='save-print'||replacePrint){
       const spec=parsePrintSpec(body.spec)
       const label=printLabel(spec),size=printSize(spec),base=printBase(spec),material=printFinish(spec)
       const options=[{name:'Size',value:size},...(material?[{name:'Material',value:material}]:[])]
@@ -500,7 +607,7 @@ export async function POST(request:Request){
       const [proofUrl,artwork]=await Promise.all([checkPrintFile(body.proofUrl,'proof',a.campaign.organization_id),printArtwork(a,body.artworkUrl)])
       const design={designId:'FC-'+id,productTitle:label,printSpec:spec,artworkFiles:[artwork],proofImages:{front:proofUrl},
         printDimensions:{front:{widthIn:spec.width,heightIn:spec.height}}}
-      if(existing){
+      if(existing&&!replacePrint){
         const saved=existing.record
         if(saved.organizationId!==body.organizationId||saved.draftId!==id||!saved.design?.printSpec)
           throw Error('This draft ID is already in use. Start a new product.')
@@ -517,6 +624,7 @@ export async function POST(request:Request){
           inventoryItem:{sku,tracked:false,requiresShipping:true,cost:base.toFixed(2)}}],
         files:[{originalSource:proofUrl,contentType:'IMAGE',alt:`${title} — ${material?material+' ':''}${label}, ${size}, ${cut}`}],
         metafields:[{namespace:BUILDER_NAMESPACE,key:'record',type:'json',value:JSON.stringify(record)}]}
+      if(replacePrint)return await replaceMacacItem(a,existing,body,input,record)
       const result=errors((await shopifyGraphQL(setProduct,{input,identifier:{handle}})).productSet)
       if(!result.product)throw Error('Shopify did not return a product. Retry with the same draft.')
       return NextResponse.json({ok:true,productId:result.product.id,status:result.product.status,record,prices:record.pricing})
@@ -582,14 +690,28 @@ export async function POST(request:Request){
     const retailPrices=body.retailPrices||{}
     if(typeof retailPrices!=='object'||Array.isArray(retailPrices))throw new Error('Invalid selling prices.')
     const pricing=[...variants].sort((a:any,b:any)=>apparelSizeRank(getSize(a))-apparelSizeRank(getSize(b))).map((v:any)=>{
-      if(body.action==='save'&&!Object.prototype.hasOwnProperty.call(retailPrices,v.id))throw new Error('Set a selling price for every size before saving.')
+      if((replaceApparel||body.action==='save')&&!Object.prototype.hasOwnProperty.call(retailPrices,v.id))throw new Error('Set a selling price for every size before saving.')
       return {sourceVariantId:v.id,title:v.selectedOptions.map((o:any)=>o.value).join(' / '),sku:`${a.brand.skuPrefix}-${id.slice(0,8)}-${v.id.split('/').pop()}`,sourceSku:v.sku||null,sourceProductId:v.sourceProductId||source.id,...apparelPrice(v,hats.has(v.sourceProductId||source.id),counts,retailPrices[v.id],fee())}
     })
     if(body.action==='quote')return NextResponse.json({prices:pricing,baseMultiplier:MACAC_BASE_MULTIPLIER})
+    if(replaceApparel){
+      const prior=existing.record.design
+      const unchangedProof=Object.keys(design.proofImages).some(side=>
+        design.proofImages[side]===prior.proofImages?.[side] && (
+          design.shopifyProductId!==prior.shopifyProductId || design.garmentColor!==prior.garmentColor ||
+          JSON.stringify(design.placements[side])!==JSON.stringify(prior.placements?.[side])
+        ))
+      if(!design.designId||prior.designId===design.designId||unchangedProof)
+        throw Error('Review the revised artwork in Design Studio to generate fresh proofs.')
+    }
+    if(macac&&body.garments){
+      design.garments=body.garments.map((g:any)=>({fit:g.fit,productId:g.productId,colors:g.colors,
+        title:design.garments?.find((row:any)=>row.productId===g.productId)?.title||g.fit}))
+    }
     const previews=body.garments ? checkedGarmentProofs(design,variants) : []
     const record={previews,campaignId:a.campaign.id,organizationId:body.organizationId,draftId:id,collectionId,destinations,storeDestination:selection,pricingVersion:3,markupShare:0.75,baseMultiplier:MACAC_BASE_MULTIPLIER,locationFee:fee(),pricing,design,createdBy:a.actorId,createdAt:new Date().toISOString()}
     const pricingByVariant=new Map(pricing.map((row:any)=>[row.sourceVariantId,row] as const))
-    const sourcing=a.brand.slug==='play-manakoa'?await loadManakoaBlanks(pricing,source.id):null
+    const sourcing=macac||a.brand.slug==='play-manakoa'?await loadManakoaBlanks(pricing,source.id):null
     const input={title,handle,status:'DRAFT',vendor:sourcing?.vendor??'Detroit Decal & Apparel',tags:[`fc-${a.brand.slug}-builder`,`fc-builder-${a.campaign.id}`],descriptionHtml:`<p>Made to order for ${a.brand.name}.</p>`,
       productOptions:options.map((o:any)=>({name:o.name,values:[...new Set<string>(variants.map((v:any)=>v.selectedOptions.find((s:any)=>s.name===o.name)?.value))].sort((a,b)=>/^size$/i.test(o.name)?apparelSizeRank(a)-apparelSizeRank(b):0).map(name=>({name}))})),
       variants:variants.map((v:any)=>{
@@ -604,6 +726,8 @@ export async function POST(request:Request){
       }),
       files:Object.entries(design.proofImages).map(([placement,url])=>({originalSource:url,contentType:'IMAGE',alt:`${title} — ${placement}`})),
       metafields:[{namespace:BUILDER_NAMESPACE,key:'record',type:'json',value:JSON.stringify(record)},...(sourcing?.metafields??[])]}
+    if(replaceApparel)return await replaceMacacItem(a,existing,body,input,record)
+    if(macac&&body.description?.trim())input.descriptionHtml=productCopy(body.description)
     const result=errors((await shopifyGraphQL(setProduct,{input,identifier:{handle}})).productSet)
     if(!result.product)throw new Error('Shopify did not return a product. Retry with the same draft.')
     return NextResponse.json({ok:true,productId:result.product.id,status:result.product.status})
