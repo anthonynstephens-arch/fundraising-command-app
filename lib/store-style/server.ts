@@ -169,21 +169,29 @@ export async function publicStyle(page:StorePage):Promise<{style:StoreStyle;imag
     const db=createAdminClient()
     const home=page==='home'
     const org=page==='macac'?'macac':'play-manakoa'
-    const {data,error}=home
-      ?await db.from('organization_store_styles')
+    let scope:Scope
+    let publication:unknown
+    if(home){
+      const {data,error}=await db.from('organization_store_styles')
         .select('published,organization_id,organizations!inner(slug)')
         .eq('organizations.slug',org).eq('organizations.is_active',true).not('published','is',null).maybeSingle()
-      :await db.from('store_styles')
+      if(error)throw error
+      if(!data)return fallback
+      scope={org:data.organization_id,campaign:'home'}
+      publication=data.published
+    }else{
+      const {data,error}=await db.from('store_styles')
         .select('published,organization_id,campaign_id,campaigns!inner(organization_id),organizations!inner(slug)')
         .eq('organizations.slug',org).eq('organizations.is_active',true)
         .eq('campaigns.slug',page==='macac'?'macac':'manakoa-'+page).not('published','is',null).maybeSingle()
-    if(error)throw error
-    if(!data)return fallback
-    if(!home){
+      if(error)throw error
+      if(!data)return fallback
       const campaign=Array.isArray(data.campaigns)?data.campaigns[0]:data.campaigns
       if(campaign?.organization_id!==data.organization_id)return fallback
+      scope={org:data.organization_id,campaign:data.campaign_id}
+      publication=data.published
     }
-    const style=validateStyle(data.published)
+    const style=validateStyle(publication)
     // Keep disabled sections in the editor, but never distribute a download
     // credential for a photo that appears only in a hidden section.
     const hidden=new Set(style.hidden)
@@ -193,7 +201,6 @@ export async function publicStyle(page:StorePage):Promise<{style:StoreStyle;imag
     for(const banner of style.banners)if(hidden.has(banner.id))banner.image=''
     if(!home){style.volleyballImage='';style.footballImage=''}
     else style.tiles=[]
-    const scope={org:data.organization_id,campaign:home?'home':data.campaign_id}
     return {style,images:await signImages(db,scope,assetIds(style))}
   }catch{
     console.warn('Using the original storefront design. Published settings are temporarily unavailable.')
