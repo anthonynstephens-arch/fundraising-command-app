@@ -24,7 +24,7 @@ export async function GET(request: Request) {
   }
 
   await retryDesignOrders().catch(error=>console.error('Design review reconciliation failed',error))
-  let orderSync: {synced?: number; error?: string}
+  let orderSync: { synced?: number; updated?: number; error?: string }
   try { orderSync = await syncOrderStatuses() } catch (error) {
     console.error('Shopify order status reconciliation failed', error)
     orderSync = {error: 'Order status reconciliation failed'}

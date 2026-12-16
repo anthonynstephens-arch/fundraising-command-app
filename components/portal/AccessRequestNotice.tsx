@@ -1,20 +1,25 @@
 'use client'
 import {useEffect,useState} from 'react'
 import Link from 'next/link'
+import {createPortalPoll} from '@/lib/portal/polling'
 import './access-center.css'
 
-export function useAccessRequestCount(organizationId:string,initial:number|null=null){
- const [count,setCount]=useState<number|null>(initial)
- useEffect(()=>{setCount(initial)},[initial,organizationId])
+const watchRequests=createPortalPoll('/api/access-requests','access-requests-updated',30000,data=>{
+ if(!Number.isSafeInteger(data?.pending)||data.pending<0)throw Error()
+ return data.pending as number
+})
+export function useAccessRequestCount(organizationId:string,initial:number|null=null,enabled=true){
+ const [state,setState]=useState({organizationId,initial,count:initial})
  useEffect(()=>{
-  let live=true
-  async function check(){try{const response=await fetch('/api/access-requests?organizationId='+encodeURIComponent(organizationId),{cache:'no-store'});if(response.ok){const data=await response.json();if(live)setCount(data.pending)}else if(live&&(response.status===401||response.status===403))setCount(null)}catch{/* Keep the last known count on a temporary connection failure. */}}
-  void check()
-  const timer=setInterval(()=>{if(document.visibilityState==='visible')void check()},30000)
-  window.addEventListener('access-requests-updated',check);window.addEventListener('focus',check)
-  return ()=>{live=false;clearInterval(timer);window.removeEventListener('access-requests-updated',check);window.removeEventListener('focus',check)}
- },[organizationId])
- return count
+  setState({organizationId,initial,count:initial})
+  if(!enabled)return
+  return watchRequests(organizationId,update=>{
+   if('value' in update)setState({organizationId,initial,count:update.value})
+   else if(update.error==='denied')setState({organizationId,initial,count:null})
+  },initial!==null)
+ },[organizationId,initial,enabled])
+ if(!enabled)return null
+ return state.organizationId===organizationId&&state.initial===initial?state.count:initial
 }
 export function RequestBadge({count}:{count:number}){return count>0?<span className="access-request-badge" aria-label={count+' pending access requests'}><span aria-hidden="true" className="access-request-dot"/>{count}</span>:null}
 export default function AccessRequestNotice({organizationId,href}:{organizationId:string;href:string}){

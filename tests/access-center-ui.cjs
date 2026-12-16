@@ -1,16 +1,28 @@
 process.env.NODE_ENV='test'
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),swc=require('next/dist/build/swc'),{JSDOM}=require('jsdom')
-const dom=new JSDOM('<div id="app"></div>',{url:'https://www.fundraisercommand.com/portal/members?org=department&campaign=collection&tab=requests'})
+const dom=new JSDOM('<div id="app"></div>',{pretendToBeVisual:true,url:'https://www.fundraisercommand.com/portal/members?org=department&campaign=collection&tab=requests'})
 Object.assign(global,{window:dom.window,document:dom.window.document,HTMLElement:dom.window.HTMLElement,IS_REACT_ACT_ENVIRONMENT:true})
 const React=require('react'),{act}=React,{createRoot}=require('react-dom/client')
-let pending=2,refreshes=0,reject=false,networkFail=false,saves=[];const timers=[]
+let requestReads=0,inboxReads=0,unread=3,pending=2,refreshes=0,reject=false,networkFail=false,saves=[];const timers=[]
 const choices=['Full Admin','Financials','Orders','Products & Artwork','Marketing','Reports','Users & Access']
 async function fetchMock(url,options){
+ if(url.startsWith('/api/portal/notifications?')){
+  inboxReads++
+  return {ok:true,status:200,json:async()=>({events:[],unread})}
+ }
+ if(url==='/api/portal/preferences'){
+  assert.equal(JSON.parse(options.body).markNotificationsRead,true)
+  unread=0
+  return {ok:true}
+ }
+ if(url.startsWith('/api/access-requests?organizationId='))requestReads++
  if(url.startsWith('/api/access-requests?slug='))return {ok:true,json:async()=>({enabled:true,permissions:url.endsWith('=macac')?choices:undefined})}
  if(options?.method==='POST'){saves.push(JSON.parse(options.body));return {ok:true,json:async()=>({ok:true})}}
  if(options?.method==='PATCH'){if(networkFail)throw Error('Connection interrupted');saves.push(JSON.parse(options.body));return {ok:!reject,status:reject?409:200,json:async()=>reject?{error:'Already reviewed. Refresh to see the decision.'}:{ok:true}}}return {ok:true,status:200,json:async()=>({pending})}}
-function load(file,mocks={}){const exports={};vm.runInNewContext(swc.transformSync(fs.readFileSync(file,'utf8'),{filename:file,jsc:{parser:{syntax:'typescript',tsx:true},target:'es2022',transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}}).code,{exports,require:n=>n.endsWith('.css')?{}:mocks[n]?{...mocks[n],__esModule:true}:require(n),fetch:fetchMock,window,document,FormData:dom.window.FormData,Event:dom.window.Event,URL,setInterval:fn=>{timers.push(fn);return timers.length},clearInterval(){},Date,Error});return exports}
-const common={'next/navigation':{useRouter:()=>({refresh:()=>refreshes++})},'next/link':{default:({children,...props})=>React.createElement('a',props,children)}}
+function load(file,mocks={}){const exports={};vm.runInNewContext(swc.transformSync(fs.readFileSync(file,'utf8'),{filename:file,jsc:{parser:{syntax:'typescript',tsx:true},target:'es2022',transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}}).code,{exports,require:n=>n.endsWith('.css')?{}:mocks[n]?{...mocks[n],__esModule:true}:require(n),fetch:fetchMock,window,document,AbortController,CustomEvent:dom.window.CustomEvent,FormData:dom.window.FormData,Event:dom.window.Event,URL,setInterval:fn=>{timers.push(fn);return timers.length},clearInterval(){},Date,Error});return exports}
+const polling=load('lib/portal/polling.ts')
+const common={'@/lib/portal/polling':polling,'next/navigation':{useRouter:()=>({refresh:()=>refreshes++})},'next/link':{default:({children,...props})=>React.createElement('a',props,children)}}
+const Bell=load('components/portal/NotificationInbox.tsx',{...common,'@/components/public/useDialogAccessibility':{useDialogAccessibility:()=>null}}).default
 const notice=load('components/portal/AccessRequestNotice.tsx',common)
 const Tabs=load('components/portal/AccessCenterTabs.tsx',{...common,'./AccessRequestNotice':notice}).default
 const RequestForm=load('components/AccessRequestForm.tsx',{'@/components/legal/LegalLinks':{LegalNotice:()=>null}}).default
@@ -21,12 +33,29 @@ const root=createRoot(document.getElementById('app'))
 const all=selector=>[...document.querySelectorAll(selector)],byText=(selector,text)=>all(selector).find(el=>el.textContent===text)
 ;(async()=>{
  await act(async()=>root.render(React.createElement(Tabs,{organizationId:'department',pending:2,canTrack:true,initialTab:'requests'},['Visitors','Users','Control','Requests'].map(text=>React.createElement('div',{key:text},text)))))
+ assert.equal(requestReads,0,'The access center already has the server count')
  assert.equal(all('[role=tab]').length,4);assert.equal(all('[role=tabpanel]').filter(el=>!el.hidden)[0].textContent,'Requests');assert.ok(byText('[role=tab]','↗Access requests2'))
  await act(async()=>byText('[role=tab]','◎Visitor tracking').click());assert.equal(all('[role=tabpanel]').filter(el=>!el.hidden)[0].textContent,'Visitors');assert.ok(window.location.search.includes('campaign=collection'));assert.ok(window.location.search.includes('tab=visitors'))
  await act(async()=>byText('[role=tab]','◎Visitor tracking').dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true})));assert.equal(all('[role=tabpanel]').filter(el=>!el.hidden)[0].textContent,'Users');assert.equal(document.activeElement.id,'access-tab-users')
  pending=3;await act(async()=>window.dispatchEvent(new dom.window.Event('access-requests-updated')));assert.ok(document.querySelector('.access-request-badge').textContent==='3');assert.ok(refreshes>0)
  await act(async()=>root.render(React.createElement(notice.default,{organizationId:'department',href:'/portal/members?org=department&tab=requests'})));assert.ok(document.querySelector('.access-overview-notice').textContent.includes('3 people'));assert.ok(document.querySelector('a').href.endsWith('tab=requests'))
  pending=0;await act(async()=>window.dispatchEvent(new dom.window.Event('access-requests-updated')));assert.equal(document.querySelector('.access-overview-notice'),null)
+ assert.equal(requestReads,3)
+ await act(async()=>root.render(React.createElement(Tabs,{organizationId:'other',pending:2,canTrack:false},['Visitors','Users','Control','Requests'])))
+ await act(async()=>window.dispatchEvent(new dom.window.Event('access-requests-updated')))
+ assert.equal(requestReads,3,'Non-reviewers should never poll for pending requests')
+ const bells=org=>React.createElement(React.Fragment,null,
+  React.createElement(Bell,{organizationId:org}),React.createElement(Bell,{organizationId:org}))
+ await act(async()=>root.render(bells('department')))
+ assert.equal(inboxReads,1,'Desktop and mobile share a single notification read')
+ assert.equal(all('[aria-label="Notifications, 3 unread"]').length,2)
+ await act(async()=>all('.fc-notification-bell')[0].click())
+ await act(async()=>byText('button','Mark all read').click())
+ assert.equal(inboxReads,2)
+ assert.equal(all('.fc-notification-bell b').length,0)
+ await act(async()=>root.render(bells('other')))
+ assert.equal(inboxReads,3)
+ assert.equal(document.querySelector('.fc-inbox'),null)
  for(const organizationSlug of ['other','macac']){
   await act(async()=>root.render(React.createElement(RequestForm,{organizationSlug,key:organizationSlug})))
   await act(async()=>byText('button','Request access').click())
