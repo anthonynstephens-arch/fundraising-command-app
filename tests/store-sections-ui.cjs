@@ -165,8 +165,10 @@ async function testArtworkCollections(){
   assert.equal(document.querySelector('nav[aria-label="Shop by section"]'),null)
   assert.deepEqual(titles(),['Polo','Tee','Hoodie','Conference cap'])
   await showMacac(null)
-  assert.equal(document.querySelectorAll('.macac-card').length,5)
-  console.log('PASS: MACAC store link, section jumps, unassigned catalog, filters and preview grid.')
+  assert.equal(document.querySelectorAll('.macac-card').length,0)
+  assert.equal(document.querySelector('.macac-feature,.macac-bag,.macac-filters'),null)
+  assert.match(document.querySelector('#macac-collection').textContent,/Collection coming soon/)
+  console.log('PASS: MACAC store link, section jumps, unassigned catalog, filters and an empty prelaunch collection.')
   const Builder=load('components/portal/MacacProductBuilder.tsx').default
   const exampleRecord={campaignId:'flag',draftId:'draft',pricing:[{sourceVariantId:'v1',base:10,price:20}],pricingVersion:3,
     design:{shopifyProductId:'source',shopifyVariantId:'v1',garmentColor:'Black',proofImages:{front:'old'}}}
