@@ -9,12 +9,12 @@ import type { StoreProduct } from '@/lib/public/storefront'
 import { type Campaign, useCampaignCart, CartDrawer, findVariant, selectedColorImage, garmentChoices, selectGarmentOption, campaignIsOpen, money } from './BaseStorefront'
 
 type Item = { product: StoreProduct; name: string; category: string; color: string }
-const imageFor = (item: Item) => item.product.images[0]?.url || item.product.variants.find(v=>v.image?.url)?.image?.url || '/brand/macac/logo-white.png'
+const imageFor = (item: Item) => item.product.images?.[0]?.url || item.product.variants?.find(v=>v.image?.url)?.image?.url || '/brand/macac/logo-white.png'
 function catalogItem(product: StoreProduct): Item {
   const title = product.title
   const category = /bottle|tumbler|mug|drinkware/i.test(title) ? 'Drinkware'
     : /\b(cap|hat|bag|tote|beanie|lanyard|backpack)\b/i.test(title) ? 'Accessories' : 'Apparel'
-  const colors = product.options.find(o=>/^colou?r$/i.test(o.name))?.values
+  const colors = product.options?.find(o=>/^colou?r$/i.test(o.name))?.values
   return {product, name:title, category, color:colors?.length===1 ? colors[0] : ''}
 }
 const draft: Campaign = { id:'macac-preview', slug:'macac', name:'MACAC', description:null, status:'draft', starts_at:null, ends_at:null, storefront_eyebrow:null, storefront_supporting_text:null, storefront_header_message:null, goalAmount:0, organization_id:'', organization:{name:'MACAC',slug:'macac',logoUrl:null}, stats:{netRaised:0,progress:0},products:[],shopifyConnected:false }
