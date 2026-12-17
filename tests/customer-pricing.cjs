@@ -41,6 +41,7 @@ const productId=gid('Product',1),variantId=gid('ProductVariant',11),other=gid('P
 const hatId=gid('Product',3),hatVariant=gid('ProductVariant',31),unpricedHat=gid('ProductVariant',32)
 let rule=percent,authorized=true,stale=false
 const rows=[],drafts=[],updates=[],items=[],settings=[],uploads=[]
+let savedOrder=null
 const db={
  from(table){
    const filters={}
@@ -54,7 +55,10 @@ const db={
        return {data:filters.url?uploads.find(g=>g.url===filters.url):[graphic]}
      }
      if(table==='shopify_stores')return {data:{id:'store'}}
-     if(table==='orders')return {data:{id:'order'}}
+     if(table==='orders'){
+        if(op==='upsert'){savedOrder={...body,id:'order'};return {data:savedOrder}}
+        return {data:savedOrder && String(savedOrder.shopify_order_id)===String(filters.shopify_order_id)?savedOrder:null}
+      }
      if(table==='customer_design_reviews'){
        if(op==='insert')rows.push(...[body].flat())
        if(op==='update')updates.push(body)
