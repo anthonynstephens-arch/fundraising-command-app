@@ -72,7 +72,7 @@ export const defaultStyle = {
   cardAction:'Explore piece', tiles:[] as Tile[],
   featureLabel:'FOR THE DAYS THAT TAKE YOU PLACES.', featureTitle:'From campus visits', featureAccent:'to conference days.',
   featureText:'An everyday essential for campus visits, college fairs, and connecting with colleagues.',
-  featureCta:'Discover the bottle', featureProduct:'bottle',featureImage:'',featureAlt:'Navy MACAC insulated bottle',
+  featureCta:'Shop the collection', featureProduct:'',featureImage:'',featureAlt:'',
   featureSide:'left' as 'left'|'right',
   footerText:'Michigan Association for\nCollege Admission Counseling',
   supportLabel:'Order support', supportEmail:'info@detroitdecalandapparel.com',
@@ -172,6 +172,12 @@ export function validateStyle(input:unknown):StoreStyle{
   // Version 1 publications and rollback snapshots predate custom type and club cards.
   if(Object.hasOwn(extraFields,k)&&!Object.hasOwn(raw,k))continue
   ;(s as unknown as Record<string,unknown>)[k]=field(k,raw[k])
+ }
+ // Retire the original MACAC sample spotlight in earlier saved designs.
+ if(s.featureProduct==='bottle'){
+  s.featureProduct=''
+  if(s.featureCta==='Discover the bottle')s.featureCta='Shop the collection'
+  if(s.featureAlt==='Navy MACAC insulated bottle')s.featureAlt=''
  }
  check(Array.isArray(raw.banners)&&raw.banners.length<=4,'Choose up to four custom banners.')
  const ids=new Set(defaultStyle.order)

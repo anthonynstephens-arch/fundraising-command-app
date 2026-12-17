@@ -8,15 +8,15 @@ import { storeGroups, type StoreLayout } from '@/lib/public/store-sections'
 import type { StoreProduct } from '@/lib/public/storefront'
 import { type Campaign, useCampaignCart, CartDrawer, findVariant, selectedColorImage, garmentChoices, selectGarmentOption, campaignIsOpen, money } from './BaseStorefront'
 
-const collection = [
-  { key: 'polo', name: 'The signature polo', category: 'Apparel', color: 'Navy', description: 'A clean, professional staple. The navy polo pairs a classic silhouette with the MACAC mark at the chest.' },
-  { key: 'quarter-zip', name: 'The everyday quarter-zip', category: 'Apparel', color: 'White', description: 'A fresh layer for the office, the conference, and everywhere in between. Finished with the MACAC mark in navy.' },
-  { key: 'crewneck', name: 'The community crewneck', category: 'Apparel', color: 'Heather gray', description: 'An easygoing essential with a bold MACAC graphic. A little more comfort, with the same sense of community.' },
-  { key: 'cap', name: 'The classic cap', category: 'Accessories', color: 'Navy', description: 'The finishing touch. A navy cap with the MACAC mark in crisp white.' },
-  { key: 'bottle', name: 'The daily bottle', category: 'Drinkware', color: 'Navy', description: 'Bring MACAC along for the day. A navy insulated bottle with a carry handle and a clean white mark.' },
-]
-type Item = typeof collection[number] & { product?: StoreProduct }
-const imageFor = (item: Item) => item.product?.images[0]?.url || `/brand/macac/${item.key}.webp`
+type Item = { product: StoreProduct; name: string; category: string; color: string }
+const imageFor = (item: Item) => item.product.images[0]?.url || item.product.variants.find(v=>v.image?.url)?.image?.url || '/brand/macac/logo-white.png'
+function catalogItem(product: StoreProduct): Item {
+  const title = product.title
+  const category = /bottle|tumbler|mug|drinkware/i.test(title) ? 'Drinkware'
+    : /\b(cap|hat|bag|tote|beanie|lanyard|backpack)\b/i.test(title) ? 'Accessories' : 'Apparel'
+  const colors = product.options.find(o=>/^colou?r$/i.test(o.name))?.values
+  return {product, name:title, category, color:colors?.length===1 ? colors[0] : ''}
+}
 const draft: Campaign = { id:'macac-preview', slug:'macac', name:'MACAC', description:null, status:'draft', starts_at:null, ends_at:null, storefront_eyebrow:null, storefront_supporting_text:null, storefront_header_message:null, goalAmount:0, organization_id:'', organization:{name:'MACAC',slug:'macac',logoUrl:null}, stats:{netRaised:0,progress:0},products:[],shopifyConnected:false }
 
 function ProductDetails({ item, campaign, onClose, onAdd }: { item: Item; campaign: Campaign; onClose: () => void; onAdd: ReturnType<typeof useCampaignCart>['add'] }) {
@@ -35,9 +35,9 @@ function ProductDetails({ item, campaign, onClose, onAdd }: { item: Item; campai
   return <div className="macac-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div ref={ref} className="macac-detail" role="dialog" aria-modal="true" aria-labelledby="macac-product-title">
     <button className="macac-close" onClick={onClose} aria-label="Close product details">×</button>
     <div className="macac-detail-image"><Image src={variant?.image?.url||(product&&selectedColorImage(product,selected)?.url)||imageFor(item)} alt={item.name} fill sizes="(max-width: 700px) 100vw, 50vw" unoptimized /></div>
-    <div className="macac-detail-copy"><p className="macac-label">MACAC / {item.category}</p><h2 id="macac-product-title">{product?.title||item.name}</h2><p>{product?.description||item.description}</p><p className="macac-color">{item.color}</p>
+    <div className="macac-detail-copy"><p className="macac-label">MACAC / {item.category}</p><h2 id="macac-product-title">{product?.title||item.name}</h2><p>{product.description}</p><p className="macac-color">{item.color}</p>
       {product && <strong className="macac-price">{variant?money(variant.price):`From ${money(product.minPrice)}`}</strong>}
-      {canBuy ? <><div className="macac-options">{product!.options.map(option=><fieldset key={option.name}><legend>{option.name}</legend>{garmentChoices(product!,option.name,option.values,selected).map(value=><button key={value} aria-pressed={selected[option.name]===value} onClick={()=>{setSelected(current=>selectGarmentOption(product!,current,option.name,value));setMessage('')}}>{value}</button>)}</fieldset>)}</div><label className="macac-quantity">Quantity <input type="number" min="1" max="100" value={quantity} onChange={e=>setQuantity(Math.min(100,Math.max(1,Number(e.target.value)||1)))}/></label><button className="macac-cta" disabled={!variant?.available} onClick={add}>{!variant?'Choose your options':variant.available?'Add to cart':'Selection unavailable'}</button><p role="status">{message}</p></> : <div className="macac-availability"><strong>{product?'Ordering is currently unavailable':'Coming soon'}</strong><p>{product?'Please check back for ordering availability.':'Pricing and available options will be announced when the collection opens.'}</p></div>}
+      {canBuy ? <><div className="macac-options">{product!.options.map(option=><fieldset key={option.name}><legend>{option.name}</legend>{garmentChoices(product!,option.name,option.values,selected).map(value=><button key={value} aria-pressed={selected[option.name]===value} onClick={()=>{setSelected(current=>selectGarmentOption(product!,current,option.name,value));setMessage('')}}>{value}</button>)}</fieldset>)}</div><label className="macac-quantity">Quantity <input type="number" min="1" max="100" value={quantity} onChange={e=>setQuantity(Math.min(100,Math.max(1,Number(e.target.value)||1)))}/></label><button className="macac-cta" disabled={!variant?.available} onClick={add}>{!variant?'Choose your options':variant.available?'Add to cart':'Selection unavailable'}</button><p role="status">{message}</p></> : <div className="macac-availability"><strong>Ordering is currently unavailable</strong><p>Please check back for ordering availability.</p></div>}
     </div></div></div>
 }
 
@@ -68,18 +68,16 @@ function previewClick(event: MouseEvent<HTMLDivElement>) {
   if (href?.startsWith('#')) link.ownerDocument.getElementById(href.slice(1))?.scrollIntoView({block:'start'})
 }
 
-const itemId = (item: Item) => item.product?.id || item.key
+const itemId = (item: Item) => item.product.id
 
 function StoreView({campaign, style = defaultStyle, images = {}, preview = false, showDesigner = false, cart}: Props & {cart?: ReturnType<typeof useCampaignCart>}) {
   const active = campaign || draft
   const [cartOpen,setCartOpen] = useState(false)
   const [filter,setFilter] = useState('All pieces')
   const [selected,setSelected] = useState<Item|null>(null)
-  const items: Item[] = campaign?.products.length ? campaign.products.map(product=>{
-    const title=product.title.toLowerCase()
-    const base=collection.find(i=>i.key==='quarter-zip'?/quarter|1\/4|zip/.test(title):i.key==='crewneck'?/crew|sweatshirt/.test(title):i.key==='cap'?/cap|hat/.test(title):i.key==='bottle'?/bottle|tumbler/.test(title):/polo/.test(title))
-    return {...(base||{key:product.handle,name:product.title,category:'Apparel',color:'',description:product.description}),product}
-  }) : collection
+  // Both the public store and the editor reflect the assigned catalog, even when empty.
+  const items = (campaign?.products ?? []).map(catalogItem)
+  const hasItems = items.length > 0
   const filters = ['All pieces', ...new Set(items.map(item=>item.category))]
   const currentFilter = style.showFilters && filters.includes(filter) ? filter : 'All pieces'
   const visible = items.filter(item=>currentFilter==='All pieces'||item.category===currentFilter)
@@ -101,7 +99,7 @@ function StoreView({campaign, style = defaultStyle, images = {}, preview = false
   const hero = images[style.heroImage]
   const mobile = images[style.heroMobile]
   const story = images[style.storyImage]
-  const featured = items.find(i=>itemId(i)===style.featureProduct || (style.featureProduct==='bottle'&&i.key==='bottle'))
+  const featured = items.find(i=>itemId(i)===style.featureProduct)
   const featurePhoto = images[style.featureImage]
   const featureItem = featured || items[0]
   const featureCaption = !featured && style.featureProduct && style.featureCta ? defaultStyle.heroCta : style.featureCta
@@ -137,7 +135,7 @@ function StoreView({campaign, style = defaultStyle, images = {}, preview = false
         </button>
         <div className="macac-card-meta">
           <div><small>{item.category} / {item.color||'MACAC'}</small><button onClick={open} aria-disabled={preview}>{title}</button></div>
-          <span>{item.product?(item.product.minPrice!==item.product.maxPrice?'From ':'')+money(item.product.minPrice):'Coming soon'}</span>
+          <span>{(item.product.minPrice!==item.product.maxPrice?'From ':'')+money(item.product.minPrice)}</span>
         </div>
       </article>
     })}</div>
@@ -179,14 +177,15 @@ function StoreView({campaign, style = defaultStyle, images = {}, preview = false
     </section>
     if (id==='collection') return <section key={id} data-block={id} className="macac-collection" id="macac-collection" data-ratio={style.ratio}>
       <div className="macac-section-head">
-        <div>{style.collectionLabel&&<p className="macac-label">{style.collectionLabel}</p>}<h2>{style.collectionTitle}</h2></div>
-        {style.collectionNote&&<span>{items.length.toString().padStart(2,'0')} {style.collectionNote}</span>}
+        <div>{style.collectionLabel&&<p className="macac-label">{style.collectionLabel}</p>}<h2>{hasItems ? style.collectionTitle : 'Collection coming soon'}</h2></div>
+        {hasItems&&style.collectionNote&&<span>{items.length.toString().padStart(2,'0')} {style.collectionNote}</span>}
       </div>
-      {(style.showFilters||showDesigner)&&<div className="macac-filters" aria-label="Filter collection">
-        {style.showFilters&&filters.map(name=><button key={name} aria-pressed={currentFilter===name} onClick={()=>setFilter(name)}>{name}</button>)}
+      {!hasItems&&<p className="macac-story-text">We’re preparing the new MACAC collection. Check back here for the launch.</p>}
+      {((hasItems&&style.showFilters)||showDesigner)&&<div className="macac-filters" aria-label="Filter collection">
+        {hasItems&&style.showFilters&&filters.map(name=><button key={name} aria-pressed={currentFilter===name} onClick={()=>setFilter(name)}>{name}</button>)}
         {showDesigner&&<a className="macac-design-link" href={preview?undefined:'/customize/macac'}>{style.designerLabel} <span aria-hidden="true">↗</span></a>}
       </div>}
-      {sections.length ? <>
+      {hasItems && (sections.length ? <>
         <nav className="macac-section-nav" aria-label="Shop by section">
           {sections.map(section=><a key={section.id} href={'#macac-group-'+section.id}>{section.title}</a>)}
         </nav>
@@ -194,13 +193,13 @@ function StoreView({campaign, style = defaultStyle, images = {}, preview = false
           <h3 id={'macac-heading-'+section.id}>{section.title}</h3>
           {renderGrid(section.items.map(row=>row.item))}
         </section>)}
-      </> : renderGrid(visible)}
+      </> : renderGrid(visible))}
     </section>
     if (id==='feature') {
-      if (!featurePhoto && !featured && style.featureProduct==='bottle') return null
+      if (!featureItem || (style.featureProduct && !featured && !featurePhoto)) return null
       const image = featurePhoto || imageFor(featureItem)
-      const alt = style.featureAlt===defaultStyle.featureAlt && (featurePhoto || featureItem.key!=='bottle')
-        ? featurePhoto ? '' : featureItem.product?.title || featureItem.name
+      const alt = !style.featureAlt
+        ? featurePhoto ? '' : featureItem.name
         : style.featureAlt
       return <section key={id} data-block={id} className="macac-feature" data-side={style.featureSide}>
         <div className="macac-feature-image" data-custom={!!featurePhoto}><Image src={image} alt={alt} fill sizes="(max-width: 700px) 100vw, 50vw" unoptimized={!!featurePhoto||!!featureItem.product}/></div>
@@ -247,9 +246,9 @@ function StoreView({campaign, style = defaultStyle, images = {}, preview = false
           {showDesigner&&<a href={preview?undefined:'/customize/macac'}>{style.designerLabel}</a>}
         </nav>
         <a className="macac-member-login" href={loginHref}>{style.loginLabel}</a>
-        <button className="macac-bag" aria-disabled={preview} onClick={()=>{if (cart) setCartOpen(true)}}>
+        {(hasItems||showDesigner)&&<button className="macac-bag" aria-disabled={preview} onClick={()=>{if (cart) setCartOpen(true)}}>
           Cart <span>{(cart?.count||0).toString().padStart(2,'0')}</span>
-        </button>
+        </button>}
       </header>
     </div>
     <main>
@@ -275,7 +274,7 @@ function StoreView({campaign, style = defaultStyle, images = {}, preview = false
         <a href="#macac-top">Back to top ↑</a>
       </div>
     </footer>
-    {cart&&selected&&<ProductDetails key={itemId(selected)} item={selected} campaign={active} onClose={()=>setSelected(null)} onAdd={cart.add}/>}
-    {cart&&<CartDrawer campaign={active} cart={cart} open={cartOpen} onClose={()=>setCartOpen(false)}/>}
+    {cart&&selected&&items.some(i=>itemId(i)===itemId(selected))&&<ProductDetails key={itemId(selected)} item={selected} campaign={active} onClose={()=>setSelected(null)} onAdd={cart.add}/>}
+    {cart&&(hasItems||showDesigner)&&<CartDrawer campaign={active} cart={cart} open={cartOpen} onClose={()=>setCartOpen(false)}/>}
   </div>
 }

@@ -9,14 +9,12 @@ export const sectionTitles:Record<string,string>={
  collection:'Product collection',feature:'Product spotlight',footer:'Footer & support',versions:'Design history'
 }
 export const titleFor=(s:StoreStyle,id:string)=>sectionTitles[id]||s.banners.find(b=>b.id===id)?.title||'Custom banner'
-export const sampleProducts=[
- ['polo','Signature polo'],['quarter-zip','Everyday quarter-zip'],['crewneck','Community crewneck'],['cap','Classic cap'],['bottle','Daily bottle']
-].map(([id,title])=>({id,title,url:'/brand/macac/'+id+'.webp'}))
+type CatalogProduct = { id:string; title:string; url:string }
 type Upload=(file:File,set:(id:string)=>void)=>void
 type Props={
  page:StorePage;style:StoreStyle; images:Record<string,string>; change:(patch:Partial<StoreStyle>)=>void
- section:string; upload:Upload; products:typeof sampleProducts; designer:boolean
- remove:()=>void; groupUrl:string; sample:boolean; mobile:boolean; switchDevice:(mobile:boolean)=>void
+ section:string; upload:Upload; products:CatalogProduct[]; designer:boolean
+ remove:()=>void; groupUrl:string; mobile:boolean; switchDevice:(mobile:boolean)=>void
 }
 function Photo({label,id,images,upload,onSelect,fallback='',tip='',logo=false}:{label:string;id:string;images:Record<string,string>;upload:Upload;onSelect:(id:string)=>void;fallback?:string;tip?:string;logo?:boolean}){
  const input=useRef<HTMLInputElement>(null)
@@ -42,7 +40,7 @@ function Photo({label,id,images,upload,onSelect,fallback='',tip='',logo=false}:{
  </div>
 }
 
-export default function Controls({page,section,style:s,images,upload,change,products,designer,remove,groupUrl,sample,mobile,switchDevice}:Props){
+export default function Controls({page,section,style:s,images,upload,change,products,designer,remove,groupUrl,mobile,switchDevice}:Props){
  const home=page==='home',manakoa=page!=='macac'
  const defaultStyle=originalStyle(page)
  const heroFallback=manakoa?'/brand/manakoa/shark-mascot.webp':'/brand/macac/mackinac-bridge.jpg'
@@ -146,7 +144,7 @@ export default function Controls({page,section,style:s,images,upload,change,prod
    {choose('columns','Desktop columns',{'2':'Two','3':'Three','4':'Four'})}{choose('ratio','Tile proportions',{portrait:'Portrait',square:'Square'})}
    {toggle('showFilters',manakoa?'Show section links':'Show category filters')}{toggle('showNumbers','Number each product')}{text('cardAction','Product button',0,true)}
    <h3>Product covers</h3>
-   <small>{sample?'These are sample items. Covers for real merchandise are set separately.':'A cover changes the collection grid only. Product details keep the actual variant photos.'}</small>
+   <small>{!products.length?'Add a product to the catalog to set its cover.':'A cover changes the collection grid only. Product details keep the actual variant photos.'}</small>
    {product&&<>
     <label className="se-field">Choose product<select value={product.id} onChange={e=>setSelected(e.target.value)}>{products.map(p=><option key={p.id} value={p.id}>{p.title}</option>)}</select></label>
     <Photo key={product.id} label="Product cover" id={tile?.image||''} images={images} upload={upload} fallback={product.url} onSelect={id=>updateTile(id,product.title.slice(0,180))}/>
@@ -161,7 +159,7 @@ export default function Controls({page,section,style:s,images,upload,change,prod
    change({featureProduct:id,featureAlt:p?.title.slice(0,180)||'',featureCta:s.featureCta===defaultStyle.featureCta?(id?'Shop this item':'Shop the collection'):s.featureCta})
   }}>
    <option value="">Entire collection</option>
-   {!featured&&s.featureProduct&&<option value={s.featureProduct}>{s.featureProduct==='bottle'?'Original bottle':'Item outside this preview'}</option>}
+   {!featured&&s.featureProduct&&<option value={s.featureProduct}>Item outside this preview</option>}
    {products.map(p=><option value={p.id} key={p.id}>{p.title}</option>)}
   </select></label>
   {!featured&&s.featureProduct&&!s.featureImage&&<small>Choose a product from this catalog or upload your own spotlight photo.</small>}</>}

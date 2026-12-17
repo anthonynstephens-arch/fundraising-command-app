@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState,type ComponentProps} from 'react'
 import {assetIds,originalStyle,pageLabel,storePath,validateStyle,type StorePage,type ClubAvailability,type StoreStyle,type Studio,type Banner} from '@/lib/store-style/model'
 import type {MacacStorefront} from '@/components/storefront/MacacStorefront'
-import Controls,{sampleProducts,titleFor} from './Controls'
+import Controls,{titleFor} from './Controls'
 import Preview from './Preview'
 import './editor.css'
 
@@ -58,8 +58,8 @@ export default function Editor({page='macac',clubs,destinations=[],initial,organ
  const dialog=useRef<HTMLDialogElement>(null)
  const side=useRef<HTMLDivElement>(null)
  const current=showCatalog&&prepared?prepared:campaign
- const sample=!manakoa&&!current?.products.length
- const products=sample?sampleProducts:(current?.products||[]).map(p=>({id:p.id,title:p.title,url:p.images[0]?.url||''}))
+ const emptyMacac=!manakoa&&!current?.products.length
+ const products=(current?.products||[]).map(p=>({id:p.id,title:p.title,url:p.images[0]?.url||''}))
  const query='?'+new URLSearchParams({org:organizationId,campaign:campaignId})
  const back=platform?'/dashboard/organizations/'+organizationId:'/portal'+query
  const dirty=!same(style,state.draft)
@@ -271,7 +271,7 @@ export default function Editor({page='macac',clubs,destinations=[],initial,organ
        </div>)}
       </>:<Controls page={page} key={active+(showCatalog?'products':'store')} section={active} style={style} change={patch} images={images}
        products={products} designer={showDesigner} upload={(file,cb)=>void submit('upload',file,cb)}
-       sample={sample} groupUrl={'/portal/products'+query} remove={remove} mobile={mobile}
+       groupUrl={'/portal/products'+query} remove={remove} mobile={mobile}
        switchDevice={mode=>{setMobile(mode);setFocus({id:section})}}/>}
       <button className="se-btn" type="button" onClick={()=>select('')}>Done editing section</button>
      </div>
@@ -281,8 +281,8 @@ export default function Editor({page='macac',clubs,destinations=[],initial,organ
    <div className="se-workspace">
     <div className="se-tools">
      {prepared?<select aria-label="Preview products" value={showCatalog?'assigned':'public'} disabled={!!busy} onChange={e=>setShowCatalog(e.target.value==='assigned')}>
-      <option value="public">Store sample</option><option value="assigned">Assigned products</option>
-     </select>:<span>{sample?'Store sample':'Store preview'}</span>}
+      <option value="public">Public storefront</option><option value="assigned">Assigned products</option>
+     </select>:<span>Store preview</span>}
      <div className="se-segment">
       {[false,true].map(phone=><button key={String(phone)} aria-label={phone?'Phone preview':'Desktop preview'} type="button" aria-pressed={phone===mobile} onClick={()=>setMobile(phone)}>
        <Icon name={phone?'phone':'screen'}/><span>{phone?'Phone':'Desktop'}</span>
@@ -292,7 +292,7 @@ export default function Editor({page='macac',clubs,destinations=[],initial,organ
     </div>
     <Preview page={page} clubs={clubs} style={style} images={images} mobile={mobile} campaign={current} showDesigner={showDesigner}
      select={id=>select(id,false)} inspect={!full} focus={focus}/>
-    <div className="se-note">{showCatalog?'Assigned products · Private preview':sample?'Sample items · Ordering is off':'Store preview'}<span>{full?'Shopping is disabled in previews':'Click a section to edit it'}</span></div>
+    <div className="se-note">{showCatalog?'Assigned products · Private preview':emptyMacac?'No products yet · Ordering is off':'Store preview'}<span>{full?'Shopping is disabled in previews':'Click a section to edit it'}</span></div>
    </div>
   </div>
   {(error||notice||busy)&&<div className="se-toast" role={error?'alert':'status'} data-error={!!error}>
@@ -302,7 +302,7 @@ export default function Editor({page='macac',clubs,destinations=[],initial,organ
   </div>}
   <dialog ref={dialog} className="se-dialog" aria-labelledby="se-publish">
    <h2 id="se-publish">Publish this design?</h2>
-   <p>{manakoa?'This updates only the '+label+' page.':'This updates the public MACAC storefront, including its sample page.'} The current design will be available in Design history.</p>
+   <p>{manakoa?'This updates only the '+label+' page.':'This updates the public MACAC storefront. It does not open ordering.'} The current design will be available in Design history.</p>
    <p>Ordering, prices, inventory and the customer designer setting stay unchanged.</p>
    <div className="se-actions">
     <button className="se-btn" autoFocus onClick={()=>dialog.current?.close()}>Cancel</button>

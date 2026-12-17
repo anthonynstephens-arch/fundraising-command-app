@@ -15,7 +15,7 @@ export const metadata = {
 
 export default async function Page() {
   const lock=await campaignStoreLock('macac');if(lock)return <StorePasswordGate {...lock}/>
-  // The collection remains browsable before the agency's catalog is activated.
+  // Keep the branded page open without showing sample products before launch.
   // Only real campaign variants can enter the existing validated checkout.
   const appearance = publicMacacStyle()
   let campaign = null
