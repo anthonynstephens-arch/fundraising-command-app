@@ -1,3 +1,4 @@
+import { resolveOrderCampaign } from '@/lib/shopify/resolve-order-campaign'
 import { designContribution } from '@/lib/customer-design/pricing'
 import { designerOrderEligible } from '@/lib/designer-tracking'
 import { fulfillmentStatus, paymentStatus } from '@/lib/orders/status'
@@ -27,7 +28,7 @@ function excludeFromFundraising(
   return normalized === 'allison armfield'
 }
 
-async function findCampaignProduct(
+async function findCampaignProducts(
   productId: any,
   variantId: any
 ) {
@@ -47,7 +48,7 @@ async function findCampaignProduct(
   )
 
   if (variantNumeric) {
-    const { data: variantMatch } = await supabase
+    const { data: variantMatches, error: variantError } = await supabase
       .from('campaign_products')
       .select(`
         id,
@@ -62,16 +63,14 @@ async function findCampaignProduct(
         variantGid,
       ])
       .eq('is_active', true)
-      .limit(1)
-      .maybeSingle()
+      .order('id')
 
-    if (variantMatch) {
-      return variantMatch
-    }
+    if (variantError) throw variantError
+    if (variantMatches?.length) return variantMatches
   }
 
   if (productNumeric) {
-    const { data: productMatch } = await supabase
+    const { data: productMatches, error: productError } = await supabase
       .from('campaign_products')
       .select(`
         id,
@@ -87,15 +86,13 @@ async function findCampaignProduct(
       ])
       .is('shopify_variant_id', null)
       .eq('is_active', true)
-      .limit(1)
-      .maybeSingle()
+      .order('id')
 
-    if (productMatch) {
-      return productMatch
-    }
+    if (productError) throw productError
+    if (productMatches?.length) return productMatches
   }
 
-  return null
+  return []
 }
 
 function calculateContribution(
@@ -194,7 +191,7 @@ export async function importShopifyOrder(
       designCampaignId=review.campaign_id
       credit=designContribution(review.designer_pricing,Number(line.quantity),review.quantity)
     }
-    const campaignProduct=reviewId?null:await findCampaignProduct(productId,variantId)
+    const campaignProducts=reviewId?[]:await findCampaignProducts(productId,variantId)
 
     const quantity = Number(
       line.quantity || 0
@@ -211,7 +208,7 @@ export async function importShopifyOrder(
       line,
       productId,
       variantId,
-      campaignProduct,
+      campaignProducts,
       designCampaignId,
       credit,
       quantity,
@@ -219,36 +216,32 @@ export async function importShopifyOrder(
     })
   }
 
-  const campaignIds = [
-    ...new Set(
-      mappedLines
-        .map(
-          (item) =>
-            item.designCampaignId||item.campaignProduct?.campaign_id
-        )
-        .filter(Boolean)
-    ),
-  ]
-
-  if (campaignIds.length === 0) {
+  const shopifyOrderId = stripShopifyGid(payload.id) || String(payload.id)
+  // A checkout can share catalog variants across campaigns. Read every match
+  // before deciding attribution; never use whichever row the database returns first.
+  const {data: priorOrder,error: priorError} = await supabase.from('orders')
+    .select('campaign_id,organization_id').eq('shopify_order_id',shopifyOrderId).maybeSingle()
+  if(priorError)throw priorError
+  const checkoutCampaignId=attributes.find((a:any)=>(a.name||a.key)==='fundraiser_campaign_id')?.value
+  const checkoutOrganizationId=attributes.find((a:any)=>(a.name||a.key)==='fundraiser_organization_id')?.value
+  const campaignId=resolveOrderCampaign(
+    mappedLines.map(item=>item.designCampaignId?[item.designCampaignId]:item.campaignProducts.map((p:any)=>p.campaign_id)),
+    checkoutCampaignId && checkoutOrganizationId ? String(checkoutCampaignId) : null,
+    priorOrder?.campaign_id || null
+  )
+  if (!campaignId) {
     return {
       skipped: true,
       reason: 'No fundraiser campaign products found in order',
-      shopifyOrderId:
-        stripShopifyGid(payload.id) ||
-        String(payload.id),
+      shopifyOrderId,
       campaignId: null,
       lineItemCount: mappedLines.length,
     }
   }
-
-  if (campaignIds.length > 1) {
-    throw new Error(
-      `Order contains products from multiple fundraiser campaigns: ${campaignIds.join(', ')}`
-    )
-  }
-
-  const campaignId = campaignIds[0]
+  const resolvedLines=mappedLines.map(item=>({
+    ...item,
+    campaignProduct:item.campaignProducts.find((p:any)=>p.campaign_id===campaignId)||null,
+  }))
 
   const { data: campaign, error: campaignError } =
     await supabase
@@ -263,14 +256,19 @@ export async function importShopifyOrder(
     )
   }
 
+  // Cart attributes may be edited; they are only an attribution hint and must
+  // agree with the actual catalog assignments and the campaign's organization.
+  if(checkoutCampaignId===campaignId && checkoutOrganizationId &&
+      String(checkoutOrganizationId)!==campaign.organization_id)
+    throw Error('Checkout campaign organization does not match.')
+  if(priorOrder && (priorOrder.campaign_id && priorOrder.campaign_id!==campaignId ||
+     priorOrder.organization_id!==campaign.organization_id))
+    throw Error('Existing order campaign attribution conflict; administrator review required.')
+
   // Designer commissions begin on activation, never on historical orders.
   if (!designerOrderEligible(campaign, payload.created_at || payload.createdAt)) {
     return { skipped: true, reason: 'Designer tracking has not started for this order', campaignId, lineItemCount: mappedLines.length };
   }
-
-  const shopifyOrderId =
-    stripShopifyGid(payload.id) ||
-    String(payload.id)
 
   const orderNumber =
     payload.name ||
@@ -388,7 +386,7 @@ export async function importShopifyOrder(
   const orderId = savedOrder.id
 
   const existingLineIds =
-    mappedLines
+    resolvedLines
       .map(({ line }) =>
         stripShopifyGid(
           line.id ||
@@ -425,7 +423,7 @@ export async function importShopifyOrder(
     ])
   )
 
-  for (const item of mappedLines) {
+  for (const item of resolvedLines) {
     const lineId =
       stripShopifyGid(
         item.line.id ||

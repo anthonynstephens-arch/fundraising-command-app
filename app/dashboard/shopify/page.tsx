@@ -74,6 +74,21 @@ export default async function ShopifyPage() {
       .eq('is_active', true),
   ])
 
+  // Platform-admin only: do not email fulfillment clients about integration faults.
+  const {data:failedEvents,error:failedEventsError,count:failedCount}=await createAdminClient()
+    .from('webhook_events')
+    .select('id,event_type,created_at,error_message,record_id:payload->>id,order_id:payload->>order_id,order_name:payload->>name',{count:'exact'})
+    .eq('provider','shopify').is('processed_at',null).not('error_message','is',null)
+    .order('created_at',{ascending:false}).limit(500)
+  const incidentGroups=new Map<string,{reference:string;topic:string;error:string;latest:string;attempts:number}>()
+  for(const event of (failedEvents||[]) as any[]){
+    const record=event.order_id||event.record_id||event.id
+    const key=JSON.stringify([record,event.error_message])
+    const current=incidentGroups.get(key)
+    if(current){current.attempts++;continue}
+    incidentGroups.set(key,{reference:event.order_name||record||'Unknown',topic:event.event_type,error:event.error_message,latest:event.created_at,attempts:1})
+  }
+
   const campaigns = (
     campaignsResult.data || []
   ).map((campaign: any) => ({
@@ -150,6 +165,19 @@ export default async function ShopifyPage() {
               </strong>
             </div>
 
+          </section>
+
+          <section className="shopify-panel">
+            <h2>Integration incidents</h2>
+            <p>Internal only. Repeated failed updates for one Shopify record are grouped together. Client email notifications are not sent for these faults.</p>
+            {failedEventsError ? <p role="alert">Unable to load integration incidents.</p> :
+              incidentGroups.size ? <>
+                <p>{failedCount ?? failedEvents?.length ?? 0} failed updates; {incidentGroups.size} incident groups{(failedCount||0)>500?' (most recent 500 updates shown)':''}.</p>
+                <div className="shopify-table-wrap"><table className="shopify-table">
+                  <thead><tr><th>Shopify record</th><th>Latest topic</th><th>Failure</th><th>Updates</th><th>Last failed</th></tr></thead>
+                  <tbody>{Array.from(incidentGroups.entries()).map(([key,row])=><tr key={key}><td>{row.reference}</td><td>{row.topic}</td><td>{row.error}</td><td>{row.attempts}</td><td>{new Date(row.latest).toLocaleString('en-US',{timeZone:'America/Detroit'})}</td></tr>)}</tbody>
+                </table></div>
+              </> : <p>No unresolved Shopify integration faults.</p>}
           </section>
 
           {campaigns.length ? (
