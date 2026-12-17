@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { authorizeAccessAdministration, canEditAccessRole } from "@/lib/portal/access-administration"
 
+const MACAC_ORG_ID = "9434cfa4-934a-40da-ac52-88be9f4cc33f"
 const roles = new Set(["owner", "admin", "manager", "viewer"])
 
 async function canManageOrganization(organizationId: string) {
@@ -94,7 +95,12 @@ export async function DELETE(request: Request) {
   if (!credential || !gate?.ok || !canEditAccessRole(gate,credential.role)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
-  const { error } = await db.from("portal_pin_credentials").delete().eq("id", id).eq("organization_id", credential.organization_id)
+  const macac = credential.organization_id === MACAC_ORG_ID
+  if (macac && credential.access_status === "pending") {
+    return NextResponse.json({ error: "This MACAC access request is awaiting Adanna Smith’s review." }, { status: 409 })
+  }
+  const deletion = db.from("portal_pin_credentials").delete().eq("id", id).eq("organization_id", credential.organization_id)
+  const { error } = await (macac ? deletion.eq("access_status", credential.access_status) : deletion)
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
   return NextResponse.json({ ok: true })
 }

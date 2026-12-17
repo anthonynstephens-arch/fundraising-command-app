@@ -18,7 +18,7 @@
     "test:department-details": "node tests/department-required-details-ui.cjs && node tests/department-portal-gate-ui.cjs && node tests/department-portal-access.cjs",
     "test:store-style": "node tests/store-style-model.cjs && node tests/store-style-server.cjs",
     "test:onboarding": "node tests/onboarding-access.cjs && node tests/onboarding-documents.cjs && node tests/onboarding-workflow.cjs && node tests/onboarding-api.cjs",
-    "test:access": "node tests/view-as.cjs && node tests/multi-collection-access.cjs && node tests/users-access.cjs && node tests/auth-email.cjs && node tests/access-center.cjs && node tests/access-center-ui.cjs",
+    "test:access": "node tests/view-as.cjs && node tests/multi-collection-access.cjs && node tests/users-access.cjs && node tests/auth-email.cjs && node tests/access-center.cjs && node tests/access-center-ui.cjs && node tests/macac-review-delivery.cjs",
     "test:activity": "node tests/activity-log.cjs && node tests/store-visitors.cjs",
     "test:product-builder": "node tests/product-builder.cjs && node tests/customer-pricing.cjs",
     "test:marketing": "node tests/marketing-studio.cjs && node tests/marketing-studio-ui.cjs",

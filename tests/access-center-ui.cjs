@@ -5,7 +5,14 @@ Object.assign(global,{window:dom.window,document:dom.window.document,HTMLElement
 const React=require('react'),{act}=React,{createRoot}=require('react-dom/client')
 let requestReads=0,inboxReads=0,unread=3,pending=2,refreshes=0,reject=false,networkFail=false,saves=[];const timers=[]
 const choices=['Full Admin','Financials','Orders','Products & Artwork','Marketing','Reports','Users & Access']
+const resends=[]
+let resendStatus=200
 async function fetchMock(url,options){
+ if(url==='/api/macac-access/resend'){
+  assert.equal(options.method,'POST')
+  resends.push(JSON.parse(options.body))
+  return {ok:resendStatus===200,status:resendStatus,json:async()=>({ok:resendStatus===200})}
+ }
  if(url.startsWith('/api/portal/notifications?')){
   inboxReads++
   return {ok:true,status:200,json:async()=>({events:[],unread})}
@@ -87,7 +94,7 @@ const all=selector=>[...document.querySelectorAll(selector)],byText=(selector,te
   assert.deepEqual(saves.at(-1).permissions,['Financials','Reports'])
   assert.equal(saves.at(-1).position,'Treasurer')
   assert.ok(!('role' in saves.at(-1)))
-  assert.match(document.querySelector('[role=status]').textContent,/administrator approves/)
+  assert.match(document.querySelector('[role=status]').textContent,/Adanna Smith.*only after approval/)
  }
  const row={id:'request',requested_position:'President',requested_permissions:['Full Admin'],display_name:'New Member',email:'member@example.test',access_status:'pending',role:'viewer',created_at:'2026-12-05T12:00:00Z'}
  await act(async()=>root.render(React.createElement(Requests,{requests:[row],canAssignOwner:false})));assert.ok(!all('option').some(o=>o.value==='owner'))
@@ -100,6 +107,35 @@ const all=selector=>[...document.querySelectorAll(selector)],byText=(selector,te
  networkFail=true;await act(async()=>byText('button','Deny').click());assert.ok(document.querySelector('[role=alert]').textContent.includes('Connection interrupted'));assert.ok(!byText('button','Approve').disabled);networkFail=false;reject=false
  await act(async()=>root.render(React.createElement(Requests,{requests:[{...row,access_status:'denied',reviewed_at:'2026-12-05T13:00:00Z'}],canAssignOwner:true})));assert.ok(document.body.textContent.includes('no pending access requests'));assert.ok(document.body.textContent.includes('Denied'));assert.ok(!byText('button','Approve'))
  assert.match(document.querySelector('.access-request-history .macac-request-details').textContent,/President.*Full Admin/)
+ const routed=(macacReview,requests)=>React.createElement(Requests,{key:'macac',requests,canAssignOwner:true,macacReview})
+ for(const mode of ['readonly','platform']){
+  await act(async()=>root.render(routed(mode,[{...row,requested_position:null}])))
+  assert.match(document.body.textContent,/Adanna Smith/)
+  assert.match(document.body.textContent,/Awaiting review/)
+  assert.equal(document.querySelector('select'),null)
+  assert.ok(!byText('button','Approve')&&!byText('button','Deny'))
+  assert.equal(!!byText('button','Resend review link'),mode==='platform')
+ }
+ await act(async()=>root.render(routed('platform',[row])))
+ assert.match(document.querySelector('.macac-request-details').textContent,/President.*Full Admin/)
+ const resend=()=>act(async()=>byText('button','Resend review link').click())
+ const savedDecisions=saves.length
+ await resend()
+ assert.deepEqual(resends,[{id:row.id}])
+ assert.match(document.querySelector('[role=status]').textContent,/queued for Adanna Smith/)
+ for(const [status,expected] of [[429,/wait/i],[403,/platform administrator/],[409,/no longer pending/],[503,/could not be queued/]]){
+  const before=refreshes
+  resendStatus=status
+  await resend()
+  assert.match(document.querySelector('[role=alert]').textContent,expected)
+  assert.equal(refreshes,before+Number(status===409))
+  assert.ok(!byText('button','Resend review link').disabled)
+ }
+ assert.equal(saves.length,savedDecisions,'Resending a link must not make an access decision')
+ await act(async()=>root.render(routed('platform',[{...row,access_status:'approved',reviewed_at:row.created_at}])))
+ assert.ok(!byText('button','Resend review link'))
+ assert.match(document.querySelector('.access-request-history').textContent,/Approved/)
+ console.log('PASS MACAC decision routing, read-only status, platform-only resend, rate limit and stale review handling.')
  await act(async()=>root.render(React.createElement(Pins,{organizationId:'department',credentials:[{...row,access_status:'approved',active:true,loginCount:1,lastLogin:null}],canAssignOwner:false})))
  await act(async()=>{const select=document.querySelector('select[aria-label]');select.value='admin';select.dispatchEvent(new dom.window.Event('change',{bubbles:true}))});assert.equal(saves.at(-1).role,'admin');assert.ok(!document.querySelector('select[aria-label]').disabled)
  networkFail=true;await act(async()=>{const select=document.querySelector('select[aria-label]');select.value='viewer';select.dispatchEvent(new dom.window.Event('change',{bubbles:true}))});assert.ok(document.body.textContent.includes('Connection interrupted'));assert.ok(!document.querySelector('select[aria-label]').disabled);networkFail=false

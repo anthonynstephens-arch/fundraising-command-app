@@ -27,7 +27,8 @@ export default async function PortalMembers({searchParams}:{searchParams:Promise
 
   const canReviewAccess=canViewActivity&&(!['macac','play-manakoa'].includes(organization.slug)||!await viewAsIdentity())
   const pinFields="id,display_name,email,access_status,role,active,created_at,reviewed_at"
-  const requestFields=canViewActivity&&organization.slug==='macac'?',requested_position,requested_permissions':''
+  const macac=organization.slug==='macac'&&organization.id==='9434cfa4-934a-40da-ac52-88be9f4cc33f'
+  const requestFields=canViewActivity&&macac?',requested_position,requested_permissions':''
   const [{data:members,error:membersError},{data:pinCredentials,error:pinError}]=await Promise.all([
     db.from("organization_members").select("id,user_id,role,created_at").eq("organization_id",organizationId).order("created_at"),
     db.from("portal_pin_credentials").select(pinFields+requestFields).eq("organization_id",organizationId).order("created_at")
@@ -118,7 +119,7 @@ export default async function PortalMembers({searchParams}:{searchParams:Promise
     </div>
 
 </>:<p className="fc-note" role={membersError||pinError?"alert":undefined}>{membersError||pinError?"Unable to load department access. Refresh to try again.":"An owner or admin must manage department access."}</p>}</div>}
-      {canViewActivity&&(pinError?<p role="alert">Unable to load access requests. Refresh to try again.</p>:<AccessRequests requests={pins} canAssignOwner={!!platform||d.memberRole==='owner'}/>)}
+      {canViewActivity&&(pinError?<p role="alert">Unable to load access requests. Refresh to try again.</p>:<AccessRequests key={organizationId} requests={pins} canAssignOwner={!!platform||d.memberRole==='owner'} macacReview={macac?(platform&&canReviewAccess?'platform':'readonly'):undefined}/>)}
     </AccessCenterTabs>
   </div></PortalShell>
 }

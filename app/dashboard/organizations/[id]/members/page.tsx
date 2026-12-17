@@ -10,12 +10,14 @@ export const dynamic="force-dynamic"
 export default async function MembersPage({params}:{params:Promise<{id:string}>}){
   const {id}=await params
   const db=createAdminClient()
-  const {data:organization}=await db.from("organizations").select("id,name,organization_type").eq("id",id).maybeSingle()
+  const {data:organization}=await db.from("organizations").select("id,name,slug,organization_type").eq("id",id).maybeSingle()
   if(!organization) notFound()
 
+  const macac=organization.slug==='macac'&&organization.id==='9434cfa4-934a-40da-ac52-88be9f4cc33f'
+  const requestFields=macac?',requested_position,requested_permissions':''
   const [{data:members},{data:pinCredentials}]=await Promise.all([
     db.from("organization_members").select("id,user_id,role,created_at").eq("organization_id",id).order("created_at"),
-    db.from("portal_pin_credentials").select("id,display_name,email,access_status,role,active,created_at,reviewed_at").eq("organization_id",id).order("created_at")
+    db.from("portal_pin_credentials").select("id,display_name,email,access_status,role,active,created_at,reviewed_at"+requestFields).eq("organization_id",id).order("created_at")
   ])
   const users=new Map<string,string>()
   let page=1
@@ -60,6 +62,6 @@ export default async function MembersPage({params}:{params:Promise<{id:string}>}
       <div className="fc-card-head"><div><div className="fc-kicker">QUICK ACCESS</div><h2>PIN Logins</h2><p>Create department portal access without requiring an email account.</p></div><span className="fc-count">{pins.length}</span></div>
       <PinAccessManager organizationId={id} credentials={pins.filter((p:any)=>p.access_status==='approved')} canAssignCollections/>
     </section>
-    <AccessRequests requests={pins} canAssignOwner/>
+    <AccessRequests key={id} requests={pins} canAssignOwner macacReview={macac?'platform':undefined}/>
   </>
 }

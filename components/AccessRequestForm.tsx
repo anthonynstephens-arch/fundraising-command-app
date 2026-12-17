@@ -47,7 +47,7 @@ export default function AccessRequestForm({organizationSlug,designer=false}:{org
    const response=await fetch('/api/access-requests',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
    const data=await response.json()
    if(!response.ok)throw new Error(data.error||'Unable to submit your request.')
-   setDone(true);setMessage('Request received. Your PIN will work after an administrator approves your access. We’ll email you when it is ready.')
+   setDone(true);setMessage(macac?'Request received for review by Adanna Smith. Your PIN will work only after approval. We’ll email you when it’s ready.':'Request received. Your PIN will work after an administrator approves your access. We’ll email you when it is ready.')
   }catch(error){setMessage(error instanceof Error?error.message:'Unable to connect. Please try again.')}finally{setBusy(false)}
  }
  if(!enabled)return null
@@ -62,7 +62,7 @@ export default function AccessRequestForm({organizationSlug,designer=false}:{org
      <label>Role / Position<input name="position" autoComplete="organization-title" placeholder="e.g. Treasurer" required maxLength={100}/></label>
      <fieldset className="macac-permissions" aria-describedby="macac-permission-help" disabled={busy}>
       <legend>Permissions requested</legend>
-      <small id="macac-permission-help">Choose one or more areas, or select Full Admin for all areas. An administrator reviews each request.</small>
+      <small id="macac-permission-help">Choose one or more areas, or select Full Admin for all areas. MACAC President Adanna Smith reviews each request.</small>
       <div>
        {choices.map(value=><label key={value}>
         <input type="checkbox" name="permissions" value={value} checked={selected.includes(value)}

@@ -106,6 +106,7 @@ export default async function ActivityPage({
         <label>To (UTC) <input type="date" name="to" defaultValue={params.to} /></label>
         <button>Apply filters</button>
         <a href="/dashboard/activity">Clear filters</a>
+        <a href="/dashboard/activity?organization=9434cfa4-934a-40da-ac52-88be9f4cc33f&amp;kind=request&amp;detail=MACAC+access">MACAC access requests</a>
       </form>
       {error ? <p role="alert">Unable to load activity. Please retry.</p> : <>
         <p>{data?.length ? `Showing ${page * pageSize + 1}–${page * pageSize + data.length} of ${count ?? 0} matching events` : 'No activity recorded for these filters.'}</p>
@@ -124,7 +125,7 @@ export default async function ActivityPage({
                 <td style={cellStyle}>{eventLabels[row.kind] ?? row.kind}<br /><small>{row.source === 'browser' ? 'Browser' : row.source === 'server' ? 'Server' : row.source}</small></td>
                 <td style={cellStyle}><code>{row.path}</code></td>
                 <td style={cellStyle}>{row.detail || '—'}</td>
-                <td style={cellStyle}>{row.context || '—'}</td><td style={cellStyle}><ActivityDetails meta={row.request_meta}/></td>
+                <td style={cellStyle}>{row.context || '—'}</td><td style={cellStyle}>{row.source==='server'&&row.organization_id==='9434cfa4-934a-40da-ac52-88be9f4cc33f'&&row.detail?.startsWith('MACAC access ·')?'Access workflow':<ActivityDetails meta={row.request_meta}/>}</td>
               </tr>
             ))}</tbody>
           </table>
