@@ -209,6 +209,40 @@ function agreement() {
   denied(()=>approve(d,'agreement'))
 }
 
+function macacSigning() {
+  const d=workspace()
+  d.org.id='9434cfa4-934a-40da-ac52-88be9f4cc33f'
+  const s=step(d,'agreement')
+  assert.match(s.instructions,/all three/)
+  assert.match(step(d,'funding').instructions,/75%.*25%/)
+  assert.equal(canWork(as(d,'platform'),s),false)
+  denied(()=>act(d,'platform','upload','agreement',{},attachment('unapproved')))
+  denied(()=>configure(d,{steps:d.plan.steps.filter(x=>x!==s)}))
+  denied(()=>edit(d,'agreement',{required:false}))
+  denied(()=>edit(d,'agreement',{link:'https://example.com/another-document'}))
+  act(d,'owner','comment','agreement',{body:'I have a question.'})
+  assert.equal(s.comments.length,1)
+  // Even a pre-existing PDF or single-party signature cannot trigger approval.
+  s.files.push(attachment('draft'))
+  denied(()=>submit(d,'agreement',{signer:'Test Owner',consent:'yes'},'owner','draft'))
+  s.state='review'
+  s.signature={name:'Test Owner',fileId:'draft'}
+  denied(()=>approve(d,'agreement'))
+  denied(()=>revise(d,'agreement'))
+  for(const task of d.plan.steps)task.state='approved'
+  const publish=()=>act(d,'platform','publish','',{confirm:'shop'})
+  denied(()=>publish())
+  edit(d,'agreement',{state:'approved',executedAgreement:'MACAC-2026-12-17'})
+  denied(()=>publish())
+  // Simulate completion by the signature service and edit the checklist.
+  Object.assign(step(d,'agreement'),{executedAgreement:'MACAC-2026-12-17',approvedBy:'All three signers'})
+  edit(d,'agreement',{title:'Partnership agreement',instructions:'Updated checklist note'})
+  assert.equal(step(d,'agreement').approvedBy,'All three signers')
+  assert.equal(step(d,'agreement').state,'approved')
+  assert.equal(step(d,'agreement').comments.length,1)
+  publish()
+}
+
 function domainAndDesigner() {
   const d = workspace()
   const status = (choice,status,role='platform')=>act(d,role,'domain','domain',{choice,status})
@@ -328,6 +362,7 @@ templateAndPermissions()
 configuration()
 fieldsAndFiles()
 agreement()
+macacSigning()
 domainAndDesigner()
 progressAndHistory()
 launch()

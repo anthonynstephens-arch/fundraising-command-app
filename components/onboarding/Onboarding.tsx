@@ -4,7 +4,7 @@ import {useEffect,useRef,useState} from 'react'
 import type {Step,Workspace,Change,Attachment} from '@/lib/onboarding/types'
 import {partnerPath} from '@/lib/onboarding/links'
 import {storeEditorName} from '@/lib/branding/store-editor'
-import {progress} from '@/lib/onboarding/workflow'
+import {progress,isMacacAgreement,executedMacacAgreement,macacSigningPath} from '@/lib/onboarding/workflow'
 import Answers from './Answers'
 import Customize from './Customize'
 import './onboarding.css'
@@ -27,6 +27,48 @@ function AttachmentRow({org,step,file}:{org:string;step:Step;file:Attachment}){
   <a download href={'/api/onboarding?'+new URLSearchParams({organizationId:org,stepId:step.id,document:file.id})}>↓ {file.name}</a>
   <small>{step.kind==='agreement'&&<>Version {index+1} · {index===step.files.length-1?'Current':'Previous'} · </>}{Math.ceil(file.size/1024)} KB · {file.by} · {date(file.at)}</small>
   {step.signature?.fileId===file.id&&<b>Signed by {step.signature.name} on {date(step.signature.at)} ET</b>}
+ </div>
+}
+function SignedAgreementLink(){
+ return <a className="ob-reference" href="/api/macac-agreement?pdf=1&portal=1" download="MACAC-Signed-Agreement.pdf">Download signed agreement (PDF)</a>
+}
+function MacacAgreementPanel({data,step}:{data:Workspace;step:Step}){
+ const [status,setStatus]=useState<{count:number;complete:boolean;sent:number}|null>(null)
+ const [unavailable,setUnavailable]=useState(false)
+ const admin=data.admin||data.platform
+ const archived=executedMacacAgreement(data.org.id,step)
+ const complete=archived||status?.complete
+ useEffect(()=>{
+  if(!admin)return
+  let controller:AbortController|undefined
+  async function update(){
+   controller?.abort()
+   controller=new AbortController()
+   const signal=controller.signal
+   try{
+    const result=await fetch('/api/macac-agreement?portal=1',{cache:'no-store',signal})
+    if(!result.ok)throw Error()
+    const value=await result.json()
+    if(!signal.aborted){setStatus(value);setUnavailable(false)}
+   }catch{if(!signal.aborted)setUnavailable(true)}
+  }
+  void update()
+  window.addEventListener('focus',update)
+  return ()=>{controller?.abort();window.removeEventListener('focus',update)}
+ },[admin])
+ return <div className="ob-stack">
+  <div className="ob-note" aria-live="polite">
+   {complete?<><strong>Signed by all three representatives</strong>{step.approvedAt&&<> · {date(step.approvedAt)} ET</>}
+    {data.platform&&typeof status?.sent==='number'&&<div>{status.sent} of 3 PDF copies sent by email</div>}
+    {!archived&&<p>Reload the checklist to see the updated approval and document.</p>}
+   </>:<>
+    {status&&<><strong>{status.count} of 3 signatures recorded</strong>
+     <progress aria-label="Agreement signatures" max={3} value={status.count} style={{display:'block',margin:'10px 0',width:'100%',accentColor:'#155e75'}}/></>}
+    {status?.count===3?'Preparing the signed PDF.':'Adanna Smith or Anthony Stephens can designate the second MACAC signer. Each signer opens the same link and verifies their email. No portal account is needed.'}
+   </>}
+   {unavailable&&!complete&&<small>Signature status is temporarily unavailable. Open the agreement to check progress.</small>}
+  </div>
+  {admin&&complete?<SignedAgreementLink/>:<a className="ob-reference" style={{justifySelf:'start',padding:'12px 20px',background:'var(--accent)',color:'#fff',borderRadius:9,textDecoration:'none'}} href={macacSigningPath} target="_blank" rel="noopener noreferrer">{complete?'View signed agreement':'Review and sign online'}</a>}
  </div>
 }
 function StoreDetails({data:d,step:s}:{data:Workspace;step:Step}){
@@ -107,10 +149,11 @@ function Task({data:d,step:s,change,busy,dirty}:{dirty:(value:boolean)=>void}&Co
  const open=['open','changes'].includes(s.state)
  const write=d.editable.includes(s.id)
  const agreement=s.kind==='agreement'
+ const macacAgreement=isMacacAgreement(d.org.id,s)
  const pdf=agreement?s.files.at(-1):undefined
  const canEdit=write&&open&&(!agreement||(!d.platform&&d.admin&&!!pdf))&&!(s.kind==='preview'&&d.platform)
  const canUpload=write&&(d.platform||open)&&!['finance','domain','designer','team','profile','launch'].includes(s.kind)&&(!agreement||d.platform)&&s.files.length<16
- const canReturn=d.platform&&!open
+ const canReturn=d.platform&&!open&&!macacAgreement
  const hold=reviewHold(d,s)
  const stepId=s.id
  const save=async(action:'save'|'submit')=>{
@@ -127,6 +170,7 @@ function Task({data:d,step:s,change,busy,dirty}:{dirty:(value:boolean)=>void}&Co
  }
  return <div className="ob-stack">
   <p className="ob-copy">{s.instructions}</p>
+  {macacAgreement?<MacacAgreementPanel data={d} step={s}/>:<>
   {s.state==='changes'&&<div className="ob-note ob-warn">Please address the feedback in the discussion below and resubmit.</div>}
   <StoreDetails data={d} step={s}/>
   {(!!s.files.length||canUpload)&&<div className="ob-files">
@@ -163,6 +207,7 @@ function Task({data:d,step:s,change,busy,dirty}:{dirty:(value:boolean)=>void}&Co
     </>}
    </div>:<small>Waiting for Detroit Decal & Apparel to review.</small>)}
   </div>}
+  </>}
   <div className="ob-discussion">
    <h3>Discussion {s.comments.length>0&&'('+s.comments.length+')'}</h3>
    {s.comments.map(c=><div key={c.id}><small>{c.by} · {date(c.at)} ET</small><p className="ob-copy">{c.body}</p></div>)}
@@ -180,7 +225,7 @@ function startTask(d:Workspace){
  const choices=d.plan.steps.filter(s=>d.readable.includes(s.id))
  return (choices.find(s=>d.platform?s.state==='review':s.state==='changes'&&d.editable.includes(s.id))||
    choices.find(s=>s.state==='open'&&s.assigneeId===d.actor.id)||
-   choices.find(s=>s.state==='open'&&d.editable.includes(s.id))||choices[0]||d.plan.steps[0]).id
+   choices.find(s=>s.state==='open'&&(d.editable.includes(s.id)||isMacacAgreement(d.org.id,s)))||choices[0]||d.plan.steps[0]).id
 }
 export default function Onboarding({initial,initialStep}:{initial:Workspace;initialStep?:string}){
  const [data,setData]=useState(initial)
@@ -200,7 +245,10 @@ export default function Onboarding({initial,initialStep}:{initial:Workspace;init
  const stats=progress(p)
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:zone}).format(new Date())
  const days=p.launchDate?(Date.parse(p.launchDate)-Date.parse(today))/86400000:null
- const files=steps.flatMap(step=>step.files.map(file=>({step,file}))).sort((a,b)=>b.file.at.localeCompare(a.file.at))
+ const files=steps.filter(s=>!isMacacAgreement(org.id,s)).flatMap(step=>step.files.map(file=>({step,file}))).sort((a,b)=>b.file.at.localeCompare(a.file.at))
+ const signedAgreement=(data.admin||platform)&&steps.find(s=>data.readable.includes(s.id)&&executedMacacAgreement(org.id,s))
+ const documentCount=files.length+(signedAgreement?1:0)
+ const signingStep=isMacacAgreement(org.id,step)
  const ready=stats.total>0&&stats.approved===stats.total
  useEffect(()=>{
   if(!dirty&&!busy)return
@@ -247,12 +295,12 @@ export default function Onboarding({initial,initialStep}:{initial:Workspace;init
   if(top.current&&top.current.getBoundingClientRect().top<0)top.current.scrollIntoView({block:'start'})
  }
  async function copyStep(){
-  const link=window.location.origin+partnerPath(org.id,step.id,org.slug)
+  const link=signingStep?'https://www.fundraisercommand.com'+macacSigningPath:window.location.origin+partnerPath(org.id,step.id,org.slug)
   setError('')
   try{
    await navigator.clipboard.writeText(link)
-   setNotice('Step link copied. Recipients need approved access.')
-  }catch{window.prompt('Copy this private step link. Recipients need approved access.',link)}
+   setNotice(signingStep?'Signing link copied. Each signer verifies their email.':'Step link copied. Recipients need approved access.')
+  }catch{window.prompt(signingStep?'Copy this signing link. Each signer verifies their email.':'Copy this private step link. Recipients need approved access.',link)}
  }
  function launch(){
   if(!c||busy)return
@@ -277,7 +325,7 @@ export default function Onboarding({initial,initialStep}:{initial:Workspace;init
   <div ref={top} className="ob-tabs" role="group" aria-label="Onboarding views">
    {['Checklist','Documents','Activity',...(platform?['Customize']:[])].map(view=>
     <button key={view} aria-pressed={tab===view} disabled={busy||(!data.revision&&view!=='Customize')} onClick={()=>navigate(view)}>
-     {view}{view==='Documents'&&files.length>0?' ('+files.length+')':''}
+     {view}{view==='Documents'&&documentCount>0?' ('+documentCount+')':''}
     </button>)}
   </div>
   {platform&&ready&&!p.launchedAt&&tab==='Checklist'&&<div className="ob-launch">
@@ -299,7 +347,7 @@ export default function Onboarding({initial,initialStep}:{initial:Workspace;init
     <div className="ob-row"><span className="ob-kicker">Step {n+1} of {steps.length} · {step.required?'Required':'Optional'}</span><span className="ob-pill" data-state={step.state}>{stateNames[step.state]}</span></div>
     <h2>{step.title}</h2>
     <div className="ob-row ob-meta"><span>{step.assignee||'Team task'}{step.assigneeId===data.actor.id?' · Assigned to you':''}{step.due?' · Due '+date(step.due):''}</span>
-     {platform&&p.enabled&&<button type="button" className="ob-link-copy" disabled={busy} onClick={copyStep}>Copy step link</button>}
+     {p.enabled&&(platform||(signingStep&&data.admin))&&<button type="button" className="ob-link-copy" disabled={busy} onClick={copyStep}>{signingStep?'Copy signing link':'Copy step link'}</button>}
     </div>
     {data.readable.includes(step.id)?<Task key={step.id} step={step} data={data} change={change} busy={busy} dirty={setDirty}/>:<div className="ob-note">This step is private to the assigned person and administrators.</div>}
     <div className="ob-foot">
@@ -309,7 +357,11 @@ export default function Onboarding({initial,initialStep}:{initial:Workspace;init
    </div>
   </div>}
   {tab==='Documents'&&<div className="ob-card"><h2>Documents</h2>
-   {!files.length&&<p>Attach logos, guidelines and documents to the relevant checklist step. You’ll find the files you can access here.</p>}
+   {!documentCount&&<p>Attach logos, guidelines and documents to the relevant checklist step. You’ll find the files you can access here.</p>}
+   {signedAgreement&&<div className="ob-entry">
+    <div className="ob-file"><SignedAgreementLink/><small>MACAC | The Collection · {date(signedAgreement.approvedAt)} ET</small></div>
+    <button className="ob-btn" onClick={()=>navigate('Checklist',signedAgreement.id)}>View agreement step</button>
+   </div>}
    {files.map(({step:s,file})=><div className="ob-entry" key={file.id}>
     <AttachmentRow org={org.id} step={s} file={file}/><button className="ob-btn" onClick={()=>navigate('Checklist',s.id)}>{s.title} →</button>
    </div>)}

@@ -1,7 +1,7 @@
 import {revalidatePath} from 'next/cache'
 import {getOnboardingAccess,notifyOnboarding} from '@/lib/onboarding/access'
 import {workspace,present,onboardingCatalog} from '@/lib/onboarding/server'
-import {canRead,canWork,changePlan,InputError} from '@/lib/onboarding/workflow'
+import {canRead,canWork,changePlan,InputError,isMacacAgreement} from '@/lib/onboarding/workflow'
 import {downloadDocument,storeDocument,removeDocument} from '@/lib/onboarding/documents'
 import type {Attachment} from '@/lib/onboarding/types'
 
@@ -22,7 +22,7 @@ export async function GET(req:Request){
   if(!id)return reply({data:present(data)})
   const step=data.plan.steps.find(s=>s.id===params.get('stepId'))
   const file=step?.files.find(f=>f.id===id)
-  if(!step||!file||!canRead(data,step))return fail('Document unavailable.',404)
+  if(!step||!file||!canRead(data,step)||isMacacAgreement(a.org.id,step))return fail('Document unavailable.',404)
   return await downloadDocument(a.db,a.org.id,step.id,file)
  }catch{return fail('Unable to load the requested information. Try again shortly.',503)}
 }
@@ -46,7 +46,7 @@ export async function POST(req:Request){
   if(data.revision===0&&action!=='configure')return fail('Save the organization’s checklist first.')
   if(action==='upload'){
    const step=data.plan.steps.find(s=>s.id===b.stepId)
-   if(!step||!canWork(data,step)||!canRead(data,step)||step.kind==='finance'||(step.kind==='agreement'&&!data.platform))return fail('Uploads are restricted on this task.',403)
+   if(!step||isMacacAgreement(a.org.id,step)||!canWork(data,step)||!canRead(data,step)||step.kind==='finance'||(step.kind==='agreement'&&!data.platform))return fail('Uploads are restricted on this task.',403)
    if(!(b.file instanceof File))return fail('Choose a file.')
    if(step.kind==='agreement'&&b.file.type!=='application/pdf')return fail('The agreement must be a PDF.')
    if(step.files.length>=16||(!data.platform&&!['open','changes'].includes(step.state)))return fail('This task is not accepting uploads.')

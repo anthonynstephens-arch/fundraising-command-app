@@ -2,6 +2,17 @@ import {types,type Step,type Context,type Workspace,type Plan,type Kind,type Att
 
 export class InputError extends Error {}
 function check(ok:unknown,message:string):asserts ok{if(!ok)throw new InputError(message)}
+// MACAC's signed document belongs to a separate three-signer workflow. Checklist
+// permissions only allow discussion, never a signature or a replacement PDF.
+const macacOrgId='9434cfa4-934a-40da-ac52-88be9f4cc33f'
+export const macacSigningPath='/stores/macac/agreement'
+export function isMacacAgreement(orgId:string,step:Pick<Step,'kind'>){
+ return orgId===macacOrgId&&step.kind==='agreement'
+}
+export function executedMacacAgreement(orgId:string,step:Step){
+ return isMacacAgreement(orgId,step)&&step.state==='approved'&&
+  'executedAgreement' in step&&step.executedAgreement==='MACAC-2026-12-17'
+}
 function str(v:unknown,max=100,required=false){
  check(typeof v==='string'&&v.trim().length<=max&&!v.includes('\0'),'Check the length and format of each field.')
  check(!required||v.trim(),'Fill in the required fields.')
@@ -18,6 +29,7 @@ export function canRead(data:Context,s:Step){
  return data.admin||data.platform||s.assigneeId===data.actor.id||!['team','finance','profile','agreement','funding'].includes(s.kind)
 }
 export function canWork(data:Context,s:Step){
+ if(isMacacAgreement(data.org.id,s))return false
  return data.admin||data.platform||s.assigneeId===data.actor.id||
   (!s.assigneeId&&data.actor.role==='manager'&&canRead(data,s))
 }
@@ -66,10 +78,17 @@ function configure(data:Context,b:any){
   const spec={id,kind,title:str(v.title,100,true),instructions:str(v.instructions,1500),link,due:day(v.due),required:v.required,assignee:str(v.assignee,100)||assigned?.name||'',assigneeId}
   if(!old)return {...spec,state:'open',files:[],answers:{},comments:[]}
   const s={...old,...spec}
+  // Edits to a checklist label do not change the agreement terms or invalidate signatures.
+  if(isMacacAgreement(data.org.id,s))return s
   if(old.title!==s.title||old.instructions!==s.instructions||old.link!==s.link||
     (p.campaignId!==campaignId&&['merchandise','preview','launch','funding'].includes(kind)))clearReview(s)
   return s
  })
+ if(data.org.id===macacOrgId){
+  const agreement=updated.find(s=>s.kind==='agreement')
+  check(agreement?.id==='agreement'&&agreement.required,'Keep the MACAC agreement as a required step. All three signatures are needed before launch.')
+  check(!agreement.link||[macacSigningPath,'https://www.fundraisercommand.com'+macacSigningPath].includes(agreement.link),'MACAC uses the built-in signing page. Leave the agreement link blank.')
+ }
  for(const old of p.steps)if(!ids.has(old.id))check(old.state==='open'&&!old.files.length&&!old.comments.length&&!Object.keys(old.answers).length&&!old.signature&&!old.submittedAt,'Keep tasks that have activity. Make them optional if no longer required.')
  p.title=str(b.title,100,true);p.welcome=str(b.welcome,500);p.launchDate=day(b.launchDate);p.enabled=b.enabled;p.steps=updated;p.campaignId=campaignId
 }
@@ -126,6 +145,7 @@ export function changePlan(data:Workspace,action:string,b:any,file?:Attachment){
   configure(data,b);message='Updated the onboarding checklist'
  }else if(action==='publish'){
   check(data.platform&&p.enabled&&!p.launchedAt&&p.campaignId&&b.confirm===p.campaignId,'Confirm the selected store before launch.')
+  if(data.org.id===macacOrgId)check(p.steps.some(s=>executedMacacAgreement(data.org.id,s)),'Collect all three signatures on the MACAC agreement before launch.')
   check(progress(p).approved===progress(p).total,'Finish all required approvals before launch.')
   check(data.campaigns.some(c=>c.id===p.campaignId&&['draft','active'].includes(c.status))&&data.catalog.length,'Select a draft or active campaign with merchandise.')
   check(p.designer!=='enabled'||data.logoCount>0,'At least one approved logo is required to launch with the designer.')
@@ -135,6 +155,7 @@ export function changePlan(data:Workspace,action:string,b:any,file?:Attachment){
  }else{
   const s=p.steps.find(t=>t.id===b.stepId)
   check(s&&canRead(data,s),'This task is restricted to its assigned team.')
+  check(!isMacacAgreement(data.org.id,s)||action==='comment','Use the MACAC signing page to review and sign the agreement.')
   stepId=s.id
   const writable=canWork(data,s)
   if(action==='comment'||action==='changes'){

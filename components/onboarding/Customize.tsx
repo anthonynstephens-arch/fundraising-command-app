@@ -2,6 +2,7 @@
 
 import { useId, useState, type FormEvent } from 'react'
 import { types, type Change, type Context, type Kind, type Spec, type Step } from '@/lib/onboarding/types'
+import { isMacacAgreement, macacSigningPath } from '@/lib/onboarding/workflow'
 import './customize.css'
 
 type Props = { data: Context; change: Change; busy: boolean; onDone: (saved:boolean) => void; onEdit?:()=>void }
@@ -87,7 +88,7 @@ function Editor({ data, change, busy, onDone, onEdit }: Props) {
   }
   function remove(index: number) {
     const step = steps[index]
-    if (steps.length < 2 || !unstarted(original.get(step.id))) return
+    if (steps.length < 2 || isMacacAgreement(org.id, step) || !unstarted(original.get(step.id))) return
     const next = steps.filter(s => s.id !== step.id)
     update({ steps: next })
     setExpanded('')
@@ -192,7 +193,8 @@ function Editor({ data, change, busy, onDone, onEdit }: Props) {
           const old = original.get(step.id)
           const open = expanded === step.id
           const approved = old?.state === 'approved'
-          const reviewed = approved || old?.state === 'review'
+          const managedAgreement = isMacacAgreement(org.id, step)
+          const reviewed = !managedAgreement && (approved || old?.state === 'review')
           const reopens = reviewed && (old.title !== step.title.trim() || old.instructions !== step.instructions.trim()
             || old.link !== step.link.trim() || (campaignChanged && campaignTasks.includes(step.kind)))
           const owner = participants.find(p => p.id === step.assigneeId)
@@ -220,7 +222,7 @@ function Editor({ data, change, busy, onDone, onEdit }: Props) {
               {open && <div className="oc-details">
                 <div className="oc-between">
                   <span className="oc-kind">{types[step.kind]}</span>
-                  <label className="oc-check"><input type="checkbox" checked={step.required} onChange={e => patch({ required: e.target.checked })}/>Required task</label>
+                  <label className="oc-check"><input type="checkbox" checked={step.required} disabled={managedAgreement} onChange={e => patch({ required: e.target.checked })}/>Required task</label>
                 </div>
                 {reviewed && <p className="oc-alert">Changing this {approved ? 'approved' : 'submitted'} task’s title, instructions or link reopens it for review.
                   {old.signature && ' The agreement will need a new signature.'}</p>}
@@ -242,21 +244,23 @@ function Editor({ data, change, busy, onDone, onEdit }: Props) {
                     <input maxLength={100} value={step.assignee} placeholder="e.g. Treasurer" onChange={e => patch({ assignee: e.target.value })}/>
                   </label>
                   <p className="oc-full oc-note">Assigning a person grants access to this task and its replies. A label alone grants no access.
-                    {step.kind === 'agreement' && ' Only an organization owner or admin can sign.'}
+                    {managedAgreement ? ' Adanna Smith or Anthony Stephens can designate the second MACAC signer on the signing page. Assigning this task does not grant signing authority.' : step.kind === 'agreement' && ' Only an organization owner or admin can sign.'}
                     {step.kind === 'preview' && ' An organization member must approve the preview.'}</p>
                   <label>Due date
                     <input type="date" max="9999-12-31" value={step.due} onChange={e => patch({ due: e.target.value })}/>
                   </label>
-                  <label>{finance ? 'Provider setup link (optional)' : 'Resource link (optional)'}
+                  {managedAgreement ? <div><a href={macacSigningPath} target="_blank" rel="noopener noreferrer">Open signing page</a></div> : <label>{finance ? 'Provider setup link (optional)' : 'Resource link (optional)'}
                     <input id={rowId + '-link'} inputMode="url" autoComplete="off" maxLength={500} aria-describedby={rowId + '-hint'} aria-invalid={!validLink(step)} value={step.link} placeholder={finance ? 'https://…' : 'https://… or /portal/…'} onChange={e => patch({ link: e.target.value })}/>
-                  </label>
+                  </label>}
                 </div>
+                {managedAgreement ? <p className="oc-note">All three signatures are required before launch. Checklist edits leave the agreement and signatures unchanged.</p> : <>
                 <p id={rowId + '-hint'} className={finance ? 'oc-alert' : 'oc-note'}>{finance
                   ? 'Use the provider’s public HTTPS setup page. Leave out credentials, one-time tokens, query parameters and fragments.'
                   : 'Use an HTTPS link or a local path starting with a single slash.'}</p>
                 {unstarted(old) && steps.length > 1
                   ? <button className="oc-remove" type="button" onClick={() => remove(index)}>Remove task</button>
                   : <p className="oc-note">{steps.length === 1 ? 'Keep at least one task in the checklist.' : 'This task has activity and must stay on the checklist.'}</p>}
+                </>}
               </div>}
             </div>
           </li>
@@ -282,3 +286,4 @@ function Editor({ data, change, busy, onDone, onEdit }: Props) {
     </fieldset>
   </form>
 }
+

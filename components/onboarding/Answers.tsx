@@ -142,6 +142,9 @@ export default function Answers({ data, step, values, set, disabled }: Props) {
           hint: 'List the products, colors and sizes you want to offer. Include preferred selling prices if known.'
         }, 5)
       case 'funding':
+        if (data.org.slug === 'macac') return field('terms', 'Confirm the markup split', {
+          hint: 'Confirm the 75% share for MACAC and 25% for processing and platform fees, or note any questions about pricing.'
+        }, 4)
         return field('terms', 'Proposed fundraising terms', {
           hint: 'Describe the amount per item or percentage of sales you’d like to raise, and any product exceptions.'
         }, 4)
