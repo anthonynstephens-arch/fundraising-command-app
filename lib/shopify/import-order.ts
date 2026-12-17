@@ -1,3 +1,4 @@
+import { isManakoaCompanyBuyer } from '@/lib/shopify/manakoa-company-buyer'
 import { resolveOrderCampaign } from '@/lib/shopify/resolve-order-campaign'
 import { designContribution } from '@/lib/customer-design/pricing'
 import { designerOrderEligible } from '@/lib/designer-tracking'
@@ -134,6 +135,16 @@ export async function importShopifyOrder(
     return {skipped:true,reason:'DMD private base-price purchase',campaignId:null,lineItemCount:0}
   }
   const supabase = createAdminClient()
+
+  // Verified company orders are captured by the signed webhook event trigger.
+  // Only bypass campaign attribution once the durable company ledger row exists.
+  if(isManakoaCompanyBuyer(payload)){
+    const companyOrderId=stripShopifyGid(payload.id)||String(payload.id)
+    const {data:companyOrder,error:companyError}=await supabase.from('manakoa_company_orders')
+      .select('shopify_order_id').eq('shopify_order_id',companyOrderId).maybeSingle()
+    if(companyError)throw companyError
+    if(companyOrder)return {skipped:true,reason:'Manakoa company purchase',shopifyOrderId:companyOrderId,campaignId:null,lineItemCount:(payload.line_items||payload.lineItems||[]).length}
+  }
 
   const { data: store } = await supabase
     .from('shopify_stores')

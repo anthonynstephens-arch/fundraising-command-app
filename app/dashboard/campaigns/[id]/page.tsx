@@ -36,7 +36,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
 
   const orderIds = [...new Set((items || []).map((i: any) => i.order_id))]
   const { data: orders } = orderIds.length
-    ? await db.from("orders").select("id,status").in("id", orderIds).neq("status","cancelled")
+    ? await db.from("orders").select("id,status").in("id", orderIds).eq("is_company_order",false).neq("status","cancelled")
     : { data: [] }
 
   const valid = new Set((orders || []).map((o: any) => o.id))

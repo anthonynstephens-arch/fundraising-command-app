@@ -6,6 +6,7 @@ import OverviewOperations, {OverviewBrief} from '@/components/portal/OverviewOpe
 import '@/components/portal/overview.css'
 import {productBuilderBrand} from '@/lib/branding/product-builder'
 import ReportsTool from "@/components/portal/ReportsTool"
+import ManakoaCompanyOrders from '@/components/portal/ManakoaCompanyOrders'
 import OrdersExplorer from "@/components/portal/OrdersExplorer"
 import { redirect } from 'next/navigation'
 import { orderFulfillment, statusLabel } from '@/lib/orders/status'
@@ -125,6 +126,7 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
           <strong>{card.value}</strong><div className="overview-card-bottom"><span>{card.detail}</span><span className="overview-card-arrow" aria-hidden="true"/></div>
         </Link>)}
       </section>
+      {d.showCompanyOrders&&<ManakoaCompanyOrders orders={d.companyOrders}/>}
       <section className="overview-chart-grid" aria-label="Collection activity charts">
         <PortalMetricChart data={series} title="Sales and proceeds" subtitle="Daily collection activity"/>
         <OverviewOperations organizationId={d.organizationId} campaignId={d.campaign?.id||''} awaiting={s.awaiting} completed={d.orders.filter((o:any)=>['shipped','fulfilled','delivered'].includes(orderFulfillment(o))).length}/>

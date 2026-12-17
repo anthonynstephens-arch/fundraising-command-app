@@ -1,3 +1,4 @@
+import {loadManakoaCompanyOrders} from '@/lib/portal/manakoa-company-orders'
 import {customerName, orderLabel} from "@/lib/orders/display"
 import {assignedCampaignIds} from './collection-access'
 import { isDmdSampleOrder } from '@/lib/branding/dmd'
@@ -96,8 +97,7 @@ export async function getPortalData(requestedOrg?:string, requestedCampaign?:str
       const query=db.from("order_items")
         .select(org.organization_type==='designer'?"*,campaign_products!inner(campaign_id),orders!inner(id,placed_at,status,customer_first_name,shipping_city,shipping_province)":"*,campaign_products!inner(campaign_id),orders!inner(*)")
         .eq("campaign_products.campaign_id",campaignId)
-      // Hide order #4922 from Play Manakoa portal reporting.
-      if(org.slug === "play-manakoa") query.neq("order_id","54919bce-bb96-40ee-9635-8ccf48c5c238")
+        .eq("orders.is_company_order",false)
       const {data,error}=await query.order("id").range(from,from+499)
       if(error)throw error
       items.push(...(data||[]))
@@ -110,10 +110,10 @@ export async function getPortalData(requestedOrg?:string, requestedCampaign?:str
       if(reviews.error)throw reviews.error
       const ids=(reviews.data||[]).map(r=>String(r.shopify_line_id).split('/').pop())
       if(ids.length){
-        const result=await db.from('order_items').select('*,orders!inner(*)').is('campaign_product_id',null).eq('orders.campaign_id',campaignId).in('shopify_line_item_id',ids)
+        const result=await db.from('order_items').select('*,orders!inner(*)').is('campaign_product_id',null).eq('orders.campaign_id',campaignId).eq('orders.is_company_order',false).in('shopify_line_item_id',ids)
         if(result.error)throw result.error
         const existing=new Set(items.map(i=>i.id))
-        for(const item of result.data||[])if(!existing.has(item.id)&&!(org.slug==='play-manakoa'&&item.order_id==='54919bce-bb96-40ee-9635-8ccf48c5c238')){items.push(item);existing.add(item.id)}
+        for(const item of result.data||[])if(!existing.has(item.id)){items.push(item);existing.add(item.id)}
       }
       if((reviews.data||[]).length<100)break
     }
@@ -141,6 +141,11 @@ export async function getPortalData(requestedOrg?:string, requestedCampaign?:str
   const canEditCampaign=canManage
   const collectionOnly=!!pinSession?.delegated||(!platform&&!pinSession&&!memberships?.some((m:any)=>m.organization_id===organizationId))
   const canEditStorefront=!collectionOnly&&(!!platform||!!memberRole)
+  // Company purchases are organization-wide financial records, not delegated collection data.
+  const showCompanyOrders=org.slug==='play-manakoa'&&!collectionOnly&&canManage&&['overview','orders'].includes(section)
+  const companyOrders=showCompanyOrders
+    ? await loadManakoaCompanyOrders(db,organizationId)
+    : []
   const canEditContributions=!!platform||memberRole==="owner"
   const userMap=new Map<string,string>()
   if(canManage && section==="overview" && members?.length){
@@ -162,7 +167,7 @@ export async function getPortalData(requestedOrg?:string, requestedCampaign?:str
   return {
     departmentCheckedAt:org.is_active ? departmentCheckedAt : undefined,db,user:portalUser,pinSession,collectionOnly,platform:!!platform,organizationId,org,campaigns:allCampaigns,campaign:selectedCampaign,
     orders:campaignOrders,items:campaignItems,products,payouts:campaignPayouts,payoutRequests:payoutRequests||[],members:members||[],pinMembers:pinMembers||[],allOrgs:allOrgs||[],
-    balance,memberRole,canManage,canEditCampaign,canEditStorefront,canEditContributions,userMap,lastWebhook:collectionSync?.last_synced_at ? {created_at:collectionSync.last_synced_at} : null
+    balance,memberRole,canManage,canEditCampaign,canEditStorefront,canEditContributions,showCompanyOrders,companyOrders,userMap,lastWebhook:collectionSync?.last_synced_at ? {created_at:collectionSync.last_synced_at} : null
   }
 }
 

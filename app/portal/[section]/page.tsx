@@ -11,6 +11,7 @@ import DepartmentPortalSettings from '@/components/portal/DepartmentPortalSettin
 import Link from "next/link"
 import PortalShell from "@/components/portal/PortalShell"
 import SalesExplorer from "@/components/portal/SalesExplorer"
+import ManakoaCompanyOrders from '@/components/portal/ManakoaCompanyOrders'
 import OrdersExplorer from "@/components/portal/OrdersExplorer"
 import ReportsTool from "@/components/portal/ReportsTool"
 import MarketingTools from "@/components/portal/MarketingTools"
@@ -81,7 +82,7 @@ export default async function PortalSection({params,searchParams}:{params:Promis
   else if(section==="proofs" && isDmdOrganization(d.org)) content=<DmdSignProofs organizationId={d.organizationId} adminView={d.platform}/>
   else if(section==="contacts") content=<AgencyContacts organizationId={d.organizationId}/>
   else if(section==="sales") content=<SalesExplorer orders={d.orders} items={d.items} products={d.products}/>
-  else if(section==="orders") content=<OrdersExplorer rows={orderRows} trackingOnly={isTrackingOnlyCollection(d.campaign)}/>
+  else if(section==="orders") content=<><OrdersExplorer rows={orderRows} trackingOnly={isTrackingOnlyCollection(d.campaign)}/>{d.showCompanyOrders&&<ManakoaCompanyOrders orders={d.companyOrders}/>}</>
   else if(section==="reports") content=<ReportsTool org={d.org.name} campaign={d.campaign?.name||"Campaign"} orders={orderRows} products={products} payouts={payoutRows} totals={s}/>
   else if(section==="marketing") content=<MarketingTools key={d.campaign?.id||d.organizationId} campaignStatus={d.campaign?.status||'draft'} hasGoal={goal>0} campaignId={d.campaign?.id||""} organizationId={d.organizationId} url={d.campaign?.public_store_url||""} orgName={d.org.name} orgLogo={d.org.logo_url||null} campaignName={d.campaign?.name||"Campaign"} daysRemaining={daysRemaining} pct={pct} raised={money(s.raised)} goal={money(goal)} startsAt={d.campaign?.starts_at||null} endsAt={d.campaign?.ends_at||null} products={products} last3Sales={last3Sales} previous3Sales={previous3Sales}/>
   else if(section==="products") content=<>

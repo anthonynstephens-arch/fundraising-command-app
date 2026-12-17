@@ -28,7 +28,7 @@ export default async function OrganizationDetailPage({params}:{params:Promise<{i
 
   const [{data:campaigns},{data:orders},{data:payouts},{data:members},{count:pinMemberCount,error:pinMemberError}]=await Promise.all([
     db.from("campaigns").select("id,name,slug,status,goal_amount,starts_at,ends_at").eq("organization_id",id).order("created_at",{ascending:false}),
-    db.from("orders").select("id,total,status,placed_at").eq("organization_id",id),
+    db.from("orders").select("id,total,status,placed_at").eq("organization_id",id).eq("is_company_order",false),
     db.from("payouts").select("id,payout_amount,status").eq("organization_id",id),
     db.from("organization_members").select("id,user_id,role,created_at").eq("organization_id",id),
     db.from("portal_pin_credentials").select("id",{count:"exact",head:true}).eq("organization_id",id)

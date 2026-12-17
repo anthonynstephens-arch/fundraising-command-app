@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
+import ManakoaCompanyOrders from '@/components/portal/ManakoaCompanyOrders'
+import {loadManakoaCompanyOrders} from '@/lib/portal/manakoa-company-orders'
 import { orderLabel } from "@/lib/orders/display"
 
 export const dynamic = "force-dynamic"
@@ -20,6 +22,10 @@ export default async function OrdersPage() {
   if (!user) redirect("/login")
 
   const db = createAdminClient()
+  const {data:admin}=await db.from('platform_admins').select('user_id').eq('user_id',user.id).eq('is_active',true).maybeSingle()
+  if(!admin)redirect('/portal')
+  const {data:manakoa}=await db.from('organizations').select('id').eq('slug','play-manakoa').maybeSingle()
+  const companyOrders=manakoa?await loadManakoaCompanyOrders(db,manakoa.id):[]
   const { data: orders } = await db
     .from("orders")
     .select(`
@@ -27,6 +33,7 @@ export default async function OrdersPage() {
       organization:organizations(name),
       campaign:campaigns(name)
     `)
+    .eq("is_company_order",false)
     .order("placed_at", { ascending: false })
 
   const orderIds = (orders || []).map((o: any) => o.id)
@@ -70,7 +77,7 @@ export default async function OrdersPage() {
         <div className="fc-card-head">
           <div>
             <div className="fc-kicker">ORDER FEED</div>
-            <h2>All Orders</h2>
+            <h2>Campaign Orders</h2>
           </div>
         </div>
 
@@ -109,6 +116,7 @@ export default async function OrdersPage() {
 
         {!orders?.length && <div className="fc-empty">No orders have been imported yet.</div>}
       </section>
+      {manakoa&&<ManakoaCompanyOrders admin orders={companyOrders}/>}
     </>
   )
 }

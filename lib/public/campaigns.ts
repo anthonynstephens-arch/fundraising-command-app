@@ -60,7 +60,7 @@ export async function getPublicCampaign(slug: string) {
   const orderIds = [...new Set((items ?? []).map((x:any)=>x.order_id).filter(Boolean))]
   let valid = new Set<string>()
   if (orderIds.length) {
-    const {data: orders} = await db.from("orders").select("id,status").in("id", orderIds).neq("status","cancelled")
+    const {data: orders} = await db.from("orders").select("id,status").in("id", orderIds).eq("is_company_order",false).neq("status","cancelled")
     valid = new Set((orders ?? []).map((o:any)=>o.id))
   }
 
