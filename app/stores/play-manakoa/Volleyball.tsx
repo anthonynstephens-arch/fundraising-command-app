@@ -107,7 +107,7 @@ function ClubCollection({campaign, club='volleyball', designerPromo, style, imag
   return <section className="mk-products" id="volleyball" data-block="collection">
     <div className="mk-products-head">
       <div className="mk-collection-title">
-        <Image src={'/brand/manakoa/'+club+'-logo.png'} width={444} height={438} sizes="(max-width: 640px) 64px, 112px" alt={'Manakoa '+(club==='volleyball'?'Volleyball':'Flag Football')+' logo'}/>
+        <Image src={'/brand/manakoa/'+club+'-clear.png'} width={444} height={club==='volleyball'?438:365} sizes="(max-width: 640px) 64px, 112px" alt={'Manakoa '+(club==='volleyball'?'Volleyball':'Flag Football')+' logo'}/>
         <div>
           {label&&<p className="mk-label">{label}</p>}
           <h2>{title}{accent&&<> <em>{accent}</em></>}</h2>
