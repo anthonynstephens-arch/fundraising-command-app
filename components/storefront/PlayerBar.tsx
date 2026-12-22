@@ -13,7 +13,7 @@ export function useBack(product:string){
  return {back:available&&chosen===p?.id?chosen:undefined,option:available&&p?<label className={styles.check}><input type="checkbox" checked={chosen===p.id} onChange={e=>set(e.target.checked?p.id:'')}/>Add back print · {p.last} #{p.jersey} · Included</label>:null}
 }
 export default function PlayerBar({store,children}:{store:string,children:ReactNode}){
- const [data,set]=useState<any>({}),[open,show]=useState(false),[check,verify]=useState(false),[busy,wait]=useState(false),[error,warn]=useState('')
+ const [data,set]=useState<any>({}),[open,show]=useState(false),[busy,wait]=useState(false),[error,warn]=useState('')
  const [pending,confirm]=useState(''),[notice,say]=useState('')
  const [requests,toggle]=useState(false)
  const p:Member=data.player,i=data.info
@@ -23,10 +23,9 @@ export default function PlayerBar({store,children}:{store:string,children:ReactN
    const r=await fetch('/api/manakoa/player',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,store,...body})})
    const d=await r.json()
    if(!r.ok)throw Error(d.error||'Sign-in unavailable.')
-   if(d.check)verify(true)
-   else if(action==='me')set(d)
+   if(action==='me')set(d)
    else if(action==='pickup'||action==='cancel'){confirm('');say(action==='pickup'?'Prize reserved. Collect it from your team.':'Checkout updated.');await act('me')}
-   else{confirm('');say('');set({});show(false);verify(false);await act('me')}
+   else{confirm('');say('');set({});show(false);await act('me')}
   }catch(e){warn(e instanceof Error?e.message:'Try again.')}
   finally{wait(false)}
  }
@@ -38,12 +37,11 @@ export default function PlayerBar({store,children}:{store:string,children:ReactN
  <strong>{p?'Welcome, #'+p.jersey+' '+p.last:'Player access'}</strong></div>
  {p&&(i.enabled||claims.length>0)&&<button onClick={()=>show(!open)}>{p.balance.toLocaleString()} {i.currency} ▾</button>}
  {p&&<button onClick={()=>{if(!requests)void act('me');toggle(!requests)}}>My designs ({new Set(data.timeline?.map((r:any)=>r.review)).size})</button>}
- {p?<button disabled={busy} onClick={()=>act('logout')}>Sign out</button>:<button onClick={()=>{show(!open);verify(false);warn('')}}>{open?'Close':'Player sign in'}</button>}</div>
- {open&&!p&&<form key={String(check)} onSubmit={e=>{e.preventDefault();act(check?'verify':'login',Object.fromEntries(new FormData(e.currentTarget)))}}>
- {check?<><p>If matched, a code was sent to the parent email. Check your spam folder or try again with your jersey number if you share a name and birthday.</p><label>Parent verification<input name="code" autoComplete="one-time-code" inputMode="numeric" required pattern="[0-9]{6}"/></label><button type="button" onClick={()=>verify(false)}>Start over</button></>:<>
- <label>Last name<input name="last" required maxLength={60}/></label><label>Birthday<input name="dob" autoComplete="off" placeholder="MMDDYYYY" inputMode="numeric" required pattern="[0-9]{6,8}"/></label>
- <label>Jersey # (optional)<input name="jersey" inputMode="numeric" maxLength={4}/></label></>}
- <button disabled={busy}>{busy?'Checking…':check?'Verify':'Sign in'}</button></form>}
+ {p?<button disabled={busy} onClick={()=>act('logout')}>Sign out</button>:<button onClick={()=>{show(!open);warn('')}}>{open?'Close':'Player sign in'}</button>}</div>
+ {open&&!p&&<form onSubmit={e=>{e.preventDefault();act('login',Object.fromEntries(new FormData(e.currentTarget)))}}>
+ <label>Last name<input name="last" required maxLength={60}/></label><label>Birthday<input type="password" name="dob" autoComplete="off" placeholder="MMDDYYYY" inputMode="numeric" required pattern="[0-9]{6,8}"/></label>
+ <label>Jersey # (optional)<input name="jersey" inputMode="numeric" maxLength={4}/></label>
+ <button disabled={busy}>{busy?'Checking…':'Sign in'}</button></form>}
  {open&&p&&<div>{i.enabled&&<p>Earn {i.rate} {i.currency} per {i.basis==='purchase'?'paid order':'$1 of merchandise'} in this store.</p>}
  {notice&&<p role="status">{notice}</p>}
  {offers.map(o=><div key={o.id} className={styles.reward}><b>{o.title} · {o.cost.toLocaleString()} {i.currency}</b>

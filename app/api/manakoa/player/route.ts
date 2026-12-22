@@ -1,9 +1,8 @@
 import {reserve,sync} from '@/lib/manakoa/redeem'
 import {NextResponse} from 'next/server'
 import {cookies} from 'next/headers'
-import {randomBytes,randomInt} from 'node:crypto'
+import {randomBytes} from 'node:crypto'
 import {createAdminClient} from '@/lib/supabase/admin'
-import {emailTransport,emailSender} from '@/lib/portal/email-transport'
 import {storeAllowed} from '@/lib/public/store-password'
 import {cookie,digest,opts,plan,member,stores} from '@/lib/manakoa/server'
 import {dates,family} from '@/lib/manakoa/players'
@@ -15,7 +14,7 @@ export async function POST(req:Request){
   const b=await req.json(),store=String(b.store),db=createAdminClient()
   const {data:c}=await db.from('campaigns').select('slug,organization_id').eq('id',store).eq('status','active').maybeSingle()
   if(!c||!stores.includes(c.slug)||!await storeAllowed(c.organization_id,c.slug))return reply({},403)
-  const jar=await cookies(),key=cookie(store),device=key+'-device'
+  const jar=await cookies(),key=cookie(store)
   const tokens=()=>db.from('mk_tokens')
   const save=async (token:string,id:string,purpose:string,seconds:number)=>{
    const {error}=await tokens().insert({token:digest(token),player:id,purpose,expires:new Date(Date.now()+seconds*1000).toISOString()})
@@ -60,30 +59,12 @@ export async function POST(req:Request){
   const ip=req.headers.get('x-vercel-forwarded-for')||req.headers.get('x-forwarded-for')?.split(',')[0]||'unknown'
   const limit=await db.rpc('mk_throttle',{k:digest(ip+store)})
   if(!limit.data)return reply({error:'Too many attempts. Try again in 15 minutes.'},429)
-  if(b.action==='verify'){
-   const nonce=jar.get(key+'-check')?.value
-   const {data}=await tokens().delete().eq('token',digest(nonce+':'+String(b.code))).eq('purpose','check').gt('expires',new Date().toISOString()).select('player').maybeSingle()
-   if(!data)return reply({error:'Code incorrect or expired.'},403)
-   const trust=rand()
-   await save(trust,data.player,'device',2592000)
-   jar.set(device,trust,{...opts,maxAge:2592000})
-   jar.delete(key+'-check')
-   return login(data.player)
-  }
+  if(b.action!=='login')return reply({error:'Choose sign in.'},400)
   const dob=dates(String(b.dob)),last=family(String(b.last))
   if(!dob.length||!last||last.length>60)return reply({error:'Enter last name and birthday as MMDDYYYY.'},400)
-  const {data}=await db.from('mk_players').select('id,parent_email,jersey').eq('store',store).eq('active',true).eq('family',last).in('birthday',dob)
+  const {data}=await db.from('mk_players').select('id,jersey').eq('store',store).eq('active',true).eq('family',last).in('birthday',dob)
   const matches=(data||[]).filter(p=>!b.jersey||p.jersey===String(b.jersey))
-  const nonce=rand()
-  jar.set(key+'-check',nonce,{...opts,maxAge:600})
-  if(matches.length===1){
-   const p=matches[0],trust=jar.get(device)?.value
-   if(trust&&(await tokens().select('player').eq('player',p.id).eq('token',digest(trust)).eq('purpose','device').gt('expires',new Date().toISOString()).maybeSingle()).data)return login(p.id)
-   const code=String(randomInt(100000,1000000))
-   await save(nonce+':'+code,p.id,'check',600)
-   const transport=emailTransport()
-   try{await transport.sendMail({from:emailSender().from,to:p.parent_email,subject:'Manakoa player access',text:'Your Manakoa verification code is '+code+'. It expires in 10 minutes. Only enter it in the team store you opened. Ignore this email if you did not request it.'})}finally{transport.close()}
-  }
-  return reply({check:true})
+  if(matches.length!==1)return reply({error:'Check your last name and birthday. Include your jersey number if there is a shared birthday.'},403)
+  return login(matches[0].id)
  }catch{return reply({error:'Player access unavailable. Try again later.'},503)}
 }
