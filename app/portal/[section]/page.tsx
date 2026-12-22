@@ -1,3 +1,4 @@
+import StaffOrders from '@/components/portal/StaffOrders'
 import {viewAsIdentity} from '@/lib/portal/view-as'
 import {productBuilderBrand} from '@/lib/branding/product-builder'
 import {storeEditorName} from '@/lib/branding/store-editor'
@@ -78,7 +79,8 @@ export default async function PortalSection({params,searchParams}:{params:Promis
   let content:React.ReactNode
 
   const builderBrand=productBuilderBrand(d.org.slug)
-  if((section==="product-builder" || printKind) && builderBrand && d.canEditCampaign && d.campaign) content=<MacacProductBuilder printKind={printKind} initialPricing={initialPricing} canSetPricing={d.platform||d.memberRole==='owner'||d.memberRole==='admin'} key={d.campaign.id+section} organizationId={d.organizationId} campaignId={d.campaign.id} storeName={builderBrand.name}/>
+  if(section==="staff-orders" && canReviewAccess && d.org.slug==='play-manakoa' && d.campaign && d.canEditCampaign) content=<StaffOrders key={d.campaign.id+d.user.id} actor={d.user.id} agency={d.organizationId} store={d.campaign.id} label={d.campaign.name}/>
+  else if((section==="product-builder" || printKind) && builderBrand && d.canEditCampaign && d.campaign) content=<MacacProductBuilder printKind={printKind} initialPricing={initialPricing} canSetPricing={d.platform||d.memberRole==='owner'||d.memberRole==='admin'} key={d.campaign.id+section} organizationId={d.organizationId} campaignId={d.campaign.id} storeName={builderBrand.name}/>
   else if(section==="proofs" && isDmdOrganization(d.org)) content=<DmdSignProofs organizationId={d.organizationId} adminView={d.platform}/>
   else if(section==="contacts") content=<AgencyContacts organizationId={d.organizationId}/>
   else if(section==="sales") content=<SalesExplorer orders={d.orders} items={d.items} products={d.products}/>
@@ -135,3 +137,4 @@ export default async function PortalSection({params,searchParams}:{params:Promis
 
   return <PortalShell departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||""} organizationId={d.organizationId} platform={d.platform} lastSynced={lastSynced} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign} canReviewAccess={canReviewAccess}>{content}</PortalShell>
 }
+
