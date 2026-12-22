@@ -61,7 +61,7 @@ export async function POST(req:Request){
   if(limit.error)throw limit.error
   if(!limit.data)return reply({error:'Too many attempts. Try again in 15 minutes.'},429)
   if(b.action!=='login')return reply({error:'Choose sign in.'},400)
-  const dob=dates(String(b.dob)),last=family(String(b.last))
+  const dob=dates(String(b.dob).normalize('NFKC').replace(/\s/g,'')),last=family(String(b.last))
   if(!dob.length||!last||last.length>60)return reply({error:'Enter last name and birthday as MMDDYYYY.'},400)
   const {data,error}=await db.from('mk_players').select('id,jersey').eq('store',store).eq('active',true).eq('family',last).in('birthday',dob)
   if(error)throw error

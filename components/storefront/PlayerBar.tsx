@@ -1,5 +1,5 @@
 'use client'
-import {createContext,useContext,useEffect,useState,type ReactNode} from 'react'
+import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from 'react'
 import styles from '../portal/Players.module.css'
 type Offer={id:string,title:string,cost:number,cents:number}
 type Claim={id:string,title:string,state:string,cost:number,invoice?:string}
@@ -16,23 +16,35 @@ export default function PlayerBar({store,children}:{store:string,children:ReactN
  const [data,set]=useState<any>({}),[open,show]=useState(false),[busy,wait]=useState(false),[error,warn]=useState('')
  const [pending,confirm]=useState(''),[notice,say]=useState('')
  const [requests,toggle]=useState(false)
+ const latest=useRef(0)
+ const [visible,reveal]=useState(false)
  const [jersey,ask]=useState(false)
  const football=store==='4315e096-894e-4647-b64e-98ba100e796e'
  const p:Member=data.player,i=data.info
  async function act(action:string,body={}){
+  const request=++latest.current
   wait(true);warn('')
   try{
    const r=await fetch('/api/manakoa/player',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,store,...body})})
    const d=await r.json()
+   if(request!==latest.current)return
    if(action==='login')ask(!!d.jersey)
    if(!r.ok)throw Error(d.error||'Sign-in unavailable.')
    if(action==='me')set(d)
+   else if(action==='login'){
+    const session=await fetch('/api/manakoa/player',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'me',store})})
+    const result=await session.json()
+    if(request!==latest.current)return
+    if(!session.ok)throw Error(result.error||'Unable to load player account.')
+    if(!result.player)throw Error('Your browser did not keep the sign-in cookie. Open this store directly in Safari or Chrome and allow cookies.')
+    set(result);show(false);reveal(false);confirm('');say('')
+   }
    else if(action==='pickup'||action==='cancel'){confirm('');say(action==='pickup'?'Prize reserved. Collect it from your team.':'Checkout updated.');await act('me')}
    else{confirm('');say('');set({});show(false);await act('me')}
-  }catch(e){warn(e instanceof Error?e.message:'Try again.')}
-  finally{wait(false)}
+  }catch(e){if(request===latest.current)warn(e instanceof Error?e.message:'Try again.')}
+  finally{if(request===latest.current)wait(false)}
  }
- useEffect(()=>{const reload=()=>{void act('me')};reload();window.addEventListener('pageshow',reload);return ()=>window.removeEventListener('pageshow',reload)},[store])
+ useEffect(()=>{const reload=(event:PageTransitionEvent)=>{if(event.persisted)void act('me')};void act('me');window.addEventListener('pageshow',reload);return ()=>{latest.current++;window.removeEventListener('pageshow',reload)}},[store])
  const claims:Claim[]=data.claims||[],offers:Offer[]=data.options||[]
  const hasOpen=claims.some(c=>c.state==='checkout'||c.state==='holding')
  return <Player.Provider value={p||null}><div className={styles.bar}>
@@ -40,9 +52,9 @@ export default function PlayerBar({store,children}:{store:string,children:ReactN
  <strong>{p?'Welcome, #'+p.jersey+' '+p.last:(football?'Flag Football':'Volleyball')+' player access'}</strong></div>
  {p&&(i.enabled||claims.length>0)&&<button onClick={()=>show(!open)}>{p.balance.toLocaleString()} {i.currency} ▾</button>}
  {p&&<button onClick={()=>{if(!requests)void act('me');toggle(!requests)}}>My designs ({new Set(data.timeline?.map((r:any)=>r.review)).size})</button>}
- {p?<button disabled={busy} onClick={()=>act('logout')}>Sign out</button>:<button onClick={()=>{show(!open);ask(false);warn('')}}>{open?'Close':'Player sign in'}</button>}</div>
+ {p?<button disabled={busy} onClick={()=>act('logout')}>Sign out</button>:<button onClick={()=>{show(!open);reveal(false);ask(false);warn('')}}>{open?'Close':'Player sign in'}</button>}</div>
  {open&&!p&&<form onSubmit={e=>{e.preventDefault();act('login',Object.fromEntries(new FormData(e.currentTarget)))}}>
- <label>Last name<input name="last" autoComplete="off" autoCorrect="off" required maxLength={60}/></label><label>Birthday · MMDDYYYY<input type="password" name="dob" autoComplete="off" placeholder="MMDDYYYY" inputMode="numeric" required maxLength={10}/></label>
+ <label>Last name<input name="last" autoComplete="off" autoCorrect="off" required maxLength={60}/></label><label>Birthday · MMDDYYYY<input type={visible?"text":"password"} name="dob" autoComplete="off" placeholder="MMDDYYYY" inputMode="numeric" required maxLength={16}/></label><button type="button" aria-pressed={visible} onClick={()=>reveal(!visible)}>{visible?"Hide birthday":"Show birthday"}</button>
  {jersey&&<label>Jersey #<input name="jersey" inputMode="numeric" required maxLength={4}/></label>}
  <button disabled={busy}>{busy?'Checking…':'Sign in'}</button></form>}
  {open&&p&&<div>{i.enabled&&<p>Earn {i.rate} {i.currency} per {i.basis==='purchase'?'paid order':'$1 of merchandise'} in this store.</p>}
