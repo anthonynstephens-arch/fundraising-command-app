@@ -58,13 +58,18 @@ export async function POST(req:Request){
   }
   const ip=req.headers.get('x-vercel-forwarded-for')||req.headers.get('x-forwarded-for')?.split(',')[0]||'unknown'
   const limit=await db.rpc('mk_throttle',{k:digest(ip+store)})
+  if(limit.error)throw limit.error
   if(!limit.data)return reply({error:'Too many attempts. Try again in 15 minutes.'},429)
   if(b.action!=='login')return reply({error:'Choose sign in.'},400)
   const dob=dates(String(b.dob)),last=family(String(b.last))
   if(!dob.length||!last||last.length>60)return reply({error:'Enter last name and birthday as MMDDYYYY.'},400)
-  const {data}=await db.from('mk_players').select('id,jersey').eq('store',store).eq('active',true).eq('family',last).in('birthday',dob)
-  const matches=(data||[]).filter(p=>!b.jersey||p.jersey===String(b.jersey))
-  if(matches.length!==1)return reply({error:'Check your last name and birthday. Include your jersey number if there is a shared birthday.'},403)
-  return login(matches[0].id)
+  const {data,error}=await db.from('mk_players').select('id,jersey').eq('store',store).eq('active',true).eq('family',last).in('birthday',dob)
+  if(error)throw error
+  if(!data.length)return reply({error:'No active match in this store. Check the team, last name and birthday (MMDDYYYY).'},403)
+  if(data.length===1)return await login(data[0].id)
+  const jersey=String(b.jersey??'').trim()
+  const matches=/^\d{1,4}$/.test(jersey)?data.filter(p=>Number(p.jersey)===Number(jersey)):[]
+  if(matches.length!==1)return reply({jersey:true,error:'Enter your jersey number and all eight birthday digits to identify your account.'},403)
+  return await login(matches[0].id)
  }catch{return reply({error:'Player access unavailable. Try again later.'},503)}
 }
