@@ -38,13 +38,14 @@ export async function POST(req:Request){
     const b=await req.json(),store=await designStore(b.slug)
     if(!store)return fail('Store unavailable.',403)
     const db=createAdminClient()
+    const mkStoreId=store.id
     const mk=store.slug.startsWith('manakoa-')&&req.headers.get('cookie')?.includes('__Host-mk-')?await import('@/lib/manakoa/server'):null
     const owner=mk?await mk.member(store.id):null
     async function credit(lines:{id:string,quantity:number}[]){
       if(!owner||!mk)return []
       const params=new URLSearchParams(),choices=new Map<string,number>()
       for(const l of lines){const id=String(l.id).split('/').pop()!;choices.set(id,(choices.get(id)||0)+l.quantity)}
-      await mk.ticket(store.id,[],choices,new Map(),params)
+      await mk.ticket(mkStoreId,[],choices,new Map(),params)
       return Array.from(params,([key,value])=>({key:key.slice(11,-1),value}))
     }
     if(b.design?.printSpec!==undefined)return fail('Use the sticker or car magnet designer for this product.')
