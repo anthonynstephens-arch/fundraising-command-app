@@ -188,7 +188,7 @@ export function ManakoaStorefront({page,campaign,clubs,style:s,images,showDesign
     <div data-block="header">
       {s.announcement&&<div className="mk-topline">{!home?s.announcement:s.announcement.split('◆').map((part,i)=>
         <Fragment key={i}>{i>0&&<span>◆</span>}{part}</Fragment>)}</div>}
-      <header className="mk-header">
+      <header className="mk-header" data-club={!home}>
         <a href={url(homeUrl)} aria-label="Play Manakoa team store home">
           <Image src={logo||brand+'logo.png'} width={220} height={79} alt={s.logoAlt} priority={!preview} unoptimized={!!logo}/>
         </a>
@@ -196,11 +196,8 @@ export function ManakoaStorefront({page,campaign,clubs,style:s,images,showDesign
           <a href={url(clubLink)}>{s.navCollection}</a>
           {s.navStory&&<a href={url('https://playmanakoa.org')}>{s.navStory} ↗</a>}
         </nav>
-        {s.wordmark&&<a className="mk-nav-button" href={url(clubLink)}>{s.wordmark} <span aria-hidden="true">↗</span></a>}
+        {home&&s.wordmark&&<a className="mk-nav-button" href={url(clubLink)}>{s.wordmark} <span aria-hidden="true">↗</span></a>}
       </header>
-      {!home&&<div className="mk-collection-breadcrumb">
-        <a href={url(clubLink)}>← {s.navCollection.toUpperCase()}</a><span>PLAY MANAKOA / {pageLabel(page).toUpperCase()}</span>
-      </div>}
     </div>
     <main>{!home&&!preview&&campaign?<PlayerBar key={campaign.id} store={campaign.id}>{blocks.map(id=><Fragment key={id}>{renderBlock(id)}</Fragment>)}</PlayerBar>:blocks.map(id=><Fragment key={id}>{renderBlock(id)}</Fragment>)}</main>
     <footer className="mk-footer" data-block="footer">

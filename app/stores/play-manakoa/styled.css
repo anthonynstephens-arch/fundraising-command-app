@@ -151,9 +151,9 @@
 }
 
 
-.manakoa-store .mk-products .mk-products-head{display:flex;justify-content:center;align-items:center;max-width:1240px;margin:0 auto 24px}
-.manakoa-store .mk-products-head .mk-collection-title{display:flex;justify-content:center;align-items:center;gap:clamp(12px,1.6vw,22px);text-align:center;background:none}
-.manakoa-store .mk-products-head .mk-collection-title img{width:clamp(82px,8vw,112px);height:auto;object-fit:contain}
+.manakoa-store .mk-products .mk-products-head{display:flex;justify-content:center;align-items:center;max-width:1240px;margin:0 auto 14px}
+.manakoa-store .mk-products-head .mk-collection-title{display:flex;justify-content:center;align-items:center;gap:clamp(8px,1vw,14px);text-align:center;background:none}
+.manakoa-store .mk-products-head .mk-collection-title img{width:clamp(110px,11vw,152px);height:auto;object-fit:contain}
 .manakoa-store .mk-products-head .mk-collection-title h2{font-size:clamp(32px,4vw,58px);line-height:1.03;margin:5px 0 7px;text-wrap:balance;overflow-wrap:anywhere}
 .manakoa-store .mk-products-head .mk-label{letter-spacing:.15em;font-size:12px}
 .manakoa-store .mk-products .mk-designer-promo{margin-bottom:22px}
@@ -169,9 +169,9 @@
 .manakoa-store .mk-products-head .mk-cart:focus-visible{outline:3px solid #9174cd;outline-offset:3px}
 .manakoa-store .mk-products-head .mk-cart[aria-expanded=true],.manakoa-store .mk-products:has(.mk-overlay) .mk-products-head .mk-cart{visibility:hidden}
 @media(max-width:700px){
- .manakoa-store .mk-products .mk-products-head{margin-bottom:18px}
+ .manakoa-store .mk-products .mk-products-head{margin-bottom:12px}
  .manakoa-store .mk-products-head .mk-collection-title{gap:10px;text-align:left}
- .manakoa-store .mk-products-head .mk-collection-title img{width:clamp(52px,15vw,74px)}
+ .manakoa-store .mk-products-head .mk-collection-title img{width:clamp(66px,19vw,94px)}
  .manakoa-store .mk-products-head .mk-collection-title h2{font-size:clamp(18px,4.55vw,32px);margin:5px 0}
  .manakoa-store .mk-products-head .mk-label{font-size:10px;letter-spacing:.08em}
  .manakoa-store .mk-products .mk-jump{gap:6px}
@@ -180,3 +180,14 @@
 }
 
 
+
+.mk-styled .mk-header[data-club=true]{min-height:0;padding:7px 4%;gap:12px}
+.mk-styled .mk-header[data-club=true] img{width:min(155px,30vw);max-height:56px}
+.mk-styled .mk-header[data-club=true] nav{gap:clamp(10px,2vw,24px);align-items:center;font-size:clamp(10px,1.5vw,12px)}
+.mk-styled .mk-header[data-club=true] nav a{display:flex;align-items:center;color:white;min-height:44px;white-space:nowrap}
+.mk-styled .mk-header[data-club=true] nav a:hover{text-decoration:underline;text-underline-offset:4px}
+.mk-styled:has(.mk-header[data-club=true]) .mk-products{padding-top:clamp(12px,1.2vw,18px)}
+@media(max-width:380px){
+ .mk-styled .mk-header[data-club=true]{padding-inline:3%;gap:6px}
+ .mk-styled .mk-header[data-club=true] nav{font-size:9px;gap:8px}
+}
