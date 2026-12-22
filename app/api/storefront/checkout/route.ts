@@ -37,7 +37,7 @@ export async function POST(request:Request){
     if(!campaign||campaign.status!=="active"||(campaign.starts_at&&new Date(campaign.starts_at).getTime()>now)||(campaign.ends_at&&new Date(campaign.ends_at).getTime()<now))return NextResponse.json({error:"This fundraiser is not currently accepting orders."},{status:409})
     if(!await storeAllowed(campaign.organization_id,campaignSlug))return NextResponse.json({error:'Store password required.'},{status:403})
     const variantIds=[...consolidated.keys()]
-    const {data:assigned,error:assignedError}=await db.from("campaign_products").select("shopify_variant_id").eq("campaign_id",campaign.id).eq("is_active",true).in("shopify_variant_id",variantIds)
+    const {data:assigned,error:assignedError}=await db.from("campaign_products").select("shopify_variant_id,shopify_product_id").eq("campaign_id",campaign.id).eq("is_active",true).in("shopify_variant_id",variantIds)
     if(assignedError)throw assignedError
     const assignedIds=new Set((assigned||[]).map(row=>String(row.shopify_variant_id)))
     if(assignedIds.size!==variantIds.length)return NextResponse.json({error:"One or more items are no longer offered by this fundraiser. Please refresh your cart."},{status:409})
@@ -61,6 +61,11 @@ export async function POST(request:Request){
     params.set("attributes[fundraiser_campaign_id]",campaign.id)
     params.set("attributes[fundraiser_campaign_slug]",campaign.slug)
     params.set("attributes[fundraiser_organization_id]",campaign.organization_id)
+    if(['manakoa-volleyball','manakoa-flag-football'].includes(campaign.slug)){
+      const {ticket}=await import('@/lib/manakoa/server')
+      const products=new Map<string,string>((assigned||[]).map(r=>[numericId(String(r.shopify_variant_id)),numericId(String(r.shopify_product_id))]))
+      if(!await ticket(campaign.id,requested,consolidated,products,params))return NextResponse.json({error:'Sign in as the original player or remove the personalized items and add them again.'},{status:409})
+    }
     params.set("utm_source","fundraiser_command")
     params.set("utm_medium","storefront")
     params.set("utm_campaign",campaign.slug)

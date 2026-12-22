@@ -2,6 +2,7 @@
 
 import Image from 'next/image'
 import {Fragment, useRef, type CSSProperties, type MouseEvent} from 'react'
+import PlayerBar from './PlayerBar'
 import Volleyball from '@/app/stores/play-manakoa/Volleyball'
 import DesignerPromo from '@/app/stores/play-manakoa/DesignerPromo'
 import {originalStyle, pageLabel, storePath, themeColors, typographyVariables,
@@ -201,7 +202,7 @@ export function ManakoaStorefront({page,campaign,clubs,style:s,images,showDesign
         <a href={url(clubLink)}>← {s.navCollection.toUpperCase()}</a><span>PLAY MANAKOA / {pageLabel(page).toUpperCase()}</span>
       </div>}
     </div>
-    <main>{blocks.map(id=><Fragment key={id}>{renderBlock(id)}</Fragment>)}</main>
+    <main>{!home&&!preview&&campaign?<PlayerBar key={campaign.id} store={campaign.id}>{blocks.map(id=><Fragment key={id}>{renderBlock(id)}</Fragment>)}</PlayerBar>:blocks.map(id=><Fragment key={id}>{renderBlock(id)}</Fragment>)}</main>
     <footer className="mk-footer" data-block="footer">
       <div>
         <Image src={logo||brand+'logo.png'} width={200} height={72} alt={s.logoAlt} unoptimized={!!logo}/>

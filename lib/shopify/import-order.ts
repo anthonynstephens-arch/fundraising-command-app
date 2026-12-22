@@ -136,6 +136,13 @@ export async function importShopifyOrder(
   }
   const supabase = createAdminClient()
 
+  if(payload.id){
+    const staffId=stripShopifyGid(payload.id)||String(payload.id)
+    const {data:staff,error:staffError}=await supabase.from('manakoa_staff_orders').select('id').eq('shop_order',staffId).maybeSingle()
+    if(staffError)throw staffError
+    if(staff||String(payload.tags||'').split(',').some(tag=>tag.trim()==='Manakoa Staff'))
+      return {skipped:true,reason:'Manakoa staff order',shopifyOrderId:staffId,campaignId:null,lineItemCount:(payload.line_items||payload.lineItems||[]).length}
+  }
   // Verified company orders are captured by the signed webhook event trigger.
   // Only bypass campaign attribution once the durable company ledger row exists.
   if(isManakoaCompanyBuyer(payload)){
@@ -504,6 +511,25 @@ export async function importShopifyOrder(
       })
 
     if (error) throw error
+  }
+
+  const mkRef=attributes.find((v:any)=>(v.key||v.name)==='Manakoa reference')?.value
+  if(typeof mkRef==='string'&&/^[a-f0-9-]{36}$/.test(mkRef)&&checkoutCampaignId===campaignId&&checkoutOrganizationId===campaign.organization_id){
+    const {data:ticket,error}=await supabase.from('mk_tickets').select('variants,created_at').eq('id',mkRef).eq('store',campaignId).is('order_id',null).maybeSingle()
+    if(error)throw error
+    if(ticket){
+      const quantities=new Map<string,number>()
+      for(const l of resolvedLines){
+        const id=String(stripShopifyGid(l.variantId))
+        quantities.set(id,(quantities.get(id)||0)+l.quantity)
+      }
+      const elapsed=Date.parse(orderRecord.placed_at)-Date.parse(ticket.created_at)
+      if(elapsed>=-60000&&elapsed<=7*86400000&&quantities.size===Object.keys(ticket.variants).length&&
+        resolvedLines.every(l=>l.campaignProduct||l.designCampaignId===campaignId)&&[...quantities].every(([id,n])=>ticket.variants[id]===n)){
+        const linked=await supabase.from('mk_tickets').update({order_id:orderId}).eq('id',mkRef).eq('store',campaignId).is('order_id',null)
+        if(linked.error)throw linked.error
+      }
+    }
   }
 
   return {

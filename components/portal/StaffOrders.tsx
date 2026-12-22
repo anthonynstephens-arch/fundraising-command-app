@@ -19,6 +19,7 @@ async function request(url:string,body?:unknown){
 export default function StaffOrders({agency,store,actor,label}:{agency:string,store:string,actor:string,label:string}){
  const base='/api/portal/staff-orders?'+new URLSearchParams({agency,store})
  const key='staff:'+agency+':'+store+':'+actor
+ const [stats,metrics]=useState({paid:0,units:0,spend:0})
  const [cart,set]=useState<Cart|null>(null),[history,historySet]=useState<Saved[]>([])
  const [products,items]=useState<Item[]>([]),[designs,saved]=useState<Item[]|null>(null)
  const [studio,tab]=useState(false),[query,search]=useState(''),[item,pick]=useState<Item>(),[variants,sizes]=useState<Variant[]>([]),[id,choose]=useState('')
@@ -27,7 +28,7 @@ export default function StaffOrders({agency,store,actor,label}:{agency:string,st
   let active=true
   request(base).then(d=>{
    if(!active)return
-   items(d.products);historySet(d.history)
+   metrics(d.stats);items(d.products);historySet(d.history)
    let current:Cart=fresh()
    try{current=JSON.parse(sessionStorage.getItem(key)||'null')||current}catch{}
    if(d.history.some((h:Saved)=>h.id===current.id&&h.status==='submitted'))current=fresh()
@@ -70,6 +71,7 @@ export default function StaffOrders({agency,store,actor,label}:{agency:string,st
  }
  return <div className={styles.wrap}>
   <small>MANAKOA / {label}</small><h1>Staff orders</h1>
+  {cart&&<section><small>STAFF ONLY · EXCLUDED FROM FUNDRAISING</small><h2>{stats.paid} paid orders · {stats.units} pieces · {usd(stats.spend)} spent</h2></section>}
   <p>Build a team order for discount review. Coach names are packing instructions only.</p>
   {message&&<p role="status">{message}</p>}
   {error&&<p role="alert">{error} <button onClick={()=>{warn('');reload(n=>n+1)}}>Refresh</button></p>}

@@ -53,7 +53,9 @@ async function run(req:Request,post:boolean){
   if(!post){
    const history=await orders().select('id,created_at,draft_name,status,lines,note').eq('campaign_id',store).order('created_at',{ascending:false}).limit(20)
    if(history.error)throw history.error
-   return NextResponse.json({products:[...catalog.values()],history:history.data})
+   const sales=await orders().select('units,spend').eq('campaign_id',store).eq('paid',true)
+   if(sales.error)throw sales.error
+   return NextResponse.json({products:[...catalog.values()],history:history.data,stats:{paid:sales.data.length,units:sales.data.reduce((n,r)=>n+r.units,0),spend:sales.data.reduce((n,r)=>n+Number(r.spend),0)}})
   }
   if(!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(b.id)||!Array.isArray(b.lines)||!b.lines.length||b.lines.length>100||
      typeof b.note!=='string'||b.note.length>500||b.lines.some((l:any)=>!/^gid:\/\/shopify\/ProductVariant\/\d+$/.test(l.id)||!Number.isInteger(l.qty)||l.qty<1||l.qty>99||typeof l.coach!=='string'||l.coach.length>80))return fail('Check quantities, names and order details.')
@@ -80,7 +82,7 @@ async function run(req:Request,post:boolean){
    const retry=await orders().update(payload).eq('id',b.id).eq('campaign_id',store).eq('actor',a.actorId).eq('status','blocked').select('id')
    if(!retry.data?.length)return await existing()||fail('Check your recent submissions.',409)
   }
-  const input={tags:['Manakoa Staff','Discount review',a.campaign.slug],note:['Manakoa staff • '+a.campaign.name,'Review discounts before invoicing. Coach names are for distribution only.',b.note,'Reference '+b.id].join('\n'),
+  const input={customAttributes:[{key:'Manakoa staff ID',value:b.id}],tags:['Manakoa Staff','Discount review',a.campaign.slug],note:['Manakoa staff • '+a.campaign.name,'Review discounts before invoicing. Coach names are for distribution only.',b.note,'Reference '+b.id].join('\n'),
     lineItems:lines.map((l,i)=>({variantId:l.id,quantity:l.qty,customAttributes:[{key:'Staff line',value:String(i+1)},...(l.coach?[{key:'Coach',value:l.coach}]:[])]}))}
   const {draftOrderCreate:r}=await gql('mutation StaffOrder($input:DraftOrderInput!){draftOrderCreate(input:$input){draftOrder{id name} userErrors{message}}}',{input})
   if(!r.draftOrder&&r.userErrors.length){

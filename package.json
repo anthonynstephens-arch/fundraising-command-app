@@ -25,6 +25,7 @@
     "test:feature-updates": "node tests/feature-updates.cjs && node tests/feature-updates-ui.cjs"
   },
   "dependencies": {
+    "@e965/xlsx": "^0.20.3",
     "@supabase/ssr": "latest",
     "@supabase/supabase-js": "latest",
     "jspdf": "^3.0.3",

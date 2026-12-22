@@ -38,6 +38,15 @@ export async function POST(req:Request){
     const b=await req.json(),store=await designStore(b.slug)
     if(!store)return fail('Store unavailable.',403)
     const db=createAdminClient()
+    const mk=store.slug.startsWith('manakoa-')&&req.headers.get('cookie')?.includes('__Host-mk-')?await import('@/lib/manakoa/server'):null
+    const owner=mk?await mk.member(store.id):null
+    async function credit(lines:{id:string,quantity:number}[]){
+      if(!owner||!mk)return []
+      const params=new URLSearchParams(),choices=new Map<string,number>()
+      for(const l of lines){const id=String(l.id).split('/').pop()!;choices.set(id,(choices.get(id)||0)+l.quantity)}
+      await mk.ticket(store.id,[],choices,new Map(),params)
+      return Array.from(params,([key,value])=>({key:key.slice(11,-1),value}))
+    }
     if(b.design?.printSpec!==undefined)return fail('Use the sticker or car magnet designer for this product.')
     const printing=b.action==='print-checkout'||b.action==='print-quote'
     if(printing&&!b.token)return await printOrder(req,b,store,db)
@@ -117,10 +126,10 @@ export async function POST(req:Request){
         reviewUrl.hash='review='+token
         return {id,token,reviewUrl:reviewUrl.href,line}
       })
-      const rows=records.map((r:any)=>({id:r.id,campaign_id:store.id,graphic_id:checked.graphics[0].id,variant_id:r.line.variantId,quantity:r.line.quantity,designer_pricing:r.line.pricing,proof:{garment:garment.title,variant:r.line.variant.title,image:r.line.variant.image,graphic:checked.graphics[0],graphics:checked.graphics,design:checked.design,price:r.line.variant.price},customer_token_hash:hash(r.token)}))
+      const rows=records.map((r:any)=>({id:r.id,campaign_id:store.id,...(owner?{mk_player:owner.id}:{}),graphic_id:checked.graphics[0].id,variant_id:r.line.variantId,quantity:r.line.quantity,designer_pricing:r.line.pricing,proof:{garment:garment.title,variant:r.line.variant.title,image:r.line.variant.image,graphic:checked.graphics[0],graphics:checked.graphics,design:checked.design,price:r.line.variant.price},customer_token_hash:hash(r.token)}))
       const insert=await db.from('customer_design_reviews').insert(rows)
       if(insert.error)throw insert.error
-      const result=await shopifyGraphQL(`mutation($input:DraftOrderInput!){draftOrderCreate(input:$input){draftOrder{id invoiceUrl} userErrors{message}}}`,{input:{tags:['Custom Design'],customAttributes:[{key:'fundraiser_campaign_id',value:store.id},{key:'fundraiser_organization_id',value:store.organization_id}],lineItems:records.map((r:any)=>({variantId:r.line.variantId,quantity:r.line.quantity,priceOverride:{amount:r.line.variant.price.toFixed(2),currencyCode:config.shop.currencyCode},customAttributes:[{key:'_fc_design',value:r.id},{key:'Artwork',value:checked.graphics.map(g=>g.name).join(', ').slice(0,250)},{key:'Design ID',value:checked.design.designId},{key:'Decoration',value:Object.keys(checked.design.proofImages).map(side=>side+' · '+checked.design.placements[side].decorationMethod).join(', ')},{key:'Print dimensions',value:JSON.stringify(checked.design.printDimensions).slice(0,250)},{key:'Design review link',value:r.reviewUrl}]}))}})
+      const result=await shopifyGraphQL(`mutation($input:DraftOrderInput!){draftOrderCreate(input:$input){draftOrder{id invoiceUrl} userErrors{message}}}`,{input:{tags:['Custom Design'],customAttributes:[...await credit(records.map((r:any)=>({id:r.line.variantId,quantity:r.line.quantity}))),{key:'fundraiser_campaign_id',value:store.id},{key:'fundraiser_organization_id',value:store.organization_id}],lineItems:records.map((r:any)=>({variantId:r.line.variantId,quantity:r.line.quantity,priceOverride:{amount:r.line.variant.price.toFixed(2),currencyCode:config.shop.currencyCode},customAttributes:[{key:'_fc_design',value:r.id},{key:'Artwork',value:checked.graphics.map(g=>g.name).join(', ').slice(0,250)},{key:'Design ID',value:checked.design.designId},{key:'Decoration',value:Object.keys(checked.design.proofImages).map(side=>side+' · '+checked.design.placements[side].decorationMethod).join(', ')},{key:'Print dimensions',value:JSON.stringify(checked.design.printDimensions).slice(0,250)},{key:'Design review link',value:r.reviewUrl}]}))}})
       const draft=result.draftOrderCreate.draftOrder
       if(!draft)throw Error('Checkout unavailable.')
       const saved=await db.from('customer_design_reviews').update({draft_order_id:draft.id}).in('id',records.map((r:any)=>r.id))
@@ -141,12 +150,12 @@ export async function POST(req:Request){
     if(!scopes.has('write_merchant_managed_fulfillment_orders')||!scopes.has('write_draft_orders'))return fail('Checkout is waiting for the shop’s fulfillment and draft order permissions.',503)
     const id=randomUUID(),token=randomBytes(32).toString('hex')
     const proof={garment:garment.title,variant:variant.title,image:variant.image,graphic,price:variant.price}
-    const {error}=await db.from('customer_design_reviews').insert({id,campaign_id:store.id,graphic_id:graphic.id,variant_id:variant.id,quantity:b.quantity,designer_pricing:pricing,proof,customer_token_hash:hash(token)})
+    const {error}=await db.from('customer_design_reviews').insert({id,campaign_id:store.id,...(owner?{mk_player:owner.id}:{}),graphic_id:graphic.id,variant_id:variant.id,quantity:b.quantity,designer_pricing:pricing,proof,customer_token_hash:hash(token)})
     if(error)throw error
     const reviewUrl=new URL('/customize/'+store.slug,new URL(req.url).origin)
     reviewUrl.hash='review='+token
     const attrs=[{key:'_fc_design',value:id},{key:'Artwork',value:graphic.name},{key:'Print',value:graphic.print_width_inches+' in · '+graphic.garment_placement},{key:'Design review link',value:reviewUrl.href}]
-    const result=await shopifyGraphQL(`mutation($input:DraftOrderInput!){draftOrderCreate(input:$input){draftOrder{id invoiceUrl} userErrors{message}}}`,{input:{tags:['Custom Design'],customAttributes:[{key:'fundraiser_campaign_id',value:store.id},{key:'fundraiser_organization_id',value:store.organization_id}],lineItems:[{variantId:variant.id,quantity:b.quantity,priceOverride:{amount:variant.price.toFixed(2),currencyCode:config.shop.currencyCode},customAttributes:attrs}]}})
+    const result=await shopifyGraphQL(`mutation($input:DraftOrderInput!){draftOrderCreate(input:$input){draftOrder{id invoiceUrl} userErrors{message}}}`,{input:{tags:['Custom Design'],customAttributes:[...await credit([{id:variant.id,quantity:b.quantity}]),{key:'fundraiser_campaign_id',value:store.id},{key:'fundraiser_organization_id',value:store.organization_id}],lineItems:[{variantId:variant.id,quantity:b.quantity,priceOverride:{amount:variant.price.toFixed(2),currencyCode:config.shop.currencyCode},customAttributes:attrs}]}})
     const draft=result.draftOrderCreate.draftOrder
     if(!draft)throw Error('Checkout unavailable.')
     const saved=await db.from('customer_design_reviews').update({draft_order_id:draft.id}).eq('id',id)

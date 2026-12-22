@@ -1,0 +1,79 @@
+import {NextResponse} from 'next/server'
+import sharp from 'sharp'
+import {randomUUID} from 'node:crypto'
+import {authorizeCampaignAdministration} from '@/lib/portal/authorize-campaign'
+import {stores,plan} from '@/lib/manakoa/server'
+import {clean,family,valid,type Player} from '@/lib/manakoa/players'
+const fail=(error:string,status=400)=>NextResponse.json({error},{status})
+export async function POST(req:Request){
+ try{
+  const url=new URL(req.url)
+  if(req.headers.get('origin')!==url.origin)return fail('Open the admin portal.',403)
+  const store=url.searchParams.get('store')||'',org=url.searchParams.get('org')||''
+  const a=await authorizeCampaignAdministration(store,org)
+  if(!a.ok)return fail(a.error,a.status)
+  const db=a.db
+  if(!stores.includes(a.campaign.slug)||!(await db.from('organizations').select('id').eq('id',org).eq('slug','play-manakoa').eq('is_active',true).maybeSingle()).data)return fail('Access denied',403)
+  const art=db.storage.from('mk-private-art')
+  const players=()=>db.from('mk_players')
+  const upload=req.headers.get('content-type')?.includes('multipart/form-data')?await req.formData():null
+  const b=upload?{action:'upload',id:upload.get('id')}:await req.json()
+  const list=async()=>{
+   const {data,error}=await db.from('campaign_products').select('shopify_product_id,title').eq('campaign_id',store).eq('is_active',true)
+   if(error)throw error
+   return Object.fromEntries((data||[]).map(r=>[String(r.shopify_product_id).split('/').pop(),r.title]))
+  }
+  if(b.action==='load'){
+   const [roster,program,products,ledger]=await Promise.all([players().select('*').eq('store',store).order('last_name'),plan(store),list(),db.from('mk_earnings').select('*').eq('store',store).order('placed_at',{ascending:false})])
+   if(roster.error||ledger.error)throw Error()
+   return NextResponse.json({players:roster.data,program,products,ledger:ledger.data},{headers:{'Cache-Control':'private,no-store'}})
+  }
+  if(b.action==='program'){
+   const {program,currency,basis,rate,enabled,products}=b.form
+   const options=await list()
+   if(!clean(program)||program.length>60||!clean(currency)||currency.length>24||!['dollar','purchase'].includes(basis)||typeof enabled!=='boolean'||!Number.isFinite(rate)||rate<0||rate>10000||enabled&&rate===0||!Array.isArray(products)||products.some(x=>!Object.hasOwn(options,x)))return fail('Check reward names, rate and garments.')
+   const {error}=await db.from('mk_clubs').upsert({store,program:clean(program),currency:clean(currency),basis,rate,enabled,products})
+   if(error)throw error
+  }else if(b.action==='save'){
+   if(!Array.isArray(b.rows)||!b.rows.length||b.rows.length>500||!b.rows.every(valid))return fail('Check the highlighted rows. Import up to 500 at a time.')
+   const records=b.rows.map((p:Player)=>({store,first_name:clean(p.first_name),last_name:clean(p.last_name),jersey:p.jersey,birthday:p.birthday,parent_email:p.parent_email.toLowerCase(),family:family(p.last_name)}))
+   if(b.rows.length===1&&b.rows[0].id){
+    const id=b.rows[0].id
+    const {data:old}=await players().select('*').eq('store',store).eq('id',id).single()
+    if(!old)return fail('Player not found.')
+    const r=records[0]
+    const revoked=await db.from('mk_tokens').delete().eq('player',id)
+    if(revoked.error)throw revoked.error
+    const {error}=await players().update({...r,...(old.jersey!==r.jersey||old.family!==r.family?{graphic:null}:{})}).eq('id',id).eq('store',store)
+    if(error)return fail('Check for a duplicate player.')
+   }else{
+    const {error}=await players().insert(records)
+    if(error)return fail('Check for duplicate players. No rows imported.')
+   }
+  }else if(b.action==='download'){
+   if(typeof b.path!=='string'||!b.path.startsWith(store+'/')||b.path.includes('..')||!/^[-a-f0-9/]+\.png$/.test(b.path))return fail('Invalid artwork.')
+   const {data,error}=await art.createSignedUrl(b.path,60)
+   if(error)throw error
+   return NextResponse.json({url:data.signedUrl})
+  }else if(['upload','clear','toggle'].includes(b.action)){
+   const {data:p}=await players().select('*').eq('store',store).eq('id',b.id).single()
+   if(!p)return fail('Select a player.')
+   let graphic=null
+   if(upload){
+    const file=upload.get('file')
+    if(!(file instanceof File)||file.size>4000000)return fail('Choose a PNG under 4 MB.')
+    const image=sharp(Buffer.from(await file.arrayBuffer()),{limitInputPixels:40000000})
+    if((await image.metadata()).format!=='png')return fail('Choose a PNG.')
+    graphic=store+'/'+p.id+'/'+randomUUID()+'.png'
+    const saved=await art.upload(graphic,await image.png().toBuffer(),{contentType:'image/png'})
+    if(saved.error)throw saved.error
+   }
+   if(b.action==='toggle'){
+    const r=await db.from('mk_tokens').delete().eq('player',p.id);if(r.error)throw r.error
+   }
+   const {error}=await players().update(b.action==='toggle'?{active:!p.active}:{graphic}).eq('store',store).eq('id',p.id)
+   if(error)throw error
+  }else return fail('Unknown request.')
+  return NextResponse.json({ok:true})
+ }catch{return fail('Could not complete this request. Check the file and try again.',500)}
+}

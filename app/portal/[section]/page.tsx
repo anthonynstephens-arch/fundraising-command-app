@@ -1,3 +1,4 @@
+import PlayerAdmin from '@/components/portal/PlayerAdmin'
 import StaffOrders from '@/components/portal/StaffOrders'
 import {viewAsIdentity} from '@/lib/portal/view-as'
 import {productBuilderBrand} from '@/lib/branding/product-builder'
@@ -79,7 +80,8 @@ export default async function PortalSection({params,searchParams}:{params:Promis
   let content:React.ReactNode
 
   const builderBrand=productBuilderBrand(d.org.slug)
-  if(section==="staff-orders" && canReviewAccess && d.org.slug==='play-manakoa' && d.campaign && d.canEditCampaign) content=<StaffOrders key={d.campaign.id+d.user.id} actor={d.user.id} agency={d.organizationId} store={d.campaign.id} label={d.campaign.name}/>
+  if((section==='roster'||section==='rewards')&&canReviewAccess&&d.org.slug==='play-manakoa'&&d.campaign&&d.canEditCampaign) content=<PlayerAdmin key={section+d.campaign.id} store={d.campaign.id} org={d.organizationId} rewards={section==='rewards'} label={d.campaign.name}/>
+  else if(section==="staff-orders" && canReviewAccess && d.org.slug==='play-manakoa' && d.campaign && d.canEditCampaign) content=<StaffOrders key={d.campaign.id+d.user.id} actor={d.user.id} agency={d.organizationId} store={d.campaign.id} label={d.campaign.name}/>
   else if((section==="product-builder" || printKind) && builderBrand && d.canEditCampaign && d.campaign) content=<MacacProductBuilder printKind={printKind} initialPricing={initialPricing} canSetPricing={d.platform||d.memberRole==='owner'||d.memberRole==='admin'} key={d.campaign.id+section} organizationId={d.organizationId} campaignId={d.campaign.id} storeName={builderBrand.name}/>
   else if(section==="proofs" && isDmdOrganization(d.org)) content=<DmdSignProofs organizationId={d.organizationId} adminView={d.platform}/>
   else if(section==="contacts") content=<AgencyContacts organizationId={d.organizationId}/>

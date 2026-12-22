@@ -10,7 +10,7 @@ import {useDialogAccessibility} from "@/components/public/useDialogAccessibility
 import type {StoreImage,StoreProduct,StoreVariant} from "@/lib/public/storefront"
 
 export type Campaign={id:string;slug:string;name:string;description:string|null;status:string;starts_at:string|null;ends_at:string|null;storefront_eyebrow:string|null;storefront_supporting_text:string|null;storefront_header_message:string|null;goalAmount:number;organization_id:string;organization:{name:string;slug?:string;logoUrl:string|null};stats:{netRaised:number;progress:number};products:StoreProduct[];shopifyConnected:boolean}
-export type CartItem={productId:string;variantId:string;productTitle:string;variantTitle:string;image:string|null;quantity:number;price:number;campaignId:string;organizationId:string}
+export type CartItem={back?:string;productId:string;variantId:string;productTitle:string;variantTitle:string;image:string|null;quantity:number;price:number;campaignId:string;organizationId:string}
 
 export const money=(value:number)=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(value)
 
@@ -31,10 +31,10 @@ export function useCampaignCart(campaign:Campaign){
   },[key])
   useEffect(()=>{if(ready){try{localStorage.setItem(key,JSON.stringify(items))}catch{}}},[items,key,ready])
   const add=(item:CartItem)=>setItems(current=>{
-    const found=current.find(existing=>existing.variantId===item.variantId)
-    return found?current.map(existing=>existing.variantId===item.variantId?{...existing,quantity:Math.min(100,existing.quantity+item.quantity)}:existing):[...current,item]
+    const found=current.find(existing=>existing.variantId===item.variantId&&existing.back===item.back)
+    return found?current.map(existing=>existing.variantId===item.variantId&&existing.back===item.back?{...existing,quantity:Math.min(100,existing.quantity+item.quantity)}:existing):[...current,item]
   })
-  const update=(variantId:string,quantity:number)=>setItems(current=>quantity<1?current.filter(item=>item.variantId!==variantId):current.map(item=>item.variantId===variantId?{...item,quantity:Math.min(100,quantity)}:item))
+  const update=(variantId:string,quantity:number,back?:string)=>setItems(current=>quantity<1?current.filter(item=>item.variantId!==variantId||item.back!==back):current.map(item=>item.variantId===variantId&&item.back===back?{...item,quantity:Math.min(100,quantity)}:item))
   return {items,add,update,replacePrices:(prices:Array<{variantId:string;price:number}>)=>setItems(current=>current.map(item=>{const fresh=prices.find(p=>p.variantId===item.variantId);return fresh?{...item,price:fresh.price}:item})),clear:()=>setItems([]),count:items.reduce((sum,item)=>sum+item.quantity,0),subtotal:items.reduce((sum,item)=>sum+item.price*item.quantity,0)}
 }
 
@@ -71,7 +71,7 @@ export function CartDrawer({campaign,cart,open,onClose}:{campaign:Campaign;cart:
     setCheckingOut(true);setError("")
     emitStoreEvent("checkout_started",{campaignId:campaign.id,itemCount:cart.count,value:cart.subtotal})
     try{
-      const response=await fetch("/api/storefront/checkout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({campaignSlug:campaign.slug,items:cart.items.map(item=>({variantId:item.variantId,quantity:item.quantity,price:item.price}))})})
+      const response=await fetch("/api/storefront/checkout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({campaignSlug:campaign.slug,items:cart.items.map(item=>({variantId:item.variantId,quantity:item.quantity,back:item.back,price:item.price}))})})
       const data=await response.json()
       if(data.pricesChanged&&Array.isArray(data.items)){
         cart.replacePrices(data.items)
@@ -86,7 +86,7 @@ export function CartDrawer({campaign,cart,open,onClose}:{campaign:Campaign;cart:
   if(!open)return null
   return <div className="store-drawer-layer" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)onClose()}}><aside ref={dialogRef} className="store-cart" role="dialog" aria-modal="true" aria-label="Shopping cart">
     <div className="store-cart-head"><div><small>YOUR CART</small><h2>{cart.count?`${cart.count} item${cart.count===1?"":"s"}`:"Your cart is empty"}</h2></div><button onClick={onClose} aria-label="Close cart">×</button></div>
-    <div className="store-cart-lines">{cart.items.map(item=><article className="store-cart-line" key={item.variantId}>{item.image?<img src={item.image} alt=""/>:<div className="store-cart-placeholder"/>}<div className="store-cart-copy"><strong>{item.productTitle}</strong><span>{item.variantTitle}</span><b>{money(item.price)}</b><div className="store-quantity"><button onClick={()=>cart.update(item.variantId,item.quantity-1)} aria-label={`Decrease ${item.productTitle} quantity`}>−</button><span>{item.quantity}</span><button disabled={item.quantity>=100} onClick={()=>cart.update(item.variantId,item.quantity+1)} aria-label={`Increase ${item.productTitle} quantity`}>+</button></div><button className="store-remove" onClick={()=>cart.update(item.variantId,0)}>Remove</button></div><strong>{money(item.price*item.quantity)}</strong></article>)}</div>
+    <div className="store-cart-lines">{cart.items.map(item=><article className="store-cart-line" key={item.variantId+(item.back||'')}>{item.image?<img src={item.image} alt=""/>:<div className="store-cart-placeholder"/>}<div className="store-cart-copy"><strong>{item.productTitle}</strong><span>{item.variantTitle}{item.back?" · Player back print":""}</span><b>{money(item.price)}</b><div className="store-quantity"><button onClick={()=>cart.update(item.variantId,item.quantity-1,item.back)} aria-label={`Decrease ${item.productTitle} quantity`}>−</button><span>{item.quantity}</span><button disabled={item.quantity>=100} onClick={()=>cart.update(item.variantId,item.quantity+1,item.back)} aria-label={`Increase ${item.productTitle} quantity`}>+</button></div><button className="store-remove" onClick={()=>cart.update(item.variantId,0,item.back)}>Remove</button></div><strong>{money(item.price*item.quantity)}</strong></article>)}</div>
     {!cart.items.length&&<div className="store-cart-empty"><span>🛍️</span><p>Add fundraiser gear and it will stay here while you keep shopping.</p><button onClick={onClose}>Continue shopping</button></div>}
     {!!cart.items.length&&<div className="store-cart-footer"><div><span>Subtotal</span><strong>{money(cart.subtotal)}</strong></div><p>Shipping, taxes, and payment are handled securely by Shopify.</p>{error&&<div className="store-error" role="alert">{error}</div>}<LegalNotice action="placing an order"/><button className="store-checkout" disabled={checkingOut} onClick={checkout}>{checkingOut?"Preparing secure checkout…":"Checkout with Shopify"}</button><button className="store-continue" onClick={onClose}>Continue shopping</button></div>}
   </aside></div>
