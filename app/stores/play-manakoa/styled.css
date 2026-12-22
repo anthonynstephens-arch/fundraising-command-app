@@ -150,20 +150,31 @@
   .mk-styled .mk-collection-title h2 {line-height:1.03}
 }
 
-/* Keep the headline on the collection centerline, independent of cart count. */
-.manakoa-store .mk-products .mk-products-head{display:grid;grid-template-columns:1fr min(56vw,850px) 1fr;max-width:1240px;margin:0 auto 24px;align-items:center;gap:16px}
-.manakoa-store .mk-products-head .mk-collection-title{display:contents}
-.manakoa-store .mk-products-head .mk-collection-title>div{text-align:center;grid-column:2;min-width:0;max-width:min(58vw,940px)}
-.manakoa-store .mk-products-head .mk-collection-title img{justify-self:end;grid-column:1;width:clamp(68px,7vw,100px)}
-.manakoa-store .mk-products-head .mk-collection-title h2{font-size:clamp(30px,4.1vw,60px);line-height:1.04;margin:6px auto;text-wrap:balance;overflow-wrap:anywhere}
-.manakoa-store .mk-products-head .mk-cart{grid-column:3;justify-self:end;padding:14px 17px;border-radius:12px;white-space:nowrap}
+
+.manakoa-store .mk-products .mk-products-head{display:flex;justify-content:center;align-items:center;max-width:1240px;margin:0 auto 24px}
+.manakoa-store .mk-products-head .mk-collection-title{display:flex;justify-content:center;align-items:center;gap:clamp(12px,1.6vw,22px);text-align:center;background:none}
+.manakoa-store .mk-products-head .mk-collection-title img{width:clamp(82px,8vw,112px);height:auto;object-fit:contain}
+.manakoa-store .mk-products-head .mk-collection-title h2{font-size:clamp(32px,4vw,58px);line-height:1.03;margin:5px 0 7px;text-wrap:balance;overflow-wrap:anywhere}
+.manakoa-store .mk-products-head .mk-label{letter-spacing:.15em;font-size:12px}
 .manakoa-store .mk-products .mk-designer-promo{margin-bottom:22px}
 .manakoa-store .mk-products .mk-jump{justify-content:center;max-width:1240px;margin:0 auto 30px;gap:9px}
-@media(max-width:900px){
- .manakoa-store .mk-products .mk-products-head{grid-template-columns:1fr auto 1fr;gap:8px;margin-bottom:16px}
- .manakoa-store .mk-products-head .mk-collection-title>div{grid-column:1/-1;grid-row:2;max-width:100%}
- .manakoa-store .mk-products-head .mk-collection-title img{grid-column:2;grid-row:1;justify-self:center;width:64px}
- .manakoa-store .mk-products-head .mk-cart{grid-row:1;font-size:12px;padding:12px}
+.manakoa-store .mk-products .mk-products-head .mk-cart{
+ position:fixed;bottom:calc(24px + env(safe-area-inset-bottom,0px));right:calc(24px + env(safe-area-inset-right,0px));z-index:80;
+ display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:12px 14px 12px 19px;
+ border-radius:99px;border:2px solid #ffffffea;background:#241939;color:white;
+ box-shadow:0 5px 18px #24183133,0 12px 34px #24183120;font:750 16px/1 Arial,sans-serif;letter-spacing:0;white-space:nowrap
+}
+.manakoa-store .mk-products-head .mk-cart span{display:grid;place-items:center;min-width:28px;height:28px;padding:0 6px;border-radius:40px;background:#e6d9ff;color:#281847;font-size:14px;font-variant-numeric:tabular-nums}
+.manakoa-store .mk-products .mk-products-head .mk-cart:hover{background:#503579}
+.manakoa-store .mk-products-head .mk-cart:focus-visible{outline:3px solid #9174cd;outline-offset:3px}
+.manakoa-store .mk-products-head .mk-cart[aria-expanded=true],.manakoa-store .mk-products:has(.mk-overlay) .mk-products-head .mk-cart{visibility:hidden}
+@media(max-width:700px){
+ .manakoa-store .mk-products .mk-products-head{margin-bottom:18px}
+ .manakoa-store .mk-products-head .mk-collection-title{gap:10px;text-align:left}
+ .manakoa-store .mk-products-head .mk-collection-title img{width:clamp(52px,15vw,74px)}
+ .manakoa-store .mk-products-head .mk-collection-title h2{font-size:clamp(18px,4.55vw,32px);margin:5px 0}
+ .manakoa-store .mk-products-head .mk-label{font-size:10px;letter-spacing:.08em}
  .manakoa-store .mk-products .mk-jump{gap:6px}
  .manakoa-store .mk-products .mk-jump a{font-size:13px;padding:9px 12px;gap:6px;min-height:42px}
+ .manakoa-store .mk-products .mk-products-head .mk-cart{bottom:calc(14px + env(safe-area-inset-bottom,0px));right:14px;gap:7px;font-size:14px;padding:8px 10px 8px 14px}
 }

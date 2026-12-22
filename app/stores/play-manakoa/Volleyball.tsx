@@ -107,14 +107,17 @@ function ClubCollection({campaign, club='volleyball', designerPromo, style, imag
   return <section className="mk-products" id="volleyball" data-block="collection">
     <div className="mk-products-head">
       <div className="mk-collection-title">
-        <Image src="/brand/manakoa/shark-mascot.webp" width={1337} height={1176} sizes="(max-width: 700px) 64px, 100px" alt=""/>
+        <Image src={'/brand/manakoa/'+club+'-logo.png'} width={444} height={438} sizes="(max-width: 640px) 64px, 112px" alt={'Manakoa '+(club==='volleyball'?'Volleyball':'Flag Football')+' logo'}/>
         <div>
           {label&&<p className="mk-label">{label}</p>}
           <h2>{title}{accent&&<> <em>{accent}</em></>}</h2>
           {note&&<p>{note}</p>}
         </div>
       </div>
-      <button className="mk-cart" onClick={()=>{if(cart)setOpen(true)}} aria-disabled={!cart}>CART ({cart?.count||0}) ↗</button>
+      {cart&&<button type="button" className="mk-cart" onClick={()=>setOpen(true)} aria-haspopup="dialog" aria-expanded={open} aria-label={'Open cart, '+cart.count+(cart.count===1?' item':' items')}>
+        <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 3h3l2.8 12.2a1 1 0 0 0 1 .8h9.6a1 1 0 0 0 1-.8L22 7H6"/><circle cx="9" cy="20" r="1.2"/><circle cx="18" cy="20" r="1.2"/></svg>
+        Cart <span aria-live="polite">{cart.count}</span>
+      </button>}
     </div>
     {designerPromo}
     {jumps&&<nav className="mk-jump" id="shop-sections" aria-label="Shop by section">
