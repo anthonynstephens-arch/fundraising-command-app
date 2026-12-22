@@ -178,3 +178,5 @@
  .manakoa-store .mk-products .mk-jump a{font-size:13px;padding:9px 12px;gap:6px;min-height:42px}
  .manakoa-store .mk-products .mk-products-head .mk-cart{bottom:calc(14px + env(safe-area-inset-bottom,0px));right:14px;gap:7px;font-size:14px;padding:8px 10px 8px 14px}
 }
+
+.manakoa-store .mk-products-head .mk-collection-title img[src*="flag-football"]{clip-path:none;mix-blend-mode:multiply}
