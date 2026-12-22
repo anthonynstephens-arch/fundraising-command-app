@@ -116,10 +116,10 @@ function ClubCollection({campaign, club='volleyball', designerPromo, style, imag
       </div>
       <button className="mk-cart" onClick={()=>{if(cart)setOpen(true)}} aria-disabled={!cart}>CART ({cart?.count||0}) ↗</button>
     </div>
+    {designerPromo}
     {jumps&&<nav className="mk-jump" id="shop-sections" aria-label="Shop by section">
       {groups.map(group=><a href={'#section-'+group.id} key={group.id}>{group.title}<span aria-hidden="true">↓</span></a>)}
     </nav>}
-    {designerPromo}
     {groups.length?groups.map(group=><section className="mk-shelf" key={group.id} id={'section-'+group.id}
       aria-labelledby={'heading-'+group.id} tabIndex={-1}>
       <header><h3 id={'heading-'+group.id}>{group.title}</h3>{jumps&&<a href="#shop-sections">All sections ↑</a>}</header>

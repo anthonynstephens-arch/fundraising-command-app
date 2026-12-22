@@ -48,16 +48,21 @@ export default function PlayerBar({store,children}:{store:string,children:ReactN
  const claims:Claim[]=data.claims||[],offers:Offer[]=data.options||[]
  const hasOpen=claims.some(c=>c.state==='checkout'||c.state==='holding')
  return <Player.Provider value={p||null}><div className={styles.bar}>
- <div className={styles.row}><div><small>{i?.enabled?i.name:'MANAKOA • TEAM STORE'}</small>
- <strong>{p?'Welcome, #'+p.jersey+' '+p.last:(football?'Flag Football':'Volleyball')+' player access'}</strong></div>
- {p&&(i.enabled||claims.length>0)&&<button onClick={()=>show(!open)}>{p.balance.toLocaleString()} {i.currency} ▾</button>}
- {p&&<button onClick={()=>{if(!requests)void act('me');toggle(!requests)}}>My designs ({new Set(data.timeline?.map((r:any)=>r.review)).size})</button>}
+ <div className={styles.row}><div className={styles.identity}>
+ <span className={styles.jersey} aria-hidden="true"><svg viewBox="0 0 64 60" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round"><path d="M22 4Q32 16 42 4L53 9 62 23 51 30 47 24V56H17V24L13 30 2 23 11 9Z"/><path d="M18 6Q32 23 46 6M5 18L16 25M59 18L48 25"/></svg><b>{p?p.jersey:'M'}</b></span>
+ <div><small>MANAKOA / {football?'FLAG FOOTBALL':'VOLLEYBALL'}</small>
+ <strong>{p?'Welcome, #'+p.jersey+' '+p.last:'Player access'}</strong>{!p&&<span>Sign in to see your designs and rewards.</span>}</div></div>
+ {p&&<button className={styles.points} aria-expanded={open} onClick={()=>{toggle(false);show(!open);if(!open)void act('me')}}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M7 3h10v6a5 5 0 0 1-10 0ZM7 5H3v2q0 5 5 5m9-7h4v2q0 5-5 5m-4 2v6m-5 1h10"/></svg>Rewards <span>{p.balance.toLocaleString()} {i.currency}</span></button>}
+ {p&&<button onClick={()=>{show(false);if(!requests)void act('me');toggle(!requests)}}>My designs ({new Set(data.timeline?.map((r:any)=>r.review)).size})</button>}
  {p?<button disabled={busy} onClick={()=>act('logout')}>Sign out</button>:<button onClick={()=>{show(!open);reveal(false);ask(false);warn('')}}>{open?'Close':'Player sign in'}</button>}</div>
  {open&&!p&&<form onSubmit={e=>{e.preventDefault();act('login',Object.fromEntries(new FormData(e.currentTarget)))}}>
  <label>Last name<input name="last" autoComplete="off" autoCorrect="off" required maxLength={60}/></label><label>Birthday · MMDDYYYY<input type={visible?"text":"password"} name="dob" autoComplete="off" placeholder="MMDDYYYY" inputMode="numeric" required maxLength={16}/></label><button type="button" aria-pressed={visible} onClick={()=>reveal(!visible)}>{visible?"Hide birthday":"Show birthday"}</button>
  {jersey&&<label>Jersey #<input name="jersey" inputMode="numeric" required maxLength={4}/></label>}
  <button disabled={busy}>{busy?'Checking…':'Sign in'}</button></form>}
- {open&&p&&<div>{i.enabled&&<p>Earn {i.rate} {i.currency} per {i.basis==='purchase'?'paid order':'$1 of merchandise'} in this store.</p>}
+ {open&&p&&<div className={styles.wallet}><small>{i.name}</small><strong>{p.balance.toLocaleString()} {i.currency}</strong>
+ {!i.enabled&&<p>Your team hasn’t enabled rewards yet.</p>}
+ {i.enabled&&!offers.length&&<p>Your team hasn’t added any rewards to redeem yet.</p>}
+ {i.enabled&&<p>Earn {i.rate} {i.currency} per {i.basis==='purchase'?'paid order':'$1 of merchandise'} in this store.</p>}
  {notice&&<p role="status">{notice}</p>}
  {offers.map(o=><div key={o.id} className={styles.reward}><b>{o.title} · {o.cost.toLocaleString()} {i.currency}</b>
  {p.balance<o.cost?<span>{o.cost-p.balance} more needed</span>:o.cents?<span>Select in your team cart</span>:pending===o.id?<><button onClick={()=>confirm('')}>Keep points</button><button disabled={busy} onClick={()=>act('pickup',{key:crypto.randomUUID(),player:p.id,reward:o.id})}>Spend {o.cost} · Confirm pickup</button></>:<button onClick={()=>confirm(o.id)}>Claim prize</button>}</div>)}
@@ -70,5 +75,5 @@ export default function PlayerBar({store,children}:{store:string,children:ReactN
  <small>{new Date(r.created_at).toLocaleString()} • {r.review.slice(0,6)} · Version {r.revision}</small>
  <p>{r.garment} · {r.variant} — <b>{({pending_review:'Awaiting approval',approved:'Approved',revision_requested:'Changes requested',released:'Released to production',pending_payment:'Awaiting payment'} as Record<string,string>)[r.status]||r.status?.replaceAll('_',' ')}</b></p>
  {r.feedback&&<p>{r.feedback}</p>}</article>)}</div>}
- {error&&<p role="alert">{error}</p>}{open&&!p&&<p>Looking for the other team? <a style={{color:'#07534f',textDecoration:'underline'}} href={'/stores/play-manakoa/'+(football?'volleyball':'flag-football')}>Go to {football?'Volleyball':'Flag Football'}</a></p>}</div><CartRewards.Provider value={p&&i.enabled&&!hasOpen?{player:p.id,offers:offers.filter(o=>o.cents>0),balance:p.balance,currency:i.currency,store}:null}>{children}</CartRewards.Provider></Player.Provider>
+ {error&&<p role="alert">{error}</p>}{open&&!p&&<p>Looking for the other team? <a style={{color:'#50277d',textDecoration:'underline'}} href={'/stores/play-manakoa/'+(football?'volleyball':'flag-football')}>Go to {football?'Volleyball':'Flag Football'}</a></p>}</div><CartRewards.Provider value={p&&i.enabled&&!hasOpen?{player:p.id,offers:offers.filter(o=>o.cents>0),balance:p.balance,currency:i.currency,store}:null}>{children}</CartRewards.Provider></Player.Provider>
 }
