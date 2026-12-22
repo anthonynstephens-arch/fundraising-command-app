@@ -1,5 +1,5 @@
 "use client"
-import {CartRewards} from './PlayerBar'
+import {CartRewards} from './CartRewards'
 import {useContext as useCartContext} from 'react'
 import styles from './EmmettStoreGate.module.css'
 import {EMMETT_SLUG} from "@/lib/branding/product-builder"

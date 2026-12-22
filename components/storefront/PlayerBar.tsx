@@ -3,7 +3,7 @@ import {createContext,useContext,useEffect,useState,type ReactNode} from 'react'
 import styles from '../portal/Players.module.css'
 type Offer={id:string,title:string,cost:number,cents:number}
 type Claim={id:string,title:string,state:string,cost:number,invoice?:string}
-export const CartRewards=createContext<{player:string,offers:Offer[],balance:number,currency:string,store:string}|null>(null)
+import {CartRewards} from './CartRewards'
 type Member={jersey:string,last:string,id:string,products:string[],balance:number,history:{points:number,placed_at:string}[]}
 const Player=createContext<Member|null>(null)
 export function useBack(product:string){
