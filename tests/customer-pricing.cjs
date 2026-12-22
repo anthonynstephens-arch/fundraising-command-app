@@ -54,6 +54,7 @@ const db={
        if(op==='upsert')uploads.push({...body,id:'upload-'+uploads.length})
        return {data:filters.url?uploads.find(g=>g.url===filters.url):[graphic]}
      }
+     if(table==='manakoa_staff_orders')return {data:null}
      if(table==='shopify_stores')return {data:{id:'store'}}
      if(table==='orders'){
         if(op==='upsert'){savedOrder={...body,id:'order'};return {data:savedOrder}}

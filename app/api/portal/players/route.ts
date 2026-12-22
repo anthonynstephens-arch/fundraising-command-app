@@ -28,9 +28,11 @@ export async function POST(req:Request){
    if(roster.error||ledger.error)throw Error()
    return NextResponse.json({players:roster.data,program,products,ledger:ledger.data},{headers:{'Cache-Control':'private,no-store'}})
   }
-  if(b.action==='program'){
-   const {program,currency,basis,rate,enabled,products}=b.form
+  if(b.action==='program'||b.action==='garments'){
+   const current=await plan(store)
+   const {program,currency,basis,rate,enabled}=b.action==='program'?b.form:current
    const options=await list()
+   const products=b.action==='garments'?b.form.products:current.products.filter(id=>Object.hasOwn(options,id))
    if(!clean(program)||program.length>60||!clean(currency)||currency.length>24||!['dollar','purchase'].includes(basis)||typeof enabled!=='boolean'||!Number.isFinite(rate)||rate<0||rate>10000||enabled&&rate===0||!Array.isArray(products)||products.some(x=>!Object.hasOwn(options,x)))return fail('Check reward names, rate and garments.')
    const {error}=await db.from('mk_clubs').upsert({store,program:clean(program),currency:clean(currency),basis,rate,enabled,products})
    if(error)throw error

@@ -87,7 +87,7 @@ export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:
  <label className={s.file}>{p.graphic?'Replace':'Attach PNG'}<input type="file" accept="image/png" onChange={e=>{const f=e.target.files?.[0];if(!f)return;const d=new FormData();d.set('file',f);d.set('id',p.id!);run(d);e.target.value=''}}/></label></td>
  <td><button onClick={()=>{edit([p]);window.scrollTo({top:0})}}>Edit</button><button onClick={()=>run({action:'toggle',id:p.id})}>{p.active?'Pause':'Restore'}</button></td></tr>)}</tbody></table></div>
  {!team.length&&!busy&&<p>Add a player or upload a team roster to begin.</p>}</section>
- <Garments products={products} form={form} config={config} save={()=>run({action:'program',form})}/>
+ <Garments products={products} form={form} config={config} save={()=>run({action:'garments',form})}/>
  {!!prints.length&&<section><h2>Print instructions</h2>{prints.map(l=><div className={s.row} key={l.reference}><b>{l.reference}</b><span>{Object.entries(l.backs).map(([id,n])=>'Variant '+id+' × '+n).join(' · ')}</span>{art(l.graphic)}</div>)}</section>}</>}
  </fieldset>
  {url&&<dialog open className={s.art}><button onClick={()=>preview('')}>Close</button><img alt="Back print" src={url}/><a href={url} target="_blank" rel="noreferrer">Open original PNG</a></dialog>}
