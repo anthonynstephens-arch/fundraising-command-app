@@ -1,3 +1,4 @@
+import {reserve,sync} from '@/lib/manakoa/redeem'
 import {NextResponse} from 'next/server'
 import {cookies} from 'next/headers'
 import {randomBytes,randomInt} from 'node:crypto'
@@ -29,6 +30,15 @@ export async function POST(req:Request){
    return reply({ok:true})
   }
   if(b.action==='logout'){await remove();return reply({ok:true})}
+  if(b.action==='pickup'||b.action==='cancel'){
+   const p=await member(store)
+   if(!p||p.id!==b.player)return reply({error:'Sign in again.'},403)
+   if(b.action==='cancel'){
+    if(!b.claim)return reply({},400)
+    await sync(store,p.id,b.claim)
+   }else if(!await reserve(store,p.id,b.reward,b.key,false))return reply({error:'Prize unavailable or insufficient balance.'},409)
+   return reply({ok:true})
+  }
   if(b.action==='me'){
    const p=await member(store),program=await plan(store)
    const info={name:program.program,currency:program.currency,rate:program.rate,basis:program.basis,enabled:program.enabled}
@@ -37,8 +47,15 @@ export async function POST(req:Request){
    if(error)throw error
    const timeline=await db.from('mk_timeline').select('review,garment,variant,status,revision,feedback,created_at').eq('store',store).eq('player',p.id).order('id',{ascending:false}).limit(100)
    if(timeline.error)throw timeline.error
-   return reply({timeline:timeline.data,info,player:{id:p.id,jersey:p.jersey,last:p.last_name,products:p.graphic?program.products:[],
-    balance:data.reduce((n,r)=>n+Number(r.points),0),history:data.filter(r=>r.points>0).slice(0,10)}})
+   await sync(store,p.id).catch(()=>{})
+   const [options,claims,wallet]=await Promise.all([
+    db.from('mk_rewards').select('*').eq('store',store).eq('active',true).order('cost'),
+    db.from('mk_claims').select('id,cost,title,state,invoice,created_at').eq('store',store).eq('player',p.id).order('created_at',{ascending:false}),
+    db.from('mk_wallet').select('balance').eq('id',p.id).eq('store',store).single()
+   ])
+   if(options.error||claims.error||wallet.error)throw Error()
+   return reply({options:program.enabled?options.data:[],claims:claims.data,timeline:timeline.data,info,player:{id:p.id,jersey:p.jersey,last:p.last_name,products:p.graphic?program.products:[],
+    balance:Number(wallet.data.balance),history:data.filter(r=>r.points>0).slice(0,10)}})
   }
   const ip=req.headers.get('x-vercel-forwarded-for')||req.headers.get('x-forwarded-for')?.split(',')[0]||'unknown'
   const limit=await db.rpc('mk_throttle',{k:digest(ip+store)})

@@ -20,6 +20,7 @@ function numericId(value:string){return value.includes("/")?(value.split("/").po
 export async function POST(request:Request){
   try{
     const body=await request.json()
+    if(body.reward&&request.headers.get('origin')!==new URL(request.url).origin)return NextResponse.json({error:'Use your team store.'},{status:403})
     const campaignSlug=typeof body.campaignSlug==="string"?body.campaignSlug:""
     const requested=Array.isArray(body.items)?body.items:[]
     const consolidated=new Map<string,number>()
@@ -65,7 +66,13 @@ export async function POST(request:Request){
       const {ticket}=await import('@/lib/manakoa/server')
       const products=new Map<string,string>((assigned||[]).map(r=>[numericId(String(r.shopify_variant_id)),numericId(String(r.shopify_product_id))]))
       if(!await ticket(campaign.id,requested,consolidated,products,params))return NextResponse.json({error:'Sign in as the original player or remove the personalized items and add them again.'},{status:409})
-    }
+      if(body.reward){
+        const {redeem}=await import('@/lib/manakoa/redeem')
+        const cents=freshItems.reduce((n,item)=>n+Math.round(item.price*100)*consolidated.get(item.variantId)!,0)
+        const result=await redeem(campaign.id,params,consolidated,cents,body)
+        return NextResponse.json(result,{status:result.error?409:200})
+      }
+    }else if(body.reward)return NextResponse.json({error:'Rewards only apply in your team store.'},{status:403})
     params.set("utm_source","fundraiser_command")
     params.set("utm_medium","storefront")
     params.set("utm_campaign",campaign.slug)

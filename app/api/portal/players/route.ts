@@ -23,10 +23,30 @@ export async function POST(req:Request){
    if(error)throw error
    return Object.fromEntries((data||[]).map(r=>[String(r.shopify_product_id).split('/').pop(),r.title]))
   }
+  if(b.action==='catalog'){
+   const [rewards,claims]=await Promise.all([db.from('mk_rewards').select('*').eq('store',store).eq('active',true).order('cost'),db.from('mk_claims').select('id,player,title,cost,state,created_at').eq('store',store).order('created_at',{ascending:false})])
+   if(rewards.error||claims.error)throw Error()
+   return NextResponse.json({rewards:rewards.data,claims:claims.data})
+  }
+  if(['add','retire','deliver','return'].includes(b.action)){
+   if(b.action==='add'){
+    const {cost,cents}=b
+    if(!Number.isSafeInteger(cost)||cost<1||cost>10000000||!Number.isSafeInteger(cents)||cents<0||cents>1000000||typeof b.title!=='string'||!b.title.trim()||b.title.length>70)return fail('Check the reward name, value and cost.')
+    const {error}=await db.from('mk_rewards').insert({store,cost,cents,title:b.title.trim()})
+    if(error)throw error
+   }else{
+    const result=b.action==='retire'?await db.from('mk_rewards').update({active:false}).eq('store',store).eq('id',b.id).select('id').single():
+      await db.from('mk_claims').update({state:b.action==='deliver'?'delivered':'returned'}).eq('store',store).eq('id',b.id).eq('state','pickup').select('id').single()
+    if(result.error)return fail('Refresh to see the latest status.')
+   }
+   return NextResponse.json({ok:true})
+  }
   if(b.action==='load'){
    const [roster,program,products,ledger]=await Promise.all([players().select('*').eq('store',store).order('last_name'),plan(store),list(),db.from('mk_earnings').select('*').eq('store',store).order('placed_at',{ascending:false})])
    if(roster.error||ledger.error)throw Error()
-   return NextResponse.json({players:roster.data,program,products,ledger:ledger.data},{headers:{'Cache-Control':'private,no-store'}})
+   const wallet=await db.from('mk_wallet').select('id,balance').eq('store',store)
+   if(wallet.error)throw wallet.error
+   return NextResponse.json({balances:Object.fromEntries(wallet.data.map(r=>[r.id,Number(r.balance)])),players:roster.data,program,products,ledger:ledger.data},{headers:{'Cache-Control':'private,no-store'}})
   }
   if(b.action==='program'||b.action==='garments'){
    const current=await plan(store)

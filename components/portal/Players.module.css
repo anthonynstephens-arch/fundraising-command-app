@@ -34,3 +34,9 @@
 .art{position:fixed;inset:0;z-index:9999;margin:auto;width:min(88%,560px);border:0;border-radius:18px;padding:20px;box-shadow:0 0 0 100vmax #13243999}
 .art img{display:block;max-height:65vh;max-width:100%;margin:10px auto;background:#adbaca}
 @media(max-width:640px){.bar{padding:10px}.bar .row>div{width:100%}.bar form label{flex-basis:100%}.wrap section{padding:12px}.row{gap:6px}}
+.wrap label.file,.wrap label.file:hover,.wrap label.file:focus-within,.wrap button.primary,.bar button:last-child,.bar button:last-child:hover{background:#07534f!important;color:#fff!important;-webkit-text-fill-color:#fff!important;border:1px solid #07534f!important;opacity:1}
+.wrap label.file{flex:none;min-width:0;position:relative}
+.wrap label.file:focus-within{outline:3px solid #168682;outline-offset:3px}
+.bar .reward{padding:12px 0;display:flex;align-items:center;flex-wrap:wrap;gap:10px;justify-content:space-between;border-top:1px solid #dbe4ed}
+.bar button:disabled{cursor:default;opacity:.7}
+.bar .reward a{color:#07534f;text-decoration:underline}

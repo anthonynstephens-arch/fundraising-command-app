@@ -1,4 +1,6 @@
 "use client"
+import {CartRewards} from './PlayerBar'
+import {useContext as useCartContext} from 'react'
 import styles from './EmmettStoreGate.module.css'
 import {EMMETT_SLUG} from "@/lib/branding/product-builder"
 
@@ -63,6 +65,9 @@ function StoreFooter({campaign}:{campaign:Campaign}){
 }
 
 export function CartDrawer({campaign,cart,open,onClose}:{campaign:Campaign;cart:ReturnType<typeof useCampaignCart>;open:boolean;onClose:()=>void}){
+  const rewards=useCartContext(CartRewards)
+  const [choice,selectReward]=useState({id:'',key:''})
+  const selectedReward=rewards?.store===campaign.id?rewards.offers.find(o=>o.id===choice.id&&o.cost<=rewards.balance&&o.cents<=Math.round(cart.subtotal*100)):undefined
   const [checkingOut,setCheckingOut]=useState(false)
   const [error,setError]=useState("")
   const dialogRef=useDialogAccessibility<HTMLElement>(open,onClose)
@@ -71,7 +76,7 @@ export function CartDrawer({campaign,cart,open,onClose}:{campaign:Campaign;cart:
     setCheckingOut(true);setError("")
     emitStoreEvent("checkout_started",{campaignId:campaign.id,itemCount:cart.count,value:cart.subtotal})
     try{
-      const response=await fetch("/api/storefront/checkout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({campaignSlug:campaign.slug,items:cart.items.map(item=>({variantId:item.variantId,quantity:item.quantity,back:item.back,price:item.price}))})})
+      const response=await fetch("/api/storefront/checkout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({campaignSlug:campaign.slug,...(selectedReward?{reward:selectedReward.id,key:choice.key,player:rewards?.player}:{}),items:cart.items.map(item=>({variantId:item.variantId,quantity:item.quantity,back:item.back,price:item.price}))})})
       const data=await response.json()
       if(data.pricesChanged&&Array.isArray(data.items)){
         cart.replacePrices(data.items)
@@ -88,7 +93,11 @@ export function CartDrawer({campaign,cart,open,onClose}:{campaign:Campaign;cart:
     <div className="store-cart-head"><div><small>YOUR CART</small><h2>{cart.count?`${cart.count} item${cart.count===1?"":"s"}`:"Your cart is empty"}</h2></div><button onClick={onClose} aria-label="Close cart">×</button></div>
     <div className="store-cart-lines">{cart.items.map(item=><article className="store-cart-line" key={item.variantId+(item.back||'')}>{item.image?<img src={item.image} alt=""/>:<div className="store-cart-placeholder"/>}<div className="store-cart-copy"><strong>{item.productTitle}</strong><span>{item.variantTitle}{item.back?" · Player back print":""}</span><b>{money(item.price)}</b><div className="store-quantity"><button onClick={()=>cart.update(item.variantId,item.quantity-1,item.back)} aria-label={`Decrease ${item.productTitle} quantity`}>−</button><span>{item.quantity}</span><button disabled={item.quantity>=100} onClick={()=>cart.update(item.variantId,item.quantity+1,item.back)} aria-label={`Increase ${item.productTitle} quantity`}>+</button></div><button className="store-remove" onClick={()=>cart.update(item.variantId,0,item.back)}>Remove</button></div><strong>{money(item.price*item.quantity)}</strong></article>)}</div>
     {!cart.items.length&&<div className="store-cart-empty"><span>🛍️</span><p>Add fundraiser gear and it will stay here while you keep shopping.</p><button onClick={onClose}>Continue shopping</button></div>}
-    {!!cart.items.length&&<div className="store-cart-footer"><div><span>Subtotal</span><strong>{money(cart.subtotal)}</strong></div><p>Shipping, taxes, and payment are handled securely by Shopify.</p>{error&&<div className="store-error" role="alert">{error}</div>}<LegalNotice action="placing an order"/><button className="store-checkout" disabled={checkingOut} onClick={checkout}>{checkingOut?"Preparing secure checkout…":"Checkout with Shopify"}</button><button className="store-continue" onClick={onClose}>Continue shopping</button></div>}
+    {!!cart.items.length&&<div className="store-cart-footer"><div><span>Subtotal</span><strong>{money(cart.subtotal)}</strong></div>{rewards?.store===campaign.id&&rewards.offers.length>0&&<label style={{display:'block',color:'#153343',background:'#eff8f6',padding:12,borderRadius:10}}>Use rewards · {rewards.balance} {rewards.currency}
+ <select style={{display:'block',width:'100%',padding:10,color:'#153343',background:'white'}} value={selectedReward?.id||''} onChange={e=>selectReward({id:e.target.value,key:crypto.randomUUID()})}>
+ <option value="">Keep my balance</option>{rewards.offers.map(o=><option key={o.id} value={o.id} disabled={o.cost>rewards.balance||o.cents>Math.round(cart.subtotal*100)}>{o.title} · {o.cost} {rewards.currency}</option>)}</select>
+ {selectedReward&&<strong>After reward {money(cart.subtotal-selectedReward.cents/100)}</strong>}</label>}
+ <p>Shipping, taxes, and payment are handled securely by Shopify.</p>{error&&<div className="store-error" role="alert">{error}</div>}<LegalNotice action="placing an order"/><button className="store-checkout" disabled={checkingOut} onClick={checkout}>{checkingOut?"Preparing secure checkout…":"Checkout with Shopify"}</button><button className="store-continue" onClick={onClose}>Continue shopping</button></div>}
   </aside></div>
 }
 

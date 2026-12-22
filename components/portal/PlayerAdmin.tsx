@@ -1,4 +1,5 @@
 'use client'
+import RewardCatalog from './RewardCatalog'
 import {useEffect,useState} from 'react'
 import {age,defaults,valid,rows,type Player,type Program} from '@/lib/manakoa/players'
 import s from './Players.module.css'
@@ -6,6 +7,7 @@ const fields=['jersey','first_name','last_name','birthday','age','parent_email']
 const labels=['Jersey #','First name','Last name','Birthday','Age','Parent email']
 type Event={player:string,reference:string,points:number,backs:Record<string,number>,graphic:string}
 export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:string,label:string,rewards:boolean}){
+ const [balances,updateBalances]=useState<Record<string,number>>({})
  const [team,set]=useState<Player[]>([]),[form,config]=useState<Program>(defaults),[ledger,events]=useState<Event[]>([]),[products,catalog]=useState<Record<string,string>>({})
  const [busy,wait]=useState(true),[msg,note]=useState(''),[error,warn]=useState(''),[draft,edit]=useState<Player[]>([]),[q,search]=useState(''),[paste,copy]=useState(''),[url,preview]=useState('')
  const path='/api/portal/players?'+new URLSearchParams({org,store})
@@ -24,7 +26,7 @@ export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:
     edit([]);copy('');note('Saved successfully.')
    }
    const d=await api({action:'load'})
-   set(d.players);config(d.program);catalog(d.products);events(d.ledger)
+   updateBalances(d.balances);set(d.players);config(d.program);catalog(d.products);events(d.ledger)
   }catch(e){warn(e instanceof Error?e.message:'Please try again.')}
   finally{wait(false)}
  }
@@ -55,7 +57,7 @@ export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:
   finally{wait(false)}
  }
  const matches=(str:string)=>str.toLowerCase().includes(q.trim().toLowerCase())
- const points=(p:Player)=>ledger.filter(l=>l.player===p.id).reduce((n,l)=>n+Number(l.points),0)
+ const points=(p:Player)=>balances[p.id!]??0
  const art=(path:string)=><button onClick={()=>run({action:'download',path})}>View PNG</button>
  const heads=<tr>{labels.map(l=><th key={l}>{l}</th>)}<th/></tr>
  const invalid=draft.filter(p=>!valid(p)).length
@@ -70,7 +72,7 @@ export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:
  <label>For each<select value={form.basis} onChange={e=>config({...form,basis:e.target.value as Program['basis']})}><option value="dollar">Dollar spent</option><option value="purchase">Paid purchase</option></select></label></div>
  <p>A $50 merchandise purchase earns <b>{Math.floor(form.rate*(form.basis==='purchase'?1:50))} {form.currency}</b> when enabled. Whole units only. Excludes tax, shipping and staff orders. Changes apply to new checkouts.</p>
  <button className={s.primary} onClick={()=>run({action:'program',form})}>Save rewards</button></section>
- <section><h2>Player balances</h2>{team.map(p=><div key={p.id} className={s.row}><span>#{p.jersey} {p.first_name} {p.last_name}</span><b>{points(p)} {form.currency}</b></div>)}</section></>:<>
+ <RewardCatalog team={team} currency={form.currency} api={api} refresh={()=>run()}/><section><h2>Player balances</h2>{team.map(p=><div key={p.id} className={s.row}><span>#{p.jersey} {p.first_name} {p.last_name}</span><b>{points(p)} {form.currency}</b></div>)}</section></>:<>
  <section><div className={s.row}><h2>{team.filter(p=>p.active).length} active players</h2><button onClick={()=>edit([{jersey:'',first_name:'',last_name:'',birthday:'',parent_email:''}])}>+ Add player</button>
  <label className={s.file}>Import file<input type="file" accept=".csv,.xls,.xlsx,.numbers" onChange={e=>{const f=e.target.files?.[0];if(f)read(f);e.target.value=''}}/></label></div>
  <p>CSV, Excel or Numbers · Columns B–G in the order below. Age updates from the birthday. Preview before saving.</p>
