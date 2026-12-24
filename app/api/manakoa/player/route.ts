@@ -1,3 +1,5 @@
+import {requestMetadata} from '@/lib/activity/request-meta'
+import {playerActor} from '@/lib/manakoa/server'
 import {reserve,sync} from '@/lib/manakoa/redeem'
 import {NextResponse} from 'next/server'
 import {cookies} from 'next/headers'
@@ -21,10 +23,14 @@ export async function POST(req:Request){
    if(error)throw error
   }
   const remove=async()=>{const t=jar.get(key)?.value;if(t)await tokens().delete().eq('token',digest(t));jar.delete(key)}
-  const login=async(id:string)=>{
+  const login=async(player:{id:string,jersey:string,last_name:string})=>{
+   const id=player.id
    await remove()
    const token=rand()
    await save(token,id,'login',43200)
+   const {session,...actor}=playerActor(player,token)
+   const log=await db.from('portal_activity_log').insert({...actor,organization_id:c.organization_id,kind:'storefront_sign_in',path:'/stores/play-manakoa/'+c.slug.slice(8),detail:'Player signed in',context:c.slug,source:'server',request_meta:{...requestMetadata(req.headers,{sessionId:session}),campaign_id:store}})
+   if(log.error)console.error('Player activity insert failed',log.error.code)
    jar.set(key,token,{...opts,maxAge:43200})
    return reply({ok:true})
   }
@@ -63,13 +69,13 @@ export async function POST(req:Request){
   if(b.action!=='login')return reply({error:'Choose sign in.'},400)
   const dob=dates(String(b.dob).normalize('NFKC').replace(/\s/g,'')),last=family(String(b.last))
   if(!dob.length||!last||last.length>60)return reply({error:'Enter last name and birthday as MMDDYYYY.'},400)
-  const {data,error}=await db.from('mk_players').select('id,jersey').eq('store',store).eq('active',true).eq('family',last).in('birthday',dob)
+  const {data,error}=await db.from('mk_players').select('id,jersey,last_name').eq('store',store).eq('active',true).eq('family',last).in('birthday',dob)
   if(error)throw error
   if(!data.length)return reply({error:'No active match in this store. Check the team, last name and birthday (MMDDYYYY).'},403)
-  if(data.length===1)return await login(data[0].id)
+  if(data.length===1)return await login(data[0])
   const jersey=String(b.jersey??'').trim()
   const matches=/^\d{1,4}$/.test(jersey)?data.filter(p=>Number(p.jersey)===Number(jersey)):[]
   if(matches.length!==1)return reply({jersey:true,error:'Enter your jersey number and all eight birthday digits to identify your account.'},403)
-  return await login(matches[0].id)
+  return await login(matches[0])
  }catch{return reply({error:'Player access unavailable. Try again later.'},503)}
 }

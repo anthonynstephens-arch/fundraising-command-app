@@ -7,6 +7,15 @@ const fields=['jersey','first_name','last_name','birthday','age','parent_email']
 const labels=['Jersey #','First name','Last name','Birthday','Age','Parent email']
 type Event={player:string,reference:string,points:number,backs:Record<string,number>,graphic:string}
 export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:string,label:string,rewards:boolean}){
+ const [picker,pick]=useState<{store:string,target:string,folders:string[],folder:string,images:{path:string,url:string}[]}|null>(null)
+ async function browse(target:string,folder=''){
+  wait(true);warn('');note('')
+  try{
+   const {items}=await api({action:'library',folder})
+   pick({store,target,folder,folders:folder?picker?.folders||[]:items,images:folder?items:[]})
+  }catch(e){warn(e instanceof Error?e.message:'Artwork unavailable.')}
+  finally{wait(false)}
+ }
  const [balances,updateBalances]=useState<Record<string,number>>({})
  const [team,set]=useState<Player[]>([]),[form,config]=useState<Program>(defaults),[ledger,events]=useState<Event[]>([]),[products,catalog]=useState<Record<string,string>>({})
  const [busy,wait]=useState(true),[msg,note]=useState(''),[error,warn]=useState(''),[draft,edit]=useState<Player[]>([]),[q,search]=useState(''),[paste,copy]=useState(''),[url,preview]=useState('')
@@ -23,14 +32,14 @@ export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:
    if(body){
     const r=await api(body)
     if(r.url){preview(r.url);return}
-    edit([]);copy('');note('Saved successfully.')
+    pick(null);edit([]);copy('');note('Saved successfully.')
    }
    const d=await api({action:'load'})
    updateBalances(d.balances);set(d.players);config(d.program);catalog(d.products);events(d.ledger)
   }catch(e){warn(e instanceof Error?e.message:'Please try again.')}
   finally{wait(false)}
  }
- useEffect(()=>{void run()},[store])
+ useEffect(()=>{pick(null);void run()},[store])
  async function read(file:File){
   wait(true);warn('');note('')
   try{
@@ -86,7 +95,16 @@ export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:
  <tbody>{team.filter(p=>matches([p.jersey,p.first_name,p.last_name,p.parent_email].join(' '))).map(p=><tr key={p.id}>
  {fields.map(f=><td key={f}>{f==='age'?age(p.birthday):p[f]}</td>)}<td>{points(p)}</td>
  <td>{p.graphic&&<>{art(p.graphic)}<button onClick={()=>run({action:'clear',id:p.id})}>Detach</button></>}
- <label className={s.file}>{p.graphic?'Replace':'Attach PNG'}<input type="file" accept="image/png" onChange={e=>{const f=e.target.files?.[0];if(!f)return;const d=new FormData();d.set('file',f);d.set('id',p.id!);run(d);e.target.value=''}}/></label></td>
+ <label className={s.file}>{p.graphic?'Replace':'Attach PNG'}<input type="file" accept="image/png" onChange={e=>{const f=e.target.files?.[0];if(!f)return;const d=new FormData();d.set('file',f);d.set('id',p.id!);run(d);e.target.value=''}}/></label>
+ <button type="button" onClick={()=>browse(p.id!)}>Choose existing artwork</button>
+ {picker?.target===p.id&&picker&&picker.store===store&&<div style={{minWidth:240}}>
+ <strong>Back design for #{p.jersey} {p.last_name}</strong>
+ {picker.folders.length?<select aria-label="Original player upload" value={picker.folder} onChange={e=>browse(p.id!,e.target.value)}>
+ <option value="">Choose original player</option>
+ {picker.folders.map(id=>{const source=team.find(t=>t.id===id);return <option key={id} value={id}>{source?'#'+source.jersey+' '+source.first_name+' '+source.last_name:'Previous player '+id.slice(0,8)}</option>})}
+ </select>:<p>No back graphics uploaded for this club.</p>}
+ {picker.images.map(item=><div key={item.path}><img width={155} height={145} style={{objectFit:'contain',background:'#ddd'}} src={item.url} alt="Back print preview"/><button type="button" onClick={()=>run({action:'assign',id:p.id,path:item.path})}>Assign this design</button></div>)}
+ <button type="button" onClick={()=>pick(null)}>Close</button></div>}</td>
  <td><button onClick={()=>{edit([p]);window.scrollTo({top:0})}}>Edit</button><button onClick={()=>run({action:'toggle',id:p.id})}>{p.active?'Pause':'Restore'}</button></td></tr>)}</tbody></table></div>
  {!team.length&&!busy&&<p>Add a player or upload a team roster to begin.</p>}</section>
  <Garments products={products} form={form} config={config} save={()=>run({action:'garments',form})}/>

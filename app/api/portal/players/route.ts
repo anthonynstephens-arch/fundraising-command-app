@@ -72,16 +72,35 @@ export async function POST(req:Request){
     const {error}=await players().insert(records)
     if(error)return fail('Check for duplicate players. No rows imported.')
    }
+  }else if(b.action==='library'){
+   if(typeof b.folder!=='string'||(b.folder&&!/^[a-f0-9-]{36}$/.test(b.folder)))return fail('Invalid folder.')
+   const prefix=b.folder?store+'/'+b.folder:store
+   const items:string[]=[]
+   for(let offset=0;;offset+=100){
+    const {data,error}=await art.list(prefix,{limit:100,offset,sortBy:{column:'name',order:'asc'}})
+    if(error)throw error
+    for(const file of data)if((b.folder?/^[a-f0-9-]{36}\.png$/:/^[a-f0-9-]{36}$/).test(file.name))items.push(file.name)
+    if(data.length<100)break
+   }
+   if(!b.folder||!items.length)return NextResponse.json({items})
+   const signed=await art.createSignedUrls(items.map(name=>prefix+'/'+name),300)
+   if(signed.error)throw signed.error
+   return NextResponse.json({items:signed.data.filter(x=>x.signedUrl&&x.path).map(x=>({url:x.signedUrl,path:x.path}))})
   }else if(b.action==='download'){
    if(typeof b.path!=='string'||!b.path.startsWith(store+'/')||b.path.includes('..')||!/^[-a-f0-9/]+\.png$/.test(b.path))return fail('Invalid artwork.')
    const {data,error}=await art.createSignedUrl(b.path,60)
    if(error)throw error
    return NextResponse.json({url:data.signedUrl})
-  }else if(['upload','clear','toggle'].includes(b.action)){
+  }else if(['assign','upload','clear','toggle'].includes(b.action)){
    const {data:p}=await players().select('*').eq('store',store).eq('id',b.id).single()
    if(!p)return fail('Select a player.')
    let graphic=null
-   if(upload){
+   if(b.action==='assign'){
+    if(typeof b.path!=='string'||!b.path.startsWith(store+'/')||!/^[a-f0-9-]{36}\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.png$/.test(b.path))return fail('Invalid artwork.')
+    const check=await art.download(b.path)
+    if(check.error||!check.data)return fail('Artwork unavailable.')
+    graphic=b.path
+   }else if(upload){
     const file=upload.get('file')
     if(!(file instanceof File)||file.size>4000000)return fail('Choose a PNG under 4 MB.')
     const image=sharp(Buffer.from(await file.arrayBuffer()),{limitInputPixels:40000000})

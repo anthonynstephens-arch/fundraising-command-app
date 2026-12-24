@@ -15,7 +15,7 @@ const eventLabels: Record<string, string> = {
   request: 'Portal request',
   storefront_sign_in: 'Storefront sign-in',
 }
-const loginLabels: Record<string, string> = { visitor:'Store visitor', account: 'Account', pin: 'PIN', storefront_badge: 'Storefront badge', storefront_password:'Store password' }
+const loginLabels: Record<string, string> = { player:'Players', visitor:'Store visitor', account: 'Account', pin: 'PIN', storefront_badge: 'Storefront badge', storefront_password:'Store password' }
 const detroitTime = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/Detroit',
   year: 'numeric',
@@ -56,7 +56,7 @@ export default async function ActivityPage({
   const kind = Object.hasOwn(eventLabels, params.kind) ? params.kind : ''
   const login = Object.hasOwn(loginLabels, params.login) ? params.login : ''
   let query = db.from('portal_activity_log')
-    .select('id,created_at,actor_name,auth_type,organization_id,kind,path,detail,context,source,request_meta', { count: 'exact' })
+    .select('id,created_at,actor_id,actor_name,auth_type,organization_id,kind,path,detail,context,source,request_meta', { count: 'exact' })
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
 
@@ -66,7 +66,9 @@ export default async function ActivityPage({
   if(params.ip?.trim())query=query.eq('request_meta->>ip',params.ip.trim().slice(0,45))
   if(['Mobile','Tablet','Desktop','Bot'].includes(params.device))query=query.eq('request_meta->>device',params.device)
   if (kind) query = query.eq('kind', kind)
-  if (login) query = query.eq('auth_type', login)
+  if(login==='player') query=query.like('actor_id','player:%')
+  else if(login==='storefront_badge') query=query.eq('auth_type',login).not('actor_id','like','player:%')
+  else if (login) query = query.eq('auth_type', login)
   if (organization) query = query.eq('organization_id', organization)
 
   const from = parseDate(params.from)
@@ -120,7 +122,7 @@ export default async function ActivityPage({
             <tbody>{data.map(row => (
               <tr key={row.id} style={{ verticalAlign: 'top' }}>
                 <td style={cellStyle}><time dateTime={row.created_at}>{detroitTime.format(new Date(row.created_at))}</time></td>
-                <td style={cellStyle}>{row.actor_name}<br /><small>{loginLabels[row.auth_type] ?? row.auth_type}</small></td>
+                <td style={cellStyle}>{row.actor_name}<br /><small>{row.actor_id.startsWith('player:')?'Players':loginLabels[row.auth_type] ?? row.auth_type}</small></td>
                 <td style={cellStyle}>{organizationNames.get(row.organization_id) ?? row.organization_id ?? '—'}</td>
                 <td style={cellStyle}>{eventLabels[row.kind] ?? row.kind}<br /><small>{row.source === 'browser' ? 'Browser' : row.source === 'server' ? 'Server' : row.source}</small></td>
                 <td style={cellStyle}><code>{row.path}</code></td>

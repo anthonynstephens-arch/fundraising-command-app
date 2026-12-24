@@ -42,3 +42,13 @@ export async function ticket(store:string,items:any[],choices:Map<string,number>
  if(ids.length)params.set('attributes[Player back print]',ids.map(id=>id+' x '+backs[id]).join(', '))
  return true
 }
+export function playerActor(p:{id:string,jersey:string,last_name:string},token:string){
+ const h=digest('activity:'+token)
+ return {actor_id:'player:'+p.id,actor_name:'#'+p.jersey+' '+p.last_name,auth_type:'storefront_badge',
+ session:[h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20,32)].join('-')}
+}
+export async function activeActor(store:string){
+ const p=await member(store)
+ const token=(await cookies()).get(cookie(store))?.value
+ return p&&token?playerActor(p,token):null
+}
