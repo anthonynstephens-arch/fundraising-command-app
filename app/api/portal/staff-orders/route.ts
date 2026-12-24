@@ -21,6 +21,39 @@ async function run(req:Request,post:boolean){
   if(!['manakoa-volleyball','manakoa-flag-football'].includes(a.campaign.slug)||
     !(await a.db.from('organizations').select('id').eq('id',agency).eq('slug','play-manakoa').eq('is_active',true).maybeSingle()).data)return fail('Manakoa admins only.',403)
   const orders=()=>a.db.from('manakoa_staff_orders')
+  if(b.payments==='yes'){
+   const editor=!a.actorId.startsWith('pin:')&&!!(await a.db.from('platform_admins').select('user_id').eq('user_id',a.actorId).eq('is_active',true).maybeSingle()).data
+   const {data:rows,error}=await orders().select('id,draft_id,draft_name,shop_order,payment_mode,payment_changed').eq('campaign_id',store).eq('status','submitted').order('created_at',{ascending:false})
+   if(error)throw error
+   const list=[]
+   for(let i=0;i<rows.length;i+=50){
+    const batch=rows.slice(i,i+50)
+    const ids=batch.map(r=>r.shop_order?'gid://shopify/Order/'+r.shop_order:r.draft_id)
+    const {nodes}=await gql(`query StaffPayments($ids:[ID!]!){nodes(ids:$ids){
+     ... on DraftOrder {order{...Details}}
+     ... on Order {...Details}
+    }} fragment Details on Order {id name cancelledAt displayFinancialStatus currentTotalPriceSet{shopMoney{amount currencyCode}} totalOutstandingSet{shopMoney{amount currencyCode}}}`,{ids})
+    for(const [j,row] of batch.entries()){
+     const o=row.shop_order?nodes[j]:nodes[j]?.order
+     if(!o||o.cancelledAt||['VOIDED','REFUNDED'].includes(o.displayFinancialStatus))continue
+     const due=o.totalOutstandingSet.shopMoney
+     const shop=o.displayFinancialStatus
+     const status=row.payment_mode==='auto'?(Number(due.amount)>0?'unpaid':shop.toLowerCase()):row.payment_mode
+     list.push({id:row.id,name:o.name,draft:row.draft_name,shop,total:o.currentTotalPriceSet.shopMoney,due,status,mode:row.payment_mode,changed:row.payment_changed})
+    }
+   }
+   if(post){
+    const item=list.find(x=>x.id===b.id)
+    if(!item||item.changed!==b.changed||item.status!==b.previous)return fail('Order changed. Reload to review.',409)
+    if(b.mode==='submitted'?item.status!=='unpaid':!editor||!['auto','paid','unpaid'].includes(b.mode))return fail('Invalid payment change.',403)
+    let q=orders().update({payment_mode:b.mode,payment_actor:a.actorId,payment_changed:new Date().toISOString()}).eq('campaign_id',store).eq('id',item.id)
+    q=item.changed?q.eq('payment_changed',item.changed):q.is('payment_changed',null)
+    const saved=await q.select('id').maybeSingle()
+    if(!saved.data)return fail('Could not save. Reload to review.',409)
+    return NextResponse.json({ok:true})
+   }
+   return NextResponse.json({editor,list})
+  }
   const {data,error}=await a.db.from('campaign_products').select('shopify_product_id,title,image_url').eq('campaign_id',store).eq('is_active',true)
   if(error)throw error
   const catalog=new Map<string,any>()

@@ -1,3 +1,4 @@
+import StaffPayments from '@/components/portal/StaffPayments'
 import OnboardingProgress from '@/components/portal/OnboardingProgress'
 import {onboardingSummary} from '@/lib/onboarding/server'
 import {viewAsIdentity} from '@/lib/portal/view-as'
@@ -118,6 +119,7 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
     ]
     return <PortalShell greetingName={firstName} departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||''} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign} canReviewAccess={canReviewAccess}>
       {onboarding}
+      {canReviewAccess&&!d.collectionOnly&&d.campaign&&d.canEditCampaign&&<StaffPayments key={d.campaign.id} agency={d.organizationId} store={d.campaign.id} overview/>}
       <OverviewBrief organizationId={d.organizationId} campaignId={d.campaign?.id||''} orders={d.orders.length} awaiting={s.awaiting} latestOrder={d.orders[0]?orderLabel(d.orders[0].shopify_order_number):undefined} canManage={!d.collectionOnly&&d.canEditCampaign}/>
       <section className="overview-cards" aria-label="Collection overview">
         {!d.collectionOnly&&d.canEditCampaign&&d.campaign&&<OverviewApprovalCard organizationId={d.organizationId} campaignId={d.campaign.id}/>}

@@ -1,5 +1,6 @@
 'use client'
 import {useState,useEffect} from 'react'
+import StaffPayments from '@/components/portal/StaffPayments'
 import Link from 'next/link'
 import styles from './StaffOrders.module.css'
 
@@ -71,7 +72,8 @@ export default function StaffOrders({agency,store,actor,label}:{agency:string,st
  }
  return <div className={styles.wrap}>
   <small>MANAKOA / {label}</small><h1>Staff orders</h1>
-  {cart&&<section><small>STAFF ONLY · EXCLUDED FROM FUNDRAISING</small><h2>{stats.paid} paid orders · {stats.units} pieces · {usd(stats.spend)} spent</h2></section>}
+  <StaffPayments agency={agency} store={store}/>
+  {cart&&<section><small>STAFF ONLY · EXCLUDED FROM FUNDRAISING</small><h2>{stats.paid} Shopify-paid orders · {stats.units} pieces · {usd(stats.spend)} spent</h2></section>}
   <p>Build a team order for discount review. Coach names are packing instructions only.</p>
   {message&&<p role="status">{message}</p>}
   {error&&<p role="alert">{error} <button onClick={()=>{warn('');reload(n=>n+1)}}>Refresh</button></p>}
