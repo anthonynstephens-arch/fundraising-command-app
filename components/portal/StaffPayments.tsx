@@ -47,12 +47,23 @@ export default function StaffPayments({agency,store,overview=false}:{agency:stri
  <option value="auto">Shopify (automatic)</option><option value="unpaid">Unpaid</option><option value="paid">Paid</option>{x.mode==='submitted'&&<option disabled value="submitted">ACH submitted</option>}
  </select></label>}</>
  if(overview)return <>
- <style>{`@keyframes mkPayPulse{0%,100%{box-shadow:0 0 0 0 #cd14275c}60%{box-shadow:0 0 0 9px #cd142700}}@media(prefers-reduced-motion:no-preference){.mkPayAlert{animation:mkPayPulse 2s ease-in-out infinite}}`}</style>
+ <style>{`
+ .overview-card.mkPayAlert{--accent:#914459;--tint:#fff3f5;margin-bottom:20px;gap:12px}
+ .overview-card.mkPayAlert:hover{transform:none}
+ .mkPayAlert .overview-card-top{justify-content:flex-start;gap:10px}
+ .mkPayAlert .overview-card-top i{width:9px;height:9px;border-radius:50%;background:#c76276}
+ @keyframes mkPayPulse{0%,100%{box-shadow:0 0 0 0 #c7627633}65%{box-shadow:0 0 0 6px #c7627600}}
+ @media(prefers-reduced-motion:no-preference){.mkPayAlert .overview-card-top i{animation:mkPayPulse 3s ease-in-out infinite}}
+ .mkPayAlert .overview-card-bottom{align-items:center;flex-wrap:wrap;font-size:14px}
+ .mkPayAlert button{background:white;color:#853a50;font:inherit;font-weight:700;padding:10px 16px;border:1px solid #dfb7c1;border-radius:11px;cursor:pointer}
+ .mkPayAlert button:hover{background:#fff3f5}
+ `}</style>
  {(error||notice)&&<p role="status">{error||notice}</p>}
- {!!pending.length&&<section className="mkPayAlert" style={{background:'#b01127',color:'white',padding:22,borderRadius:16,marginBottom:22}}>
- <h2 style={{color:'white',margin:0}}>Payment of {total} needed for {pending.length===1?'order':'orders'} {names}</h2>
- <p style={{color:'white'}}>Please submit ACH payment, then acknowledge it below.</p>
- <button type="button" disabled={busy} style={{background:'white',color:'#920e20',fontWeight:750,padding:'12px 18px',borderRadius:9,border:0,cursor:'pointer'}} onClick={()=>change(null,'ack')}>I submitted the ACH payment</button>
+ {!!pending.length&&<section className="overview-card mkPayAlert" aria-label="ACH payment needed">
+ <div className="overview-card-top"><i aria-hidden="true"/><span>Payment needed for {pending.length===1?'order':'orders'} {names}</span></div>
+ <strong>{total}</strong>
+ <div className="overview-card-bottom"><span>Please submit ACH payment, then confirm here.</span>
+ <button type="button" disabled={busy} onClick={()=>change(null,'ack')}>I submitted the ACH payment</button></div>
  </section>}
  {!!submitted.length&&<section className="agency-card" style={{padding:18,marginBottom:18}}>
  <strong>ACH submitted · awaiting review</strong>
