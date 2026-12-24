@@ -1,4 +1,5 @@
 'use client'
+import ManakoaSales from './ManakoaSales'
 import PrintStudio from '@/components/prints/PrintStudio'
 import {printBase,printSize,printFinish,type PrintKind} from '@/lib/prints/spec'
 import {savedViews} from '@/lib/portal/saved-products'
@@ -503,10 +504,11 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
           <label>Find a product<input type="search" placeholder="Search by name" value={productFilter} onChange={e=>setProductFilter(e.target.value)}/></label>
           <label>Shopify status<select value={productState} onChange={e=>setProductState(e.target.value)}><option value="ALL">All products</option><option value="DRAFT">Drafts</option><option value="ACTIVE">Active</option></select></label>
         </div>:<p>Drafts stay off the storefront until you publish. Adjusting artwork updates the same product in every assigned store.</p>}
+        {isManakoa&&<ManakoaSales products={products} organizationId={organizationId} refresh={refresh} locked={locked}/>}
         <div className="mb-catalog mb-created">
           {shownProducts.map(p=><article key={p.id}>
             {p.image&&<img src={p.image} loading="lazy" alt=""/>}
-            <strong>{p.title}</strong>
+            <strong>{p.title}</strong>{p.record.manakoaSale&&<b>Sale active</b>}
             <div className="mb-store-list">
               <small>{p.status==='DRAFT'?'Draft · ':''}{p.assignedStores.length===0?'No store assigned':
                 p.assignedStores.length===1?'Assigned store':'Assigned stores · '+p.assignedStores.length}</small>

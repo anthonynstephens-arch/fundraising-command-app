@@ -1,3 +1,4 @@
+import {salePlan} from '@/lib/portal/manakoa-sale'
 import {storeAssignment,revisePlacement,type Club,type Listing} from '@/lib/portal/saved-products'
 import {storeFeaturedProducts} from '@/lib/portal/featured-products'
 import {suggestedPlacement} from '@/lib/artwork/placement'
@@ -477,9 +478,21 @@ export async function POST(request:Request){
       }
       return NextResponse.json({ok:true,productId:existing.id,storeDestination:body.storeDestination})
     }
-    if(body.action==='update-pricing'||editListing){
+    const sale=body.action==='manakoa-sale'
+    if(sale||body.action==='update-pricing'||editListing){
       if(!existing)throw new Error('Save this product before updating its pricing.')
       const record=existing.record
+      if(record.manakoaSale&&!sale)throw Error('End this sale before changing regular prices.')
+      if(sale){
+        if(a.brand.slug!=='play-manakoa'||existing.id!==body.productId||record.organizationId!==body.organizationId||existing.status!=='ACTIVE'||record.design?.printSpec||record.pricingVersion!==3)throw Error('Choose an active Manakoa apparel product with current pricing.')
+        if(!body.revision||body.revision!==existing.metafield.compareDigest)throw Error('Product changed. Refresh and review prices.')
+        for(const d of savedDestinations(record))if(d.campaignId!==a.campaign.id&&!(await authorizeCampaignManagement(d.campaignId,body.organizationId)).ok)throw Error('Access to all assigned stores is required.')
+      }
+      const plan=sale?salePlan(record,body.mode,body.amount,body.originals):null
+      if(plan){
+        if(body.mode==='originals'&&!plan.some(x=>x.regular>x.current))throw Error('No discounted variants.')
+        body.retailPrices=Object.fromEntries(plan.map(x=>[x.source,x.next]))
+      }
       const pricing=(record.pricing||[]).map((p:any)=>{
         if(!Object.prototype.hasOwnProperty.call(body.retailPrices||{},p.sourceVariantId))throw new Error('Set a selling price for every size.')
         const base=record.pricingVersion===2?p.customizerPrice:p.base
@@ -487,14 +500,26 @@ export async function POST(request:Request){
         return {...p,...contributionPrice(base,1,body.retailPrices[p.sourceVariantId],0)}
       })
       if(!pricing.length)throw new Error('This product needs size pricing.')
-      const current=await shopifyGraphQL(`query BuilderSavedVariants($id:ID!){product(id:$id){options{name} variants(first:250){pageInfo{hasNextPage} nodes{id sku selectedOptions{name value}}}}}`,{id:existing.id})
+      const current=await shopifyGraphQL(`query BuilderSavedVariants($id:ID!){product(id:$id){options{name} variants(first:250){pageInfo{hasNextPage} nodes{id sku price compareAtPrice selectedOptions{name value}}}}}`,{id:existing.id})
       if(!current.product||current.product.variants.pageInfo.hasNextPage||current.product.variants.nodes.length!==pricing.length)throw new Error('Shopify sizes changed. Contact Detroit Decal before updating pricing.')
+      if(plan&&(new Set(plan.map(x=>x.sku)).size!==plan.length||new Set(current.product.variants.nodes.map((v:any)=>v.sku)).size!==plan.length))throw Error('Check for duplicate size SKUs before applying a sale.')
       const variants=current.product.variants.nodes.map((v:any)=>{
         const p=pricing.find((row:any)=>row.sku===v.sku)
         if(!p)throw new Error('Unable to match Shopify sizes to saved pricing.')
-        return {id:v.id,price:p.price.toFixed(2),optionValues:v.selectedOptions.map((o:any)=>({optionName:o.name,name:o.value}))}
+        const target=plan?.find(x=>x.sku===v.sku)
+        if(plan){
+          if(!target)throw Error('Review sizes before applying a sale.')
+          const before=Number(v.price)===target.current&&Number(v.compareAtPrice||0)===(body.mode==='end'&&target.regular>target.current?target.regular:0)
+          const retry=Number(v.price)===target.next&&Number(v.compareAtPrice||0)===(body.mode!=='end'&&target.regular>target.next?target.regular:0)
+          if(!before&&!retry)throw Error('Shopify prices changed. Review before applying a sale.')
+        }
+        return {id:v.id,price:p.price.toFixed(2),...(target?{compareAtPrice:body.mode==='end'||target.regular===target.next?null:target.regular.toFixed(2)}:{}),optionValues:v.selectedOptions.map((o:any)=>({optionName:o.name,name:o.value}))}
       })
       const updated={...record,pricingVersion:3,markupShare:0.75,baseMultiplier:1,pricing,updatedAt:new Date().toISOString(),updatedBy:a.actorId}
+      if(plan){
+        if(body.mode==='end')delete updated.manakoaSale
+        else updated.manakoaSale={regular:Object.fromEntries(plan.map(x=>[x.sku,x.regular])),startedAt:updated.updatedAt}
+      }
       const pricingRecord={namespace:BUILDER_NAMESPACE,key:'record',type:'json',value:JSON.stringify(updated)}
       if(a.brand.slug==='play-manakoa'||macac){
         // A productSet containing only "record" can delete the other sourcing metafields.
@@ -502,7 +527,7 @@ export async function POST(request:Request){
           productVariantsBulkUpdate(productId:$id,variants:$variants,allowPartialUpdates:false){
             productVariants{id} userErrors{field message}
           }
-        }`,{id:existing.id,variants:variants.map(({id,price}:{id:string,price:string})=>({id,price}))})
+        }`,{id:existing.id,variants:variants.map(({id,price,compareAtPrice}:any)=>({id,price,...(sale?{compareAtPrice}:{})}))})
         const confirmed=errors(saved.productVariantsBulkUpdate)
         if(confirmed.productVariants?.length!==variants.length)throw Error('Shopify did not confirm every size price. Reload and retry.')
         try{
@@ -513,7 +538,7 @@ export async function POST(request:Request){
           }
           const stored=await shopifyGraphQL(`mutation ManakoaPriceRecord($fields:[MetafieldsSetInput!]!){
             metafieldsSet(metafields:$fields){userErrors{field message}}
-          }`,{fields:[{ownerId:existing.id,...pricingRecord,...(editListing?{compareDigest:body.revision}:{})}]})
+          }`,{fields:[{ownerId:existing.id,...pricingRecord,...(editListing||sale?{compareDigest:body.revision}:{})}]})
           errors(stored.metafieldsSet)
         }catch{
           if(editListing)throw Error('Shopify prices saved, but the listing update is incomplete. Reload Created products and check the details before retrying.')
@@ -522,12 +547,12 @@ export async function POST(request:Request){
       }else{
         errors((await shopifyGraphQL(setProduct,{identifier:{id:existing.id},input:{productOptions:current.product.options.map((o:any)=>({name:o.name,values:[...new Set(current.product.variants.nodes.map((v:any)=>v.selectedOptions.find((x:any)=>x.name===o.name)?.value))].map(name=>({name}))})),variants,metafields:[pricingRecord]}})).productSet)
       }
-      if(macac)revalidateTag('builder-proofs-'+body.organizationId,{expire:0})
+      if(macac||sale)revalidateTag('builder-proofs-'+body.organizationId,{expire:0})
       if(existing.status==='ACTIVE'){
         try{
           for(const destination of savedDestinations(record))await syncCollection(destination.campaignId,destination.collectionId,body.organizationId)
         }catch(error){
-          if(!macac)throw error
+          if(!macac&&!sale)throw error
           return NextResponse.json({ok:true,productId:existing.id,prices:pricing,syncPending:true})
         }
       }

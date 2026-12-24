@@ -8,7 +8,7 @@ import {manakoaPreviewMap} from "./manakoa-preview"
 import {shopifyGraphQL, toShopifyGid} from "@/lib/shopify/admin"
 
 export type StoreImage={url:string;altText:string|null;width:number|null;height:number|null;replacesFront?:boolean;views?:StoreImage[]}
-export type StoreVariant={id:string;title:string;price:number;available:boolean;selectedOptions:{name:string;value:string}[];image:StoreImage|null}
+export type StoreVariant={id:string;title:string;price:number;compareAtPrice?:number;available:boolean;selectedOptions:{name:string;value:string}[];image:StoreImage|null}
 export type StoreProduct={vendor?:string|null;id:string;handle:string;title:string;description:string;sizeGuide?:ProductSizeGuide;images:StoreImage[];options:{name:string;values:string[]}[];variants:StoreVariant[];minPrice:number;maxPrice:number;available:boolean}
 
 type ShopifyProduct={
@@ -17,7 +17,7 @@ type ShopifyProduct={
   featuredImage:StoreImage|null
   images:{nodes:StoreImage[]}
   options:{name:string;values:string[]}[]
-  variants:{nodes:Array<{id:string;title:string;price:string;inventoryQuantity:number|null;inventoryPolicy:"DENY"|"CONTINUE";selectedOptions:{name:string;value:string}[];image:StoreImage|null}>}
+  variants:{nodes:Array<{id:string;title:string;price:string;compareAtPrice:string|null;inventoryQuantity:number|null;inventoryPolicy:"DENY"|"CONTINUE";selectedOptions:{name:string;value:string}[];image:StoreImage|null}>}
 }
 
 const productQuery=`query CampaignStoreProducts($ids: [ID!]!) {
@@ -30,7 +30,7 @@ const productQuery=`query CampaignStoreProducts($ids: [ID!]!) {
       options { name values }
       variants(first: 250) {
         nodes {
-          id title price inventoryQuantity inventoryPolicy
+          id title price compareAtPrice inventoryQuantity inventoryPolicy
           selectedOptions { name value }
           image { url altText width height }
         }
@@ -60,7 +60,7 @@ function fallbackProducts(campaign:any):StoreProduct[]{
 // Share catalog reads across page visits; checkout still validates live pricing.
 const getStoreProducts = (organizationId:string) => unstable_cache(
   async (ids:string[]) => shopifyGraphQL<{nodes:Array<ShopifyProduct|null>}>(productQuery,{ids}),
-  ["public-store-products-v4",organizationId],
+  ["public-store-products-v5",organizationId],
   {revalidate:30,tags:['builder-proofs-'+organizationId]},
 )
 
@@ -109,7 +109,7 @@ export const getCampaignStorefront = cache(async (slug:string)=>{
         const color=variant.selectedOptions.find(o=>/^colou?r$/i.test(o.name))?.value
         const proof=proofs.get(JSON.stringify([fit,color]))
         return {
-          id:numericId(variant.id),title:variant.title,price:Number(variant.price),
+          id:numericId(variant.id),title:variant.title,price:Number(variant.price),compareAtPrice:slug.startsWith("manakoa-")?Number(variant.compareAtPrice):0,
           available:variant.inventoryPolicy==="CONTINUE"||variant.inventoryQuantity===null||variant.inventoryQuantity>0,
           selectedOptions:variant.selectedOptions,image:proof?.replacesFront ? variant.image||proof : proof||variant.image,
         }

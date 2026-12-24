@@ -1,4 +1,5 @@
 'use client'
+import SalePrice from '@/components/storefront/SalePrice'
 import {useBack} from '@/components/storefront/PlayerBar'
 import Image from 'next/image'
 import { storeGroups, type StoreLayout } from '@/lib/public/store-sections'
@@ -47,7 +48,7 @@ function Detail({product,campaign,onClose,onAdd,club}:{product:StoreProduct;camp
   },[product,fit])
   const canBuy=campaign.shopifyConnected&&campaignIsOpen(campaign)
   function add(){if(!variant?.available||!canBuy)return;onAdd({back,productId:product.id,variantId:variant.id,productTitle:product.title,variantTitle:variant.title,image:variant.image?.url||product.images[0]?.url||'',quantity,price:variant.price,campaignId:campaign.id,organizationId:campaign.organization_id});setMessage('Added to your cart.')}
-  return <div className="mk-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div className="mk-detail" ref={ref} role="dialog" aria-modal="true" aria-labelledby="mk-product-title"><button className="mk-close" onClick={onClose} aria-label="Close">×</button><ProductGallery key={preview?.url} images={product.images} variantImage={preview} title={product.title} /><div className="mk-detail-copy"><p className="mk-label">MANAKOA {club==='volleyball'?'VOLLEYBALL':'FLAG FOOTBALL'}</p><h2 id="mk-product-title">{product.title}</h2><strong>{variant?money(variant.price):`From ${money(product.minPrice)}`}</strong><p>{product.description}</p>{canBuy?<><div className="mk-options">{product.options.map(o=><fieldset key={o.name}><legend>{o.name}</legend>{garmentChoices(product,o.name,o.values,selected).map(v=><button key={v} aria-pressed={selected[o.name]===v} onClick={()=>{setSelected(current=>selectGarmentOption(product,current,o.name,v));setMessage('')}}>{v}</button>)}</fieldset>)}</div>{option}<label>Quantity <input type="number" min="1" max="100" value={quantity} onChange={e=>setQuantity(Math.min(100,Math.max(1,Number(e.target.value)||1)))}/></label><button className="mk-button mk-add" disabled={!variant?.available} onClick={add}>{!variant?'CHOOSE YOUR OPTIONS':variant.available?'ADD TO CART':'UNAVAILABLE'}</button><p role="status">{message}</p></>:<p>Ordering is currently unavailable.</p>}</div></div></div>
+  return <div className="mk-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div className="mk-detail" ref={ref} role="dialog" aria-modal="true" aria-labelledby="mk-product-title"><button className="mk-close" onClick={onClose} aria-label="Close">×</button><ProductGallery key={preview?.url} images={product.images} variantImage={preview} title={product.title} /><div className="mk-detail-copy"><p className="mk-label">MANAKOA {club==='volleyball'?'VOLLEYBALL':'FLAG FOOTBALL'}</p><h2 id="mk-product-title">{product.title}</h2><strong><SalePrice product={product} selected={variant}/></strong><p>{product.description}</p>{canBuy?<><div className="mk-options">{product.options.map(o=><fieldset key={o.name}><legend>{o.name}</legend>{garmentChoices(product,o.name,o.values,selected).map(v=><button key={v} aria-pressed={selected[o.name]===v} onClick={()=>{setSelected(current=>selectGarmentOption(product,current,o.name,v));setMessage('')}}>{v}</button>)}</fieldset>)}</div>{option}<label>Quantity <input type="number" min="1" max="100" value={quantity} onChange={e=>setQuantity(Math.min(100,Math.max(1,Number(e.target.value)||1)))}/></label><button className="mk-button mk-add" disabled={!variant?.available} onClick={add}>{!variant?'CHOOSE YOUR OPTIONS':variant.available?'ADD TO CART':'UNAVAILABLE'}</button><p role="status">{message}</p></>:<p>Ordering is currently unavailable.</p>}</div></div></div>
 }
 type ClubProps = {
   campaign: Campaign & {storefront_sections?: StoreLayout}
@@ -97,7 +98,7 @@ function ClubCollection({campaign, club='volleyball', designerPromo, style, imag
       <div className="mk-product-meta">
         {p.vendor&&<span className="mk-product-brand">{p.vendor}</span>}
         <button onClick={view} aria-disabled={!cart}>{p.title}</button>
-        <strong>{p.minPrice!==p.maxPrice?'From ':''}{money(p.minPrice)}</strong>
+        <strong><SalePrice product={p}/></strong>
         {style&&style.cardAction!=='VIEW DETAILS'&&<button className="mk-item-action" onClick={view} aria-disabled={!cart}>
           {style.cardAction} ↗
         </button>}
