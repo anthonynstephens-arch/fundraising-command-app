@@ -134,7 +134,17 @@ async function gql(query,variables){
   if(query.includes('BuilderAssign'))return {collectionAddProducts:{userErrors:[]}}
   throw new Error('Unexpected query: '+query)
 }
+const sales=load('lib/portal/manakoa-sale.ts',{})
+const sample={pricing:[{sku:'M',title:'M',base:15,price:25,sourceVariantId:'1'}]}
+assert.equal(sales.salePlan(sample,'percent','20',{})[0].next,20)
+assert.equal(sales.salePlan(sample,'dollars','3',{})[0].next,22)
+assert.throws(()=>sales.salePlan(sample,'percent','60',{}))
+assert.equal(sales.salePlan(sample,'originals','',{M:'30'})[0].next,25)
+const running={...sample,manakoaSale:{regular:{M:30}}}
+assert.throws(()=>sales.salePlan(running,'percent','10',{}))
+assert.equal(sales.salePlan(running,'end','',{})[0].next,30)
 const route=load('app/api/portal/product-builder/route.ts',{
+  '@/lib/portal/manakoa-sale':sales,
   '@/lib/prints/spec':load('lib/prints/spec.ts',{}),
   '@/lib/prints/assets':{checkPrintFile:async(url,kind,org)=>{
     if(org!=='org'||url!=='https://test.supabase.co/'+kind+'.png')throw Error('Invalid asset')
