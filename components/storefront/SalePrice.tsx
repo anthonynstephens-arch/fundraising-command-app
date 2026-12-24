@@ -1,7 +1,7 @@
 import type {StoreProduct,StoreVariant} from '@/lib/public/storefront'
 const usd=(n:number)=>n.toLocaleString('en-US',{style:'currency',currency:'USD'})
 export default function SalePrice({product,selected}:{product:StoreProduct;selected?:StoreVariant|null}){
- const discounted=product.variants.filter(v=>Number(v.compareAtPrice)>v.price)
+ const discounted=(product.variants||[]).filter(v=>Number(v.compareAtPrice)>v.price)
  const v=selected??discounted.find(x=>x.price===product.minPrice)
  const was=Number(v?.compareAtPrice)
  const price=selected?.price??product.minPrice
