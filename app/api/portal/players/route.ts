@@ -15,6 +15,7 @@ export async function POST(req:Request){
   const db=a.db
   if(!stores.includes(a.campaign.slug)||!(await db.from('organizations').select('id').eq('id',org).eq('slug','play-manakoa').eq('is_active',true).maybeSingle()).data)return fail('Access denied',403)
   const art=db.storage.from('mk-private-art')
+  const library=(path:unknown):path is string=>typeof path==='string'&&path.startsWith('https://cuzxnryslupnrlasntxl.supabase.co/storage/v1/object/public/store-designer-artwork/'+org+'/')&&/^[a-f0-9-]{36}\.png$/.test(path.split('/').pop()||'')&&path.split('/').length===10
   const players=()=>db.from('mk_players')
   const upload=req.headers.get('content-type')?.includes('multipart/form-data')?await req.formData():null
   const b=upload?{action:'upload',id:upload.get('id')}:await req.json()
@@ -46,7 +47,14 @@ export async function POST(req:Request){
    if(roster.error||ledger.error)throw Error()
    const wallet=await db.from('mk_wallet').select('id,balance').eq('store',store)
    if(wallet.error)throw wallet.error
-   return NextResponse.json({balances:Object.fromEntries(wallet.data.map(r=>[r.id,Number(r.balance)])),players:roster.data,program,products,ledger:ledger.data},{headers:{'Cache-Control':'private,no-store'}})
+   const paths=roster.data.map(p=>p.graphic).filter((path):path is string=>!!path&&path.startsWith(store+'/'))
+   const thumbs:Record<string,string>={}
+   if(paths.length){
+    const signed=await art.createSignedUrls([...new Set<string>(paths)],3600)
+    for(const item of signed.data||[])if(item.path&&item.signedUrl)thumbs[item.path]=item.signedUrl
+   }
+   for(const p of roster.data)if(library(p.graphic))thumbs[p.graphic]=p.graphic
+   return NextResponse.json({thumbs,balances:Object.fromEntries(wallet.data.map(r=>[r.id,Number(r.balance)])),players:roster.data,program,products,ledger:ledger.data},{headers:{'Cache-Control':'private,no-store'}})
   }
   if(b.action==='program'||b.action==='garments'){
    const current=await plan(store)
@@ -66,7 +74,7 @@ export async function POST(req:Request){
     const r=records[0]
     const revoked=await db.from('mk_tokens').delete().eq('player',id)
     if(revoked.error)throw revoked.error
-    const {error}=await players().update({...r,...(old.jersey!==r.jersey||old.family!==r.family?{graphic:null}:{})}).eq('id',id).eq('store',store)
+    const {error}=await players().update({...r,...(old.jersey!==r.jersey||old.family!==r.family?{graphic:null,auto_art:true}:{})}).eq('id',id).eq('store',store)
     if(error)return fail('Check for a duplicate player.')
    }else{
     const {error}=await players().insert(records)
@@ -77,6 +85,11 @@ export async function POST(req:Request){
    if(error)throw error
    return NextResponse.json({items:data},{headers:{'Cache-Control':'private, no-store'}})
   }else if(b.action==='download'){
+   if(library(b.path)){
+    const [current,printed]=await Promise.all([players().select('id').eq('store',store).eq('graphic',b.path).limit(1),db.from('mk_earnings').select('graphic').eq('store',store).eq('graphic',b.path).limit(1)])
+    if(!current.data?.length&&!printed.data?.length)return fail('Unavailable graphic.')
+    return NextResponse.json({url:b.path})
+   }
    if(typeof b.path!=='string'||!b.path.startsWith(store+'/')||b.path.includes('..')||!/^[-a-f0-9/]+\.png$/.test(b.path))return fail('Invalid artwork.')
    const {data,error}=await art.createSignedUrl(b.path,60)
    if(error)throw error
@@ -109,7 +122,7 @@ export async function POST(req:Request){
    if(b.action==='toggle'){
     const r=await db.from('mk_tokens').delete().eq('player',p.id);if(r.error)throw r.error
    }
-   const {error}=await players().update(b.action==='toggle'?{active:!p.active}:{graphic}).eq('store',store).eq('id',p.id)
+   const {error}=await players().update(b.action==='toggle'?{active:!p.active}:{graphic,auto_art:false}).eq('store',store).eq('id',p.id)
    if(error)throw error
   }else return fail('Unknown request.')
   return NextResponse.json({ok:true})

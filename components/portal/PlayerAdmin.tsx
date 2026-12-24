@@ -18,6 +18,7 @@ export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:
   }catch(e){warn(e instanceof Error?e.message:'Artwork unavailable.')}
   finally{wait(false)}
  }
+ const [thumbs,setThumbs]=useState<Record<string,string>>({})
  const [balances,updateBalances]=useState<Record<string,number>>({})
  const [team,set]=useState<Player[]>([]),[form,config]=useState<Program>(defaults),[ledger,events]=useState<Event[]>([]),[products,catalog]=useState<Record<string,string>>({})
  const [busy,wait]=useState(true),[msg,note]=useState(''),[error,warn]=useState(''),[draft,edit]=useState<Player[]>([]),[q,search]=useState(''),[paste,copy]=useState(''),[url,preview]=useState('')
@@ -37,7 +38,7 @@ export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:
     pick(null);edit([]);copy('');note('Saved successfully.')
    }
    const d=await api({action:'load'})
-   updateBalances(d.balances);set(d.players);config(d.program);catalog(d.products);events(d.ledger)
+   setThumbs(d.thumbs||{});updateBalances(d.balances);set(d.players);config(d.program);catalog(d.products);events(d.ledger)
   }catch(e){warn(e instanceof Error?e.message:'Please try again.')}
   finally{wait(false)}
  }
@@ -93,8 +94,9 @@ export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:
  <div className={s.scroll}><table><thead>{heads}</thead><tbody>{draft.map((p,i)=><tr key={i} aria-invalid={!valid(p)}>{fields.map((f,j)=><td key={f}>{f==='age'?age(p.birthday):<input aria-label={labels[j]} value={p[f]} onChange={e=>edit(draft.map((r,k)=>i===k?{...r,[f]:e.target.value}:r))} onBlur={()=>{if(f==='birthday'){const d=rows([[p.jersey,p.first_name,p.last_name,p.birthday,'',p.parent_email]])[0];if(d)edit(draft.map((r,k)=>i===k?{...r,birthday:d.birthday}:r))}}}/>}</td>)}<td><button onClick={()=>edit(draft.filter((_,j)=>i!==j))}>Remove</button></td></tr>)}</tbody></table></div>
  <button disabled={!!invalid||draft.length>500} className={s.primary} onClick={()=>run({action:'save',rows:draft})}>Save roster</button> <button onClick={()=>edit([])}>Cancel</button></section>}
  <input placeholder="Search players, jerseys or email" type="search" value={q} onChange={e=>search(e.target.value)}/>
- <div className={s.scroll}><table><thead><tr>{labels.map(l=><th key={l}>{l}</th>)}<th>{form.currency}</th><th>Back graphic</th><th>Account</th></tr></thead>
+ <div className={s.scroll}><table><thead><tr><th>Back</th>{labels.map(l=><th key={l}>{l}</th>)}<th>{form.currency}</th><th>Back graphic</th><th>Account</th></tr></thead>
  <tbody>{team.filter(p=>matches([p.jersey,p.first_name,p.last_name,p.parent_email].join(' '))).map(p=><tr key={p.id}>
+ <td>{p.graphic&&thumbs[p.graphic]?<button type="button" style={{padding:2,background:'#9095a3',borderRadius:6}} aria-label={'Preview back for #'+p.jersey+' '+p.last_name} onClick={()=>run({action:'download',path:p.graphic})}><img src={thumbs[p.graphic]} loading="lazy" alt="Back design" style={{display:'block',width:52,height:52,objectFit:'contain'}}/></button>:p.graphic?'Attached':'—'}</td>
  {fields.map(f=><td key={f}>{f==='age'?age(p.birthday):p[f]}</td>)}<td>{points(p)}</td>
  <td>{p.graphic&&<>{art(p.graphic)}<button onClick={()=>run({action:'clear',id:p.id})}>Detach</button></>}
  <label className={s.file}>{p.graphic?'Replace':'Attach PNG'}<input type="file" accept="image/png" onChange={e=>{const f=e.target.files?.[0];if(!f)return;const d=new FormData();d.set('file',f);d.set('id',p.id!);run(d);e.target.value=''}}/></label>
