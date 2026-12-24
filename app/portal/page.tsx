@@ -105,6 +105,15 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
   }
 
   if(d.org.slug==='play-manakoa'){
+    let activity=''
+    if(canReviewAccess&&!d.collectionOnly){
+      const {data,error}=await d.db.rpc('manakoa_overview_activity',{store_ids:d.campaigns.map((c:{id:string})=>c.id)})
+      if(error)activity='Store traffic is temporarily unavailable.'
+      else if(data?.length)activity='Over the past 30 days, '+data.map((r:{club:string,guests:number,views:number,players:number})=>{
+        const label=r.club==='manakoa-volleyball'?'Volleyball':'Flag Football'
+        return label+' had '+r.guests.toLocaleString()+' guest visitor'+(r.guests===1?'':'s')+' and '+r.views.toLocaleString()+' page view'+(r.views===1?'':'s')+'. '+r.players+' player'+(r.players===1?'':'s')+' signed in.'
+      }).join(' ')
+    }
     const query=new URLSearchParams({org:d.organizationId,...(d.campaign?{campaign:d.campaign.id}:{})}).toString()
     const destination=(path:string)=>path+'?'+query
     const cards=[
@@ -120,7 +129,7 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
     return <PortalShell greetingName={firstName} departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||''} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign} canReviewAccess={canReviewAccess}>
       {onboarding}
       {canReviewAccess&&!d.collectionOnly&&d.campaign&&d.canEditCampaign&&<StaffPayments key={d.campaign.id} agency={d.organizationId} store={d.campaign.id} overview/>}
-      <OverviewBrief organizationId={d.organizationId} campaignId={d.campaign?.id||''} orders={d.orders.length} awaiting={s.awaiting} latestOrder={d.orders[0]?orderLabel(d.orders[0].shopify_order_number):undefined} canManage={!d.collectionOnly&&d.canEditCampaign}/>
+      <OverviewBrief activity={activity} organizationId={d.organizationId} campaignId={d.campaign?.id||''} orders={d.orders.length} awaiting={s.awaiting} latestOrder={d.orders[0]?orderLabel(d.orders[0].shopify_order_number):undefined} canManage={!d.collectionOnly&&d.canEditCampaign}/>
       <section className="overview-cards" aria-label="Collection overview">
         {!d.collectionOnly&&d.canEditCampaign&&d.campaign&&<OverviewApprovalCard organizationId={d.organizationId} campaignId={d.campaign.id}/>}
         {cards.map(card=><Link key={card.label} href={destination(card.href)} className={'overview-card tone-'+card.tone}>

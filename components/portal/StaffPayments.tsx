@@ -52,8 +52,11 @@ export default function StaffPayments({agency,store,overview=false}:{agency:stri
  .overview-card.mkPayAlert:hover{transform:none}
  .mkPayAlert .overview-card-top{justify-content:flex-start;gap:10px}
  .mkPayAlert .overview-card-top i{width:9px;height:9px;border-radius:50%;background:#c76276}
- @keyframes mkPayPulse{0%,100%{box-shadow:0 0 0 0 #c7627633}65%{box-shadow:0 0 0 6px #c7627600}}
- @media(prefers-reduced-motion:no-preference){.mkPayAlert .overview-card-top i{animation:mkPayPulse 3s ease-in-out infinite}}
+ @keyframes mkPayPulse{
+  0%,100%{border-color:#ecd6db;box-shadow:0 5px 18px #15354c05}
+  50%{border-color:#ce8191;box-shadow:0 0 0 4px #cc61721a,0 5px 20px #bd546426,inset 0 0 28px #dc71820d}
+ }
+ @media(prefers-reduced-motion:no-preference){.overview-card.mkPayAlert{animation:mkPayPulse 1.05s ease-in-out infinite}}
  .mkPayAlert .overview-card-bottom{align-items:center;flex-wrap:wrap;font-size:14px}
  .mkPayAlert button{background:white;color:#853a50;font:inherit;font-weight:700;padding:10px 16px;border:1px solid #dfb7c1;border-radius:11px;cursor:pointer}
  .mkPayAlert button:hover{background:#fff3f5}
