@@ -7,12 +7,14 @@ const fields=['jersey','first_name','last_name','birthday','age','parent_email']
 const labels=['Jersey #','First name','Last name','Birthday','Age','Parent email']
 type Event={player:string,reference:string,points:number,backs:Record<string,number>,graphic:string}
 export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:string,label:string,rewards:boolean}){
- const [picker,pick]=useState<{store:string,target:string,folders:string[],folder:string,images:{path:string,url:string}[]}|null>(null)
- async function browse(target:string,folder=''){
+ const [picker,pick]=useState<{store:string,target:string,images:{name:string,collection_name:string|null,id:string,url:string}[]}|null>(null)
+ const [filter,findArt]=useState('')
+ async function browse(target:string){
+  findArt('')
   wait(true);warn('');note('')
   try{
-   const {items}=await api({action:'library',folder})
-   pick({store,target,folder,folders:folder?picker?.folders||[]:items,images:folder?items:[]})
+   const {items}=await api({action:'library'})
+   pick({store,target,images:items})
   }catch(e){warn(e instanceof Error?e.message:'Artwork unavailable.')}
   finally{wait(false)}
  }
@@ -97,14 +99,17 @@ export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:
  <td>{p.graphic&&<>{art(p.graphic)}<button onClick={()=>run({action:'clear',id:p.id})}>Detach</button></>}
  <label className={s.file}>{p.graphic?'Replace':'Attach PNG'}<input type="file" accept="image/png" onChange={e=>{const f=e.target.files?.[0];if(!f)return;const d=new FormData();d.set('file',f);d.set('id',p.id!);run(d);e.target.value=''}}/></label>
  <button type="button" onClick={()=>browse(p.id!)}>Choose existing artwork</button>
- {picker?.target===p.id&&picker&&picker.store===store&&<div style={{minWidth:240}}>
- <strong>Back design for #{p.jersey} {p.last_name}</strong>
- {picker.folders.length?<select aria-label="Original player upload" value={picker.folder} onChange={e=>browse(p.id!,e.target.value)}>
- <option value="">Choose original player</option>
- {picker.folders.map(id=>{const source=team.find(t=>t.id===id);return <option key={id} value={id}>{source?'#'+source.jersey+' '+source.first_name+' '+source.last_name:'Previous player '+id.slice(0,8)}</option>})}
- </select>:<p>No back graphics uploaded for this club.</p>}
- {picker.images.map(item=><div key={item.path}><img width={155} height={145} style={{objectFit:'contain',background:'#ddd'}} src={item.url} alt="Back print preview"/><button type="button" onClick={()=>run({action:'assign',id:p.id,path:item.path})}>Assign this design</button></div>)}
- <button type="button" onClick={()=>pick(null)}>Close</button></div>}</td>
+ {picker?.target===p.id&&picker&&picker.store===store&&<dialog ref={el=>{if(el&&!el.open)el.showModal()}} onCancel={()=>pick(null)} style={{width:'min(850px,92vw)',maxHeight:'85vh',border:0,borderRadius:16,padding:20,color:'#232038'}}>
+ <div style={{display:'flex',justifyContent:'space-between'}}><h2>Back design for #{p.jersey} {p.last_name}</h2><button type="button" onClick={()=>pick(null)}>Close</button></div>
+ <input type="search" style={{width:'100%',marginBottom:16}} aria-label="Search artwork" placeholder="Search artwork name, number or collection" value={filter} onChange={e=>findArt(e.target.value)}/>
+ <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(165px,1fr))',gap:14,overflowY:'auto',maxHeight:'58vh'}}>
+ {picker.images.filter(item=>filter.toLowerCase().trim().split(/\s+/).every(word=>(item.name+' '+(item.collection_name||'')).toLowerCase().includes(word))).map(item=><div key={item.id} style={{display:'grid',gap:5,whiteSpace:'normal',overflowWrap:'anywhere'}}>
+ <img loading="lazy" style={{width:'100%',height:140,objectFit:'contain',background:'#888895'}} src={item.url} alt={item.name}/><strong>{item.name}</strong><small>{item.collection_name}</small>
+ <button type="button" disabled={busy} onClick={()=>run({action:'assign',id:p.id,graphicId:item.id})}>Assign this design</button></div>)}
+ </div>
+ {!picker.images.some(item=>filter.toLowerCase().trim().split(/\s+/).every(word=>(item.name+' '+(item.collection_name||'')).toLowerCase().includes(word)))&&<p>No matching artwork.</p>}
+ {error&&<p role="alert">{error}</p>}
+ </dialog>}</td>
  <td><button onClick={()=>{edit([p]);window.scrollTo({top:0})}}>Edit</button><button onClick={()=>run({action:'toggle',id:p.id})}>{p.active?'Pause':'Restore'}</button></td></tr>)}</tbody></table></div>
  {!team.length&&!busy&&<p>Add a player or upload a team roster to begin.</p>}</section>
  <Garments products={products} form={form} config={config} save={()=>run({action:'garments',form})}/>

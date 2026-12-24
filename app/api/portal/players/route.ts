@@ -73,19 +73,9 @@ export async function POST(req:Request){
     if(error)return fail('Check for duplicate players. No rows imported.')
    }
   }else if(b.action==='library'){
-   if(typeof b.folder!=='string'||(b.folder&&!/^[a-f0-9-]{36}$/.test(b.folder)))return fail('Invalid folder.')
-   const prefix=b.folder?store+'/'+b.folder:store
-   const items:string[]=[]
-   for(let offset=0;;offset+=100){
-    const {data,error}=await art.list(prefix,{limit:100,offset,sortBy:{column:'name',order:'asc'}})
-    if(error)throw error
-    for(const file of data)if((b.folder?/^[a-f0-9-]{36}\.png$/:/^[a-f0-9-]{36}$/).test(file.name))items.push(file.name)
-    if(data.length<100)break
-   }
-   if(!b.folder||!items.length)return NextResponse.json({items})
-   const signed=await art.createSignedUrls(items.map(name=>prefix+'/'+name),300)
-   if(signed.error)throw signed.error
-   return NextResponse.json({items:signed.data.filter(x=>x.signedUrl&&x.path).map(x=>({url:x.signedUrl,path:x.path}))})
+   const {data,error}=await db.from('organization_graphics').select('id,name,url,collection_name').eq('organization_id',org).is('deleted_at',null).order('name')
+   if(error)throw error
+   return NextResponse.json({items:data},{headers:{'Cache-Control':'private, no-store'}})
   }else if(b.action==='download'){
    if(typeof b.path!=='string'||!b.path.startsWith(store+'/')||b.path.includes('..')||!/^[-a-f0-9/]+\.png$/.test(b.path))return fail('Invalid artwork.')
    const {data,error}=await art.createSignedUrl(b.path,60)
@@ -96,10 +86,17 @@ export async function POST(req:Request){
    if(!p)return fail('Select a player.')
    let graphic=null
    if(b.action==='assign'){
-    if(typeof b.path!=='string'||!b.path.startsWith(store+'/')||!/^[a-f0-9-]{36}\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.png$/.test(b.path))return fail('Invalid artwork.')
-    const check=await art.download(b.path)
-    if(check.error||!check.data)return fail('Artwork unavailable.')
-    graphic=b.path
+    const {data:g}=await db.from('organization_graphics').select('url').eq('organization_id',org).eq('id',b.graphicId).is('deleted_at',null).maybeSingle()
+    if(!g?.url)return fail('Select an available Manakoa design.')
+    const url=new URL(g.url)
+    if(!((url.origin==='https://cuzxnryslupnrlasntxl.supabase.co'&&url.pathname.startsWith('/storage/v1/object/public/store-designer-artwork/'+org+'/'))||
+      (url.origin==='https://xdlgfhoirpcivtxlxmec.supabase.co'&&url.pathname.startsWith('/storage/v1/object/public/design-assets/artwork/'))))return fail('Unsupported artwork source.')
+    const response=await fetch(url,{redirect:'error',cache:'no-store'})
+    if(!response.ok)return fail('Unable to open this graphic.')
+    const image=sharp(Buffer.from(await response.arrayBuffer()),{limitInputPixels:80000000})
+    graphic=store+'/'+p.id+'/'+randomUUID()+'.png'
+    const saved=await art.upload(graphic,await image.png().toBuffer(),{contentType:'image/png'})
+    if(saved.error)throw saved.error
    }else if(upload){
     const file=upload.get('file')
     if(!(file instanceof File)||file.size>4000000)return fail('Choose a PNG under 4 MB.')
