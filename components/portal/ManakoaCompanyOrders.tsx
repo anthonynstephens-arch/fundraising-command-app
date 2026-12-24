@@ -17,7 +17,7 @@ export default function ManakoaCompanyOrders({orders,admin=false}:{orders:Compan
             </div></details></td>
           <td>{date(order.placed_at)}</td><td>{order.line_items.reduce((sum,line)=>sum+Number(line.current_quantity||0),0)}</td>
           <td>{money(order.original_total,order.currency)}</td><td><b>{money(order.current_total,order.currency)}</b></td>
-          <td><span className={admin?'fc-pill':'agency-pill'}>{statusLabel(order.financial_status)}</span></td>
+          <td><span className={admin?'fc-pill':'agency-pill'}>{order.financial_status==='submitted'?'ACH submitted · awaiting review':order.financial_status==='unpaid'?<b style={{color:'#b31528'}}>Unpaid</b>:statusLabel(order.financial_status)}</span></td>
           <td><span className={admin?'fc-pill':'agency-pill'}>{statusLabel(order.fulfillment_status)}</span></td>
         </tr>)}</tbody>
       </table>

@@ -31,5 +31,11 @@ export async function loadManakoaCompanyOrders(db:any,organizationId:string):Pro
     }
     if((data||[]).length<500)break
   }
+  const overrides=await db.from('manakoa_staff_orders').select('shop_order,payment_mode,campaigns!inner(organization_id)').eq('campaigns.organization_id',organizationId).neq('payment_mode','auto')
+  if(overrides.error)throw overrides.error
+  for(const item of overrides.data||[]){
+    const order=rows.get(String(item.shop_order))
+    if(order&&!['refunded','voided'].includes(order.financial_status))order.financial_status=item.payment_mode
+  }
   return [...rows.values()].sort((a,b)=>String(b.placed_at).localeCompare(String(a.placed_at)))
 }

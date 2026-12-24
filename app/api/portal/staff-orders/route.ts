@@ -25,8 +25,14 @@ async function run(req:Request,post:boolean){
   if(b.payments==='yes'){
    const auth=await createClient()
    const {data:{user}}=await auth.auth.getUser()
-   const editor=!!user&&!!(await a.db.from('platform_admins').select('user_id').eq('user_id',user.id).eq('is_active',true).maybeSingle()).data
-   const {data:rows,error}=await orders().select('id,draft_id,draft_name,shop_order,payment_mode,payment_changed').eq('campaign_id',store).eq('status','submitted').order('created_at',{ascending:false})
+   const editor=user?.id==='4e9109ee-b524-4fbd-bc77-e31e0a97b510'&&!!(await a.db.from('platform_admins').select('user_id').eq('user_id',user.id).eq('is_active',true).maybeSingle()).data
+   const stores=[store]
+   if(b.scope==='overview'){
+    const clubs=await a.db.from('campaigns').select('id').eq('organization_id',agency).in('slug',['manakoa-volleyball','manakoa-flag-football'])
+    if(clubs.error)throw clubs.error
+    for(const c of clubs.data||[])if(c.id!==store&&(await authorizeCampaignAdministration(c.id,agency)).ok)stores.push(c.id)
+   }
+   const {data:rows,error}=await orders().select('id,draft_id,draft_name,shop_order,payment_mode,payment_changed').in('campaign_id',stores).eq('status','submitted').order('created_at',{ascending:false}).order('id')
    if(error)throw error
    const list=[]
    for(let i=0;i<rows.length;i+=50){
@@ -46,10 +52,18 @@ async function run(req:Request,post:boolean){
     }
    }
    if(post){
+    if(b.mode==='ack'){
+     const pending=list.filter(x=>x.status==='unpaid')
+     const snapshot=pending.map(x=>[x.id,x.changed,x.name,x.due.amount,x.total.amount,x.total.currencyCode])
+     if(!pending.length||b.scope!=='overview'||JSON.stringify(snapshot)!==JSON.stringify(b.snapshot))return fail('Balance changed. Refresh and review.',409)
+     const result=await a.db.rpc('manakoa_ack_orders',{items:pending.map(x=>({id:x.id,changed:x.changed,mode:x.mode})),actor_key:editor&&user?user.id:a.actorId})
+     if(result.error)return fail('Refresh to verify the current balance.',409)
+     return NextResponse.json({ok:true})
+    }
     const item=list.find(x=>x.id===b.id)
     if(!item||item.changed!==b.changed||item.status!==b.previous)return fail('Order changed. Reload to review.',409)
-    if(b.mode==='submitted'?item.status!=='unpaid':!editor||!['auto','paid','unpaid'].includes(b.mode))return fail('Invalid payment change.',403)
-    let q=orders().update({payment_mode:b.mode,payment_actor:editor&&user?user.id:a.actorId,payment_changed:new Date().toISOString()}).eq('campaign_id',store).eq('id',item.id)
+    if(!editor||!['auto','paid','unpaid'].includes(b.mode))return fail('Invalid payment change.',403)
+    let q=orders().update({payment_mode:b.mode,payment_actor:editor&&user?user.id:a.actorId,payment_changed:new Date().toISOString()}).in('campaign_id',stores).eq('id',item.id)
     q=item.changed?q.eq('payment_changed',item.changed):q.is('payment_changed',null)
     const saved=await q.select('id').maybeSingle()
     if(!saved.data)return fail('Could not save. Reload to review.',409)
