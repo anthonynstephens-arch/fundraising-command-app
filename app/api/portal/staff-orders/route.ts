@@ -1,3 +1,4 @@
+import {createClient} from '@/lib/supabase/server'
 import {authorizeCampaignAdministration} from '@/lib/portal/authorize-campaign'
 import {shopifyGraphQL as gql,toShopifyGid} from '@/lib/shopify/admin'
 import {NextResponse} from 'next/server'
@@ -22,7 +23,9 @@ async function run(req:Request,post:boolean){
     !(await a.db.from('organizations').select('id').eq('id',agency).eq('slug','play-manakoa').eq('is_active',true).maybeSingle()).data)return fail('Manakoa admins only.',403)
   const orders=()=>a.db.from('manakoa_staff_orders')
   if(b.payments==='yes'){
-   const editor=!a.actorId.startsWith('pin:')&&!!(await a.db.from('platform_admins').select('user_id').eq('user_id',a.actorId).eq('is_active',true).maybeSingle()).data
+   const auth=await createClient()
+   const {data:{user}}=await auth.auth.getUser()
+   const editor=!!user&&!!(await a.db.from('platform_admins').select('user_id').eq('user_id',user.id).eq('is_active',true).maybeSingle()).data
    const {data:rows,error}=await orders().select('id,draft_id,draft_name,shop_order,payment_mode,payment_changed').eq('campaign_id',store).eq('status','submitted').order('created_at',{ascending:false})
    if(error)throw error
    const list=[]
@@ -46,7 +49,7 @@ async function run(req:Request,post:boolean){
     const item=list.find(x=>x.id===b.id)
     if(!item||item.changed!==b.changed||item.status!==b.previous)return fail('Order changed. Reload to review.',409)
     if(b.mode==='submitted'?item.status!=='unpaid':!editor||!['auto','paid','unpaid'].includes(b.mode))return fail('Invalid payment change.',403)
-    let q=orders().update({payment_mode:b.mode,payment_actor:a.actorId,payment_changed:new Date().toISOString()}).eq('campaign_id',store).eq('id',item.id)
+    let q=orders().update({payment_mode:b.mode,payment_actor:editor&&user?user.id:a.actorId,payment_changed:new Date().toISOString()}).eq('campaign_id',store).eq('id',item.id)
     q=item.changed?q.eq('payment_changed',item.changed):q.is('payment_changed',null)
     const saved=await q.select('id').maybeSingle()
     if(!saved.data)return fail('Could not save. Reload to review.',409)
@@ -86,7 +89,7 @@ async function run(req:Request,post:boolean){
   if(!post){
    const history=await orders().select('id,created_at,draft_name,status,lines,note').eq('campaign_id',store).order('created_at',{ascending:false}).limit(20)
    if(history.error)throw history.error
-   const sales=await orders().select('units,spend').eq('campaign_id',store).eq('paid',true)
+   const sales=await orders().select('units,spend').eq('campaign_id',store).or('payment_mode.eq.paid,and(payment_mode.eq.auto,paid.eq.true)')
    if(sales.error)throw sales.error
    return NextResponse.json({products:[...catalog.values()],history:history.data,stats:{paid:sales.data.length,units:sales.data.reduce((n,r)=>n+r.units,0),spend:sales.data.reduce((n,r)=>n+Number(r.spend),0)}})
   }
