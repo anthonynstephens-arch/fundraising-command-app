@@ -2,9 +2,9 @@
 import {useRouter} from 'next/navigation'
 import {useState,useEffect} from 'react'
 type Money={amount:string,currencyCode:string}
-type Row={id:string,name:string,draft:string,shop:string,total:Money,due:Money,status:string,mode:string,changed:string|null}
+type Row={shopId:string;id:string,name:string,draft:string,shop:string,total:Money,due:Money,status:string,mode:string,changed:string|null}
 const money=(v:Money)=>Number(v.amount).toLocaleString('en-US',{style:'currency',currency:v.currencyCode})
-export default function StaffPayments({agency,store,overview=false}:{agency:string,store:string,overview?:boolean}){
+export default function StaffPayments({agency,store,overview=false,company}:{company?:(control:(id:string)=>React.ReactNode)=>React.ReactNode;agency:string,store:string,overview?:boolean}){
  const router=useRouter()
  const scope=overview?'overview':'staff'
  const url='/api/portal/staff-orders?'+new URLSearchParams({agency,store,scope,payments:'yes'})
@@ -22,9 +22,11 @@ export default function StaffPayments({agency,store,overview=false}:{agency:stri
     if(active){set(result);warn('')}
    }catch{if(active){set(undefined);warn('Unable to check staff payments. Please reload.')}}
   }
+  if(busy)return
   refresh()
+  const timer=window.setInterval(refresh,60000)
   window.addEventListener('focus',refresh)
-  return ()=>{active=false;window.removeEventListener('focus',refresh)}
+  return ()=>{active=false;clearInterval(timer);window.removeEventListener('focus',refresh)}
  },[url,busy])
  const rows=data?.list||[]
  const pending=rows.filter(x=>x.status==='unpaid')
@@ -46,6 +48,13 @@ export default function StaffPayments({agency,store,overview=false}:{agency:stri
  const dropdown=(x:Row)=><>{data?.editor&&<label>Payment status <select style={{display:'inline-block',appearance:'auto',background:'#fff',color:'#15263b',border:'2px solid #59349b',padding:'9px',borderRadius:7,minWidth:175,fontSize:16}} aria-label={'Payment status for '+x.name} disabled={busy} value={x.mode} onChange={e=>change(x,e.target.value)}>
  <option value="auto">Shopify (automatic)</option><option value="unpaid">Unpaid</option><option value="paid">Paid</option>{x.mode==='submitted'&&<option disabled value="submitted">ACH submitted</option>}
  </select></label>}</>
+ if(company)return <>
+ <div role="status">{error||notice}</div>
+ {company(id=>{
+   const row=rows.find(x=>x.shopId===String(id))
+   return row&&data?.editor?<div>{dropdown(row)}</div>:null
+ })}
+ </>
  if(overview)return <>
  <style>{`
  .overview-card.mkPayAlert{--accent:#914459;--tint:#fff3f5;margin-bottom:20px;gap:12px}
@@ -70,7 +79,7 @@ export default function StaffPayments({agency,store,overview=false}:{agency:stri
  </section>}
  {!!submitted.length&&<section className="agency-card" style={{padding:18,marginBottom:18}}>
  <strong>ACH submitted · awaiting review</strong>
- {submitted.map(x=><div key={x.id}>{x.name} · {money(x.total)} {dropdown(x)}</div>)}
+ {submitted.map(x=><div key={x.id}>{x.name} · {money(Number(x.due.amount)>0?x.due:x.total)} {x.changed&&new Date(x.changed).toLocaleString('en-US',{timeZone:'America/Detroit'})} ET {dropdown(x)}</div>)}
  </section>}
  </>
  return <section><h2>Staff payments</h2><div role="status">{error||notice}</div>
@@ -83,3 +92,4 @@ export default function StaffPayments({agency,store,overview=false}:{agency:stri
  </div>)}
  </section>
 }
+

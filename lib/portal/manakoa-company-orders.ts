@@ -9,10 +9,10 @@ export async function loadManakoaCompanyOrders(db:any,organizationId:string):Pro
   const rows=new Map<string,CompanyOrder>()
   for(let offset=0;;offset+=500){
     const {data,error}=await db.from('manakoa_company_orders')
-      .select('shopify_order_id,order_number,placed_at,currency,original_total,current_total,financial_status,fulfillment_status,line_items')
+      .select('shopify_order_id,order_number,placed_at,currency,original_total,current_total,financial_status,fulfillment_status,line_items,payment_mode')
       .eq('organization_id',organizationId).order('shopify_order_id').range(offset,offset+499)
     if(error)throw error
-    for(const row of data||[])rows.set(row.shopify_order_id,row)
+    for(const row of data||[])rows.set(String(row.shopify_order_id),{...row,financial_status:row.payment_mode!=='auto'&&!['voided','refunded'].includes(row.financial_status)?row.payment_mode:row.financial_status})
     if((data||[]).length<500)break
   }
   // Support historical Shopify imports that predate receipt of an order webhook.

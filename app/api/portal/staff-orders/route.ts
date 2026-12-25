@@ -35,6 +35,12 @@ async function run(req:Request,post:boolean){
    const {data:rows,error}=await orders().select('id,draft_id,draft_name,shop_order,payment_mode,payment_changed').in('campaign_id',stores).eq('status','submitted').order('created_at',{ascending:false}).order('id')
    if(error)throw error
    const list=[]
+   const seen=new Set<string>()
+   if(b.scope==='overview'&&stores.length>=2){
+    const company=await a.db.from('manakoa_company_orders').select('shopify_order_id,payment_mode,payment_changed').eq('organization_id',agency).order('shopify_order_id')
+    if(company.error)throw company.error
+    for(const r of company.data||[])rows.push({...r,id:'company:'+r.shopify_order_id,shop_order:r.shopify_order_id,draft_id:'',draft_name:''})
+   }
    for(let i=0;i<rows.length;i+=50){
     const batch=rows.slice(i,i+50)
     const ids=batch.map(r=>r.shop_order?'gid://shopify/Order/'+r.shop_order:r.draft_id)
@@ -45,10 +51,12 @@ async function run(req:Request,post:boolean){
     for(const [j,row] of batch.entries()){
      const o=row.shop_order?nodes[j]:nodes[j]?.order
      if(!o||o.cancelledAt||['VOIDED','REFUNDED'].includes(o.displayFinancialStatus))continue
+     if(seen.has(o.id))continue
+     seen.add(o.id)
      const due=o.totalOutstandingSet.shopMoney
      const shop=o.displayFinancialStatus
      const status=row.payment_mode==='auto'?(Number(due.amount)>0?'unpaid':shop.toLowerCase()):row.payment_mode
-     list.push({id:row.id,name:o.name,draft:row.draft_name,shop,total:o.currentTotalPriceSet.shopMoney,due,status,mode:row.payment_mode,changed:row.payment_changed})
+     list.push({shopId:String(o.id).split('/').pop(),id:row.id,name:o.name,draft:row.draft_name,shop,total:o.currentTotalPriceSet.shopMoney,due,status,mode:row.payment_mode,changed:row.payment_changed})
     }
    }
    if(post){
@@ -56,13 +64,19 @@ async function run(req:Request,post:boolean){
      const pending=list.filter(x=>x.status==='unpaid')
      const snapshot=pending.map(x=>[x.id,x.changed,x.name,x.due.amount,x.total.amount,x.total.currencyCode])
      if(!pending.length||b.scope!=='overview'||JSON.stringify(snapshot)!==JSON.stringify(b.snapshot))return fail('Balance changed. Refresh and review.',409)
-     const result=await a.db.rpc('manakoa_ack_orders',{items:pending.map(x=>({id:x.id,changed:x.changed,mode:x.mode})),actor_key:editor&&user?user.id:a.actorId})
+     const result=await a.db.rpc('manakoa_ack_balance',{items:pending.map(x=>({id:x.id,changed:x.changed,mode:x.mode,name:x.name,amount:Number(x.due.amount)>0?x.due.amount:x.total.amount,currency:x.total.currencyCode})),actor_key:editor&&user?user.id:a.actorId})
      if(result.error)return fail('Refresh to verify the current balance.',409)
      return NextResponse.json({ok:true})
     }
     const item=list.find(x=>x.id===b.id)
     if(!item||item.changed!==b.changed||item.status!==b.previous)return fail('Order changed. Reload to review.',409)
     if(!editor||!['auto','paid','unpaid'].includes(b.mode))return fail('Invalid payment change.',403)
+    if(item.id.startsWith('company:')){
+     let update=a.db.from('manakoa_company_orders').update({payment_mode:b.mode,payment_actor:user!.id,payment_changed:new Date().toISOString()}).eq('organization_id',agency).eq('shopify_order_id',item.id.slice(8))
+     update=item.changed?update.eq('payment_changed',item.changed):update.is('payment_changed',null)
+     const result=await update.select('shopify_order_id').maybeSingle()
+     return result.data?NextResponse.json({ok:true}):fail('Order changed.',409)
+    }
     let q=orders().update({payment_mode:b.mode,payment_actor:editor&&user?user.id:a.actorId,payment_changed:new Date().toISOString()}).in('campaign_id',stores).eq('id',item.id)
     q=item.changed?q.eq('payment_changed',item.changed):q.is('payment_changed',null)
     const saved=await q.select('id').maybeSingle()
