@@ -4,7 +4,7 @@ import {useState,useEffect} from 'react'
 type Money={amount:string,currencyCode:string}
 type Row={shopId:string;id:string,name:string,draft:string,shop:string,total:Money,due:Money,status:string,mode:string,changed:string|null}
 const money=(v:Money)=>Number(v.amount).toLocaleString('en-US',{style:'currency',currency:v.currencyCode})
-export default function StaffPayments({agency,store,overview=false,company}:{company?:(control:(id:string)=>React.ReactNode)=>React.ReactNode;agency:string,store:string,overview?:boolean}){
+export default function StaffPayments({agency,store,overview=false,company}:{company?:(control:(id:string)=>React.ReactNode,isUnpaid:(id:string,fallback:boolean)=>boolean)=>React.ReactNode;agency:string,store:string,overview?:boolean}){
  const router=useRouter()
  const scope=overview?'overview':'staff'
  const url='/api/portal/staff-orders?'+new URLSearchParams({agency,store,scope,payments:'yes'})
@@ -53,7 +53,7 @@ export default function StaffPayments({agency,store,overview=false,company}:{com
  {company(id=>{
    const row=rows.find(x=>x.shopId===String(id))
    return row&&data?.editor?<div>{dropdown(row)}</div>:null
- })}
+ },(id,fallback)=>data?rows.some(x=>x.shopId===String(id)&&x.status==='unpaid'):fallback)}
  </>
  if(overview)return <>
  <style>{`
