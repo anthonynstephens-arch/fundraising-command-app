@@ -30,7 +30,7 @@ export function useCampaignCart(campaign:Campaign){
   const [ready,setReady]=useState(false)
   useEffect(()=>{
     try{let saved:string|null=null
-      if(location.hash==='#return-to-cart'&&campaign.slug.startsWith('manakoa-')){
+      if(window.location?.hash==='#return-to-cart'&&campaign.slug.startsWith('manakoa-')){
         try{saved=sessionStorage.getItem(key+':checkout');sessionStorage.removeItem(key+':checkout')}catch{}
       }
       if(!saved)saved=localStorage.getItem(key)

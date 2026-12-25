@@ -75,7 +75,7 @@ function ClubCollection({campaign, club='volleyball', designerPromo, style, imag
   ClubProps & {cart?:ReturnType<typeof useCampaignCart>}) {
   const [open,setOpen]=useState(false)
   useEffect(()=>{
-    if(cart&&location.hash==='#return-to-cart'){
+    if(cart&&window.location?.hash==='#return-to-cart'){
       setOpen(true)
       history.replaceState(history.state,'',location.pathname+location.search)
     }
