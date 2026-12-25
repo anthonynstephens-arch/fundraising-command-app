@@ -74,6 +74,12 @@ function ShoppingCollection(props:ClubProps) {
 function ClubCollection({campaign, club='volleyball', designerPromo, style, images={}, cart, productRef}:
   ClubProps & {cart?:ReturnType<typeof useCampaignCart>}) {
   const [open,setOpen]=useState(false)
+  useEffect(()=>{
+    if(cart&&location.hash==='#return-to-cart'){
+      setOpen(true)
+      history.replaceState(history.state,'',location.pathname+location.search)
+    }
+  },[!!cart])
   const [selected,setSelected]=useState<StoreProduct|null>(null)
   useImperativeHandle(productRef,()=>setSelected,[])
   const groups=storeGroups(campaign.products,campaign.storefront_sections?.sections)

@@ -29,7 +29,12 @@ export function useCampaignCart(campaign:Campaign){
   const [items,setItems]=useState<CartItem[]>([])
   const [ready,setReady]=useState(false)
   useEffect(()=>{
-    try{const saved=localStorage.getItem(key);if(saved){const parsed=JSON.parse(saved);if(Array.isArray(parsed))setItems(parsed.filter(item=>item&&item.campaignId===campaign.id&&item.organizationId===campaign.organization_id&&typeof item.variantId==="string"&&Number.isInteger(item.quantity)&&item.quantity>0&&item.quantity<=100&&Number.isFinite(item.price)&&item.price>=0))}}catch{}
+    try{let saved:string|null=null
+      if(location.hash==='#return-to-cart'&&campaign.slug.startsWith('manakoa-')){
+        try{saved=sessionStorage.getItem(key+':checkout');sessionStorage.removeItem(key+':checkout')}catch{}
+      }
+      if(!saved)saved=localStorage.getItem(key)
+      if(saved){const parsed=JSON.parse(saved);if(Array.isArray(parsed))setItems(parsed.filter(item=>item&&item.campaignId===campaign.id&&item.organizationId===campaign.organization_id&&typeof item.variantId==="string"&&Number.isInteger(item.quantity)&&item.quantity>0&&item.quantity<=100&&Number.isFinite(item.price)&&item.price>=0))}}catch{}
     setReady(true)
   },[key])
   useEffect(()=>{if(ready){try{localStorage.setItem(key,JSON.stringify(items))}catch{}}},[items,key,ready])
@@ -86,6 +91,18 @@ export function CartDrawer({campaign,cart,open,onClose}:{campaign:Campaign;cart:
         return
       }
       if(!response.ok||!data.checkoutUrl)throw new Error(data.error||"Checkout could not be started.")
+      if(['manakoa-volleyball','manakoa-flag-football'].includes(campaign.slug)){
+        const key='fundraiser-command-cart:'+campaign.id
+        const snapshot=JSON.stringify(cart.items)
+        try{localStorage.setItem(key,snapshot)}catch{}
+        try{sessionStorage.setItem(key+':checkout',snapshot)}catch{}
+        const dest=new URL(data.checkoutUrl)
+        if(dest.pathname.startsWith('/cart/')&&['detroitdecalandapparel.com','1d974a.myshopify.com','www.detroitdecalandapparel.com'].includes(dest.hostname)){
+          const handoff=new URLSearchParams({'mk-start':campaign.slug,path:dest.pathname+dest.search,host:location.hostname})
+          window.location.assign('https://detroitdecalandapparel.com/cart#'+handoff.toString())
+          return
+        }
+      }
       window.location.assign(data.checkoutUrl)
     }catch(error){setError(error instanceof Error?error.message:"Checkout could not be started.");setCheckingOut(false)}
   }
