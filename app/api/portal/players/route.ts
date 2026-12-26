@@ -19,6 +19,12 @@ export async function POST(req:Request){
   const players=()=>db.from('mk_players')
   const upload=req.headers.get('content-type')?.includes('multipart/form-data')?await req.formData():null
   const b=upload?{action:'upload',id:upload.get('id')}:await req.json()
+  if(b.action==='adjust'){
+   if(!Number.isSafeInteger(b.delta)||!b.delta||Math.abs(b.delta)>2147483647||!Number.isFinite(b.expected)||typeof b.reason!=='string'||!b.reason.trim()||b.reason.length>180)return fail('Enter whole points and a reason.')
+   const {data,error}=await db.rpc('mk_adjust',{k:b.key,p:b.id,s:store,d:b.delta,who:a.actorId,why:b.reason.trim(),expected:b.expected})
+   if(error||!data)return fail('Refresh the balance and check the amount. Deductions cannot exceed available points.',409)
+   return NextResponse.json({ok:true})
+  }
   const list=async()=>{
    const {data,error}=await db.from('campaign_products').select('shopify_product_id,title').eq('campaign_id',store).eq('is_active',true)
    if(error)throw error
