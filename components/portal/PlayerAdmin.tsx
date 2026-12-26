@@ -131,7 +131,7 @@ function Garments({products,form,config,save}:{products:Record<string,string>,fo
 function Adjustment({player,balance,unit,save}:{player:Player,balance:number,unit:string,save:(body:any)=>Promise<void>}){
  const [sign,direction]=useState(1),[value,amount]=useState(''),[reason,explain]=useState('')
  const delta=sign*Number(value)
- const valid=Number.isSafeInteger(delta)&&delta!==0&&Math.abs(delta)<=2147483647&&(sign>0||balance+delta>=0)&&!!reason.trim()
+ const valid=Number(value)>0&&Number.isSafeInteger(delta)&&delta!==0&&Math.abs(delta)<=2147483647&&(sign>0||balance+delta>=0)&&!!reason.trim()
  return <details style={{whiteSpace:'normal'}}>
  <summary style={{cursor:'pointer',fontWeight:600}}>Adjust balance</summary>
  <div style={{display:'grid',gap:9,minWidth:205,padding:'12px 0'}}>
