@@ -35,7 +35,7 @@ export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:
    if(body){
     const r=await api(body)
     if(r.url){preview(r.url);return}
-    pick(null);edit([]);copy('');note('Saved successfully.')
+    pick(null);edit([]);copy('');note(body.action==='adjust'?(body.delta>0?'Balance updated. Parent email queued.':'Balance updated.'):'Saved successfully.')
    }
    const d=await api({action:'load'})
    setThumbs(d.thumbs||{});updateBalances(d.balances);set(d.players);config(d.program);catalog(d.products);events(d.ledger)
@@ -69,6 +69,7 @@ export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:
   finally{wait(false)}
  }
  const matches=(str:string)=>str.toLowerCase().includes(q.trim().toLowerCase())
+ const adjustment=(p:Player)=>p.active&&p.id?<Adjustment key={store+p.id+String(balances[p.id])} player={p} balance={balances[p.id]??0} unit={form.currency} save={run}/>:null
  const points=(p:Player)=>balances[p.id!]??0
  const art=(path:string)=><button onClick={()=>run({action:'download',path})}>View PNG</button>
  const heads=<tr>{labels.map(l=><th key={l}>{l}</th>)}<th/></tr>
@@ -84,7 +85,7 @@ export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:
  <label>For each<select value={form.basis} onChange={e=>config({...form,basis:e.target.value as Program['basis']})}><option value="dollar">Dollar spent</option><option value="purchase">Paid purchase</option></select></label></div>
  <p>A $50 merchandise purchase earns <b>{Math.floor(form.rate*(form.basis==='purchase'?1:50))} {form.currency}</b> when enabled. Whole units only. Excludes tax, shipping and staff orders. Changes apply to new checkouts.</p>
  <button className={s.primary} onClick={()=>run({action:'program',form})}>Save rewards</button></section>
- <RewardCatalog team={team} currency={form.currency} api={api} refresh={()=>run()}/><section><h2>Player balances</h2>{team.map(p=><div key={p.id} className={s.row}><span>#{p.jersey} {p.first_name} {p.last_name}</span><b>{points(p)} {form.currency}</b></div>)}</section></>:<>
+ <RewardCatalog team={team} currency={form.currency} api={api} refresh={()=>run()}/><section><h2>Player balances</h2>{team.map(p=><div key={p.id} className={s.row}><span>#{p.jersey} {p.first_name} {p.last_name}</span><b>{points(p)} {form.currency}</b>{adjustment(p)}</div>)}</section></>:<>
  <section><div className={s.row}><h2>{team.filter(p=>p.active).length} active players</h2><button onClick={()=>edit([{jersey:'',first_name:'',last_name:'',birthday:'',parent_email:''}])}>+ Add player</button>
  <label className={s.file}>Import file<input type="file" accept=".csv,.xls,.xlsx,.numbers" onChange={e=>{const f=e.target.files?.[0];if(f)read(f);e.target.value=''}}/></label></div>
  <p>CSV, Excel or Numbers · Columns B–G in the order below. Age updates from the birthday. Preview before saving.</p>
@@ -97,7 +98,7 @@ export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:
  <div className={s.scroll}><table><thead><tr><th>Back</th>{labels.map(l=><th key={l}>{l}</th>)}<th>{form.currency}</th><th>Back graphic</th><th>Account</th></tr></thead>
  <tbody>{team.filter(p=>matches([p.jersey,p.first_name,p.last_name,p.parent_email].join(' '))).map(p=><tr key={p.id}>
  <td>{p.graphic&&thumbs[p.graphic]?<button type="button" style={{padding:2,background:'#9095a3',borderRadius:6}} aria-label={'Preview back for #'+p.jersey+' '+p.last_name} onClick={()=>run({action:'download',path:p.graphic})}><img src={thumbs[p.graphic]} loading="lazy" alt="Back design" style={{display:'block',width:52,height:52,objectFit:'contain'}}/></button>:p.graphic?'Attached':'—'}</td>
- {fields.map(f=><td key={f}>{f==='age'?age(p.birthday):p[f]}</td>)}<td>{points(p)}</td>
+ {fields.map(f=><td key={f}>{f==='age'?age(p.birthday):p[f]}</td>)}<td>{points(p)}{adjustment(p)}</td>
  <td>{p.graphic&&<>{art(p.graphic)}<button onClick={()=>run({action:'clear',id:p.id})}>Detach</button></>}
  <label className={s.file}>{p.graphic?'Replace':'Attach PNG'}<input type="file" accept="image/png" onChange={e=>{const f=e.target.files?.[0];if(!f)return;const d=new FormData();d.set('file',f);d.set('id',p.id!);run(d);e.target.value=''}}/></label>
  <button type="button" onClick={()=>browse(p.id!)}>Choose existing artwork</button>
@@ -126,4 +127,19 @@ function Garments({products,form,config,save}:{products:Record<string,string>,fo
  <input type="search" placeholder="Find a garment" value={q} onChange={e=>search(e.target.value)}/>
  <div className={s.scroll}>{Object.entries(products).filter(([,title])=>title?.toLowerCase().includes(q.toLowerCase())).map(([id,title])=><label className={s.check} key={id}><input type="checkbox" checked={form.products.includes(id)} onChange={e=>config({...form,products:e.target.checked?[...form.products,id]:form.products.filter(v=>v!==id)})}/>{title}</label>)}</div>
  <button className={s.primary} onClick={save}>Save eligible garments</button></section>
+}
+function Adjustment({player,balance,unit,save}:{player:Player,balance:number,unit:string,save:(body:any)=>Promise<void>}){
+ const [sign,direction]=useState(1),[value,amount]=useState(''),[reason,explain]=useState('')
+ const delta=sign*Number(value)
+ const valid=Number.isSafeInteger(delta)&&delta!==0&&Math.abs(delta)<=2147483647&&(sign>0||balance+delta>=0)&&!!reason.trim()
+ return <details style={{whiteSpace:'normal'}}>
+ <summary style={{cursor:'pointer',fontWeight:600}}>Adjust balance</summary>
+ <div style={{display:'grid',gap:9,minWidth:205,padding:'12px 0'}}>
+ <label>Action<select value={sign} onChange={e=>direction(Number(e.target.value))}><option value={1}>Add</option><option value={-1}>Deduct</option></select></label>
+ <label>{unit}<input type="number" min="1" step="1" value={value} onChange={e=>amount(e.target.value)}/></label>
+ <label>Internal reason<input maxLength={180} value={reason} onChange={e=>explain(e.target.value)}/></label>
+ <strong>{balance} → {balance+delta} {unit}</strong>
+ <small>{sign>0?'Emails the parent on file.':balance+delta<0?'Insufficient balance.':'No email for deductions.'}</small>
+ <button type="button" className={s.primary} disabled={!valid} onClick={()=>save({action:'adjust',id:player.id,key:crypto.randomUUID(),expected:balance,delta,reason})}>Apply to #{player.jersey} {player.first_name}</button>
+ </div></details>
 }
