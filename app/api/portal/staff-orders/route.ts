@@ -21,6 +21,22 @@ async function run(req:Request,post:boolean){
   if(!a.ok)return fail(a.error,a.status)
   if(!['manakoa-volleyball','manakoa-flag-football'].includes(a.campaign.slug)||
     !(await a.db.from('organizations').select('id').eq('id',agency).eq('slug','play-manakoa').eq('is_active',true).maybeSingle()).data)return fail('Manakoa admins only.',403)
+  if(b.companyAccounts==='yes'){
+    const accounts=()=>a.db.from('manakoa_company_order_accounts')
+    if(!post){
+      const {data,error}=await accounts().select('shopify_order_id,account').eq('organization_id',agency)
+      return error?fail('Could not load accounts.',503):NextResponse.json({accounts:data})
+    }
+    const {id,account}=b
+    if(typeof id!=='string'||!id||!['','Flag Football','Volleyball','Admin'].includes(account))return fail('Invalid order or account.')
+    const {loadManakoaCompanyOrders}=await import('@/lib/portal/manakoa-company-orders')
+    const company=await loadManakoaCompanyOrders(a.db,agency)
+    if(!company.some(row=>String(row.shopify_order_id)===id))return fail('Company order unavailable.',404)
+    const {error}=account
+      ?await accounts().upsert({organization_id:agency,shopify_order_id:id,account,updated_by:a.actorId,updated_at:new Date().toISOString()})
+      :await accounts().delete().eq('organization_id',agency).eq('shopify_order_id',id)
+    return error?fail('Could not save account.',503):NextResponse.json({account})
+  }
   const orders=()=>a.db.from('manakoa_staff_orders')
   if(b.payments==='yes'){
    const auth=await createClient()
