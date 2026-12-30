@@ -10,6 +10,7 @@ type Props = {
   values: Record<string, string>
   set: (key: string, value: string) => void
   disabled: boolean
+  hasDesigns?: boolean
 }
 
 type Options = {
@@ -27,7 +28,7 @@ function storeName(raw: string) {
     .split(/[./:?#]/, 1)[0].replace(/[\s_]+/g, '-').replace(/[^a-z0-9-]/g, '').slice(0, 63)
 }
 
-export default function Answers({ data, step, values, set, disabled }: Props) {
+export default function Answers({ data, step, values, set, disabled, hasDesigns }: Props) {
   const prefix = useId()
   const id = (key: string) => prefix + '-' + key
   const value = (key: string) => values[key] ?? ''
@@ -138,6 +139,9 @@ export default function Answers({ data, step, values, set, disabled }: Props) {
           }, 3)}
         </>
       case 'merchandise':
+        if (data.org.slug === 'macac' && hasDesigns) return field('selection', 'Product review notes', {
+          optional: true, hint: 'Your team can see the saved designs and prices above. Add any requests for changes here.'
+        }, 3)
         return field('selection', 'Merchandise and pricing', {
           hint: 'List the products, colors and sizes you want to offer. Include preferred selling prices if known.'
         }, 5)

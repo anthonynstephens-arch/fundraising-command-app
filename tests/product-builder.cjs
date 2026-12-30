@@ -356,6 +356,31 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
     savedInput=null
     console.log('PASS embroidery pricing by product, text and logo locations, mixed printing, proofs and saved proceeds.')
   }
+  {
+    const handles=new Set()
+    for(const id of ['bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','cccccccc-cccc-cccc-cccc-cccccccccccc']){
+      const input={onboarding:true,draftId:id,title:'MACAC design '+(handles.size+1)}
+      assert.equal((await send({...input,action:'quote'})).value.prices.length,2)
+      assert.equal((await send({...input,action:'save'})).status,200)
+      handles.add(savedInput.handle)
+      const draft=JSON.parse(savedInput.metafields[0].value)
+      assert.equal(draft.onboarding,true)
+      assert.equal(draft.draftId,id)
+      assert.equal(savedInput.status,'DRAFT')
+      assert.equal(savedInput.collections,undefined)
+      assert.deepEqual(draft.pricing.map(row=>row.donation),[7.5,8.25])
+      const before=writes
+      assert.equal((await send({...input,action:'save'})).value.existing,true)
+      assert.equal((await send({...input,action:'publish'})).status,403)
+      assert.equal((await send({...input,action:'update-pricing',revision:'stale'})).status,409)
+      existing.status='ACTIVE'
+      assert.equal((await send({...input,action:'save'})).status,409)
+      assert.equal(writes,before)
+      existing=null;savedInput=null
+    }
+    assert.equal(handles.size,2,'Step 6 must keep separate drafts')
+    console.log('PASS MACAC onboarding saves multiple private drafts with shared proceeds and rejects stale changes and publication.')
+  }
   paginate=true;const paginated=await send({action:'quote'});assert.equal(paginated.value.prices.length,3);assert.equal(paginated.value.prices[2].base,19);assert.equal(paginated.value.prices[2].donation,0);paginate=false
   assert.equal((await send({action:'save',collectionId:'88'})).status,400)
   assert.equal((await send({action:'save',retailPrices:{}})).status,400,'Every size needs a selling price')
@@ -381,6 +406,7 @@ async function send(body,origin='https://www.fundraisercommand.com'){return rout
   assert.equal(helpers.builderContribution(record,'campaign',{title:'Black / S',price:'14.99'},true),0,'An approved below-base Shopify price earns no contribution')
   assert.throws(()=>helpers.builderContribution(record,'campaign',{title:'Missing size',price:15},true), /missing its saved size pricing/)
   assert.equal(helpers.builderContribution({campaignId:'campaign',markup:5},'campaign',{title:'Legacy'}),5)
+  assert.equal((await send({action:'save',onboarding:true})).status,409,'Existing portal products stay outside onboarding')
   const previous=savedInput;assert.equal((await send({action:'save'})).value.existing,true);assert.equal(savedInput,previous,'Retries must reuse the original Shopify product')
   const legacy={...record,pricingVersion:2,pricing:record.pricing.map(p=>({...p,base:p.customizerPrice*1.2}))};existing.metafield.value=JSON.stringify(legacy)
   assert.equal((await send({action:'publish'})).status,400,'Old pricing must be upgraded before publication')

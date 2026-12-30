@@ -300,6 +300,9 @@ export async function POST(request:Request){
     const body=await request.json()
     const a=await access(body.organizationId||'',body.campaignId||'')
     if(!a.ok)return NextResponse.json({error:a.error},{status:a.status})
+    const onboarding=body.onboarding===true
+    if(onboarding&&(a.brand.slug!=='macac'||!['quote','save','update-design','update-listing','update-pricing'].includes(body.action)))
+      return NextResponse.json({error:'Use the MACAC onboarding designer to save drafts only.'},{status:403})
     if(body.action==='feature-product'){
       const id=String(body.productId||'')
       if(!/^gid:\/\/shopify\/Product\/\d+$/.test(id)||typeof body.featured!=='boolean')throw Error('Choose a valid garment.')
@@ -359,6 +362,10 @@ export async function POST(request:Request){
     const handle=`${a.brand.slug}-${a.campaign.id}-${id}`
     const existing=await getDraft(handle,a.campaign.id)
     const macac=a.brand.slug==='macac'
+    if(onboarding&&existing&&(existing.status!=='DRAFT'||existing.record.onboarding!==true||
+      existing.record.organizationId!==body.organizationId||existing.record.draftId!==id||
+      (body.action!=='save'&&body.action!=='quote'&&(existing.id!==body.productId||existing.metafield.compareDigest!==body.revision||existing.updatedAt!==body.updatedAt))))
+      return NextResponse.json({error:'This draft changed. Refresh the products in step 6 before editing.'},{status:409})
     const replaceApparel=body.action==='update-design',replacePrint=body.action==='update-print'
     const editListing=body.action==='update-listing'
     const adminEdit=replaceApparel||replacePrint||editListing||body.action==='return-to-draft'
@@ -734,7 +741,7 @@ export async function POST(request:Request){
         title:design.garments?.find((row:any)=>row.productId===g.productId)?.title||g.fit}))
     }
     const previews=body.garments ? checkedGarmentProofs(design,variants) : []
-    const record={previews,campaignId:a.campaign.id,organizationId:body.organizationId,draftId:id,collectionId,destinations,storeDestination:selection,pricingVersion:3,markupShare:0.75,baseMultiplier:MACAC_BASE_MULTIPLIER,locationFee:fee(),pricing,design,createdBy:a.actorId,createdAt:new Date().toISOString()}
+    const record={...(onboarding?{onboarding:true}:{}),previews,campaignId:a.campaign.id,organizationId:body.organizationId,draftId:id,collectionId,destinations,storeDestination:selection,pricingVersion:3,markupShare:0.75,baseMultiplier:MACAC_BASE_MULTIPLIER,locationFee:fee(),pricing,design,createdBy:a.actorId,createdAt:new Date().toISOString()}
     const pricingByVariant=new Map(pricing.map((row:any)=>[row.sourceVariantId,row] as const))
     const sourcing=macac||a.brand.slug==='play-manakoa'?await loadManakoaBlanks(pricing,source.id):null
     const input={title,handle,status:'DRAFT',vendor:sourcing?.vendor??'Detroit Decal & Apparel',tags:[`fc-${a.brand.slug}-builder`,`fc-builder-${a.campaign.id}`],descriptionHtml:`<p>Made to order for ${a.brand.name}.</p>`,

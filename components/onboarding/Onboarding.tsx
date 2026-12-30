@@ -5,10 +5,12 @@ import type {Step,Workspace,Change,Attachment} from '@/lib/onboarding/types'
 import {partnerPath} from '@/lib/onboarding/links'
 import {storeEditorName} from '@/lib/branding/store-editor'
 import {progress,isMacacAgreement,executedMacacAgreement,macacSigningPath} from '@/lib/onboarding/workflow'
+import dynamic from 'next/dynamic'
 import Answers from './Answers'
 import Customize from './Customize'
 import './onboarding.css'
 
+const MerchandiseStudio=dynamic(()=>import('./MerchandiseStudio'),{loading:()=> <p role="status">Loading product designer…</p>})
 const stateNames={open:'To do',review:'In review',changes:'Changes requested',approved:'Approved'}
 const zone='America/Detroit'
 function date(value?:string){
@@ -89,7 +91,7 @@ function StoreDetails({data:d,step:s}:{data:Workspace;step:Step}){
    {design&&d.admin&&c&&<div><a href={'/portal/product-builder'+query(d)} target="_blank" rel="noopener">Open the admin designer ↗</a></div>}
    {!design&&s.kind==='designer'&&<div>Requests for this store require designer setup before activation.</div>}
   </div>}
-  {['merchandise','preview'].includes(s.kind)&&<div className="ob-note">
+  {(s.kind==='preview'||(s.kind==='merchandise'&&d.org.slug!=='macac'))&&<div className="ob-note">
    {c&&<div className="ob-row"><b>{c.name} · {c.status}</b>{(c.status==='active'||c.url==='/stores/macac')&&<a href={c.url} target="_blank" rel="noopener">{c.status==='active'?'View store':'View store sample'} ↗</a>}</div>}
    {s.kind==='preview'&&d.admin&&storeName&&<div>
     <a href={'/portal/storefront'+query(d)} target="_blank" rel="noopener">{storeName==='MACAC'?'Edit storefront':'Edit '+storeName+' storefront'} ↗</a>
@@ -143,6 +145,8 @@ function reviewHold(d:Workspace,s:Step){
 }
 function Task({data:d,step:s,change,busy,dirty}:{dirty:(value:boolean)=>void}&Controls){
  const [values,setValues]=useState(s.answers)
+ const merchandise=d.org.slug==='macac'&&s.kind==='merchandise'
+ const [summary,setSummary]=useState('')
  const [message,setMessage]=useState('')
  const [fileError,setFileError]=useState('')
  const [edited,setEdited]=useState(false)
@@ -157,7 +161,8 @@ function Task({data:d,step:s,change,busy,dirty}:{dirty:(value:boolean)=>void}&Co
  const hold=reviewHold(d,s)
  const stepId=s.id
  const save=async(action:'save'|'submit')=>{
-  if(await change(action,{stepId,answers:values,fileId:pdf?.id})){setEdited(false);dirty(!!message)}
+  const answers=merchandise&&summary&&!values.selection?.trim()?{...values,selection:summary}:values
+  if(await change(action,{stepId,answers,fileId:pdf?.id})){setEdited(false);dirty(!!message)}
  }
  async function discuss(action:'comment'|'changes'){
   if(await change(action,{stepId,body:message})){setMessage('');dirty(edited)}
@@ -172,6 +177,7 @@ function Task({data:d,step:s,change,busy,dirty}:{dirty:(value:boolean)=>void}&Co
   <p className="ob-copy">{s.instructions}</p>
   {macacAgreement?<MacacAgreementPanel data={d} step={s}/>:<>
   {s.state==='changes'&&<div className="ob-note ob-warn">Please address the feedback in the discussion below and resubmit.</div>}
+  {merchandise&&<MerchandiseStudio key={d.plan.campaignId} data={d} editable={canEdit&&!busy} onSummary={setSummary}/>}
   <StoreDetails data={d} step={s}/>
   {(!!s.files.length||canUpload)&&<div className="ob-files">
    {[...s.files].reverse().map(f=><AttachmentRow key={f.id} org={d.org.id} step={s} file={f}/>)}
@@ -185,7 +191,7 @@ function Task({data:d,step:s,change,busy,dirty}:{dirty:(value:boolean)=>void}&Co
    {fileError&&<p role="alert">{fileError}</p>}
   </div>}
   <form className="ob-stack" onSubmit={e=>{e.preventDefault();if(canEdit&&!busy)void save('submit')}}>
-   <Answers data={d} step={s} values={open?values:s.answers} disabled={busy||!canEdit} set={(key,value)=>{
+   <Answers hasDesigns={!!summary} data={d} step={s} values={open?values:s.answers} disabled={busy||!canEdit} set={(key,value)=>{
     setValues(old=>({...old,[key]:value}));setEdited(true);dirty(true)
    }}/>
    {canEdit?<div className="ob-row">

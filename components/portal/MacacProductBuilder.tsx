@@ -24,7 +24,9 @@ function CatalogProductImage({product}:{product:any}){
   return sources[index]?<img src={sources[index]} alt={product.title} loading="lazy" decoding="async" onError={()=>setIndex(current=>current+1)}/>:<div className="mb-image-placeholder">Image unavailable</div>
 }
 
-export default function MacacProductBuilder({organizationId,campaignId,storeName,canSetPricing=false,initialPricing=false,printKind}:{initialPricing?:boolean;printKind?:PrintKind;organizationId:string;campaignId:string;storeName:string;canSetPricing?:boolean}){
+export default function MacacProductBuilder({organizationId,campaignId,storeName,canSetPricing=false,initialPricing=false,printKind,onboarding}:{
+  onboarding?:{product?:any;onClose:()=>void;onSaved:(productId:string)=>void}
+  initialPricing?:boolean;printKind?:PrintKind;organizationId:string;campaignId:string;storeName:string;canSetPricing?:boolean}){
   const [tab,setTab]=useState(canSetPricing&&initialPricing?'customer-pricing':'create')
   const [canRemoveProducts,setCanRemoveProducts]=useState(false)
   const [artworkVersion,setArtworkVersion]=useState(0)
@@ -66,10 +68,29 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
   const [ownerCampaign,setOwnerCampaign]=useState(campaignId)
   const placementEditor=useRef<{popup:Window;nonce:string;product:any;working:boolean}|null>(null)
   const popup=useRef<Window|null>(null),nonce=useRef('')
+  const dialog=useRef<HTMLDialogElement>(null)
+  const [frame,setFrame]=useState('')
+  const embedded=macac&&!!onboarding
   const context=new URLSearchParams({organizationId,campaignId}).toString()
   async function json(url:string,init?:RequestInit){const r=await fetch(url,init);const data=await r.json();if(!r.ok||data.error)throw new Error(data.error||'Request failed.');return data}
   async function refresh(reconnect=false){const data=await json('/api/portal/product-builder?'+context+(reconnect?'&refresh=1':''));setCanRemoveProducts(data.canRemoveProducts===true);setMissingScopes(data.missingScopes||[]);setProducts(data.products);setCollections(data.collections);setCollectionId(c=>c||data.collections[0]?.shopify_collection_id||'');return data.products as any[]}
   useEffect(()=>{void refresh().catch(e=>setMessage(e.message))},[organizationId,campaignId]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>{
+    const modal=dialog.current
+    if(!modal)return
+    modal.showModal()
+    if(onboarding?.product)reviewProduct(onboarding.product)
+    return ()=>modal.close()
+  },[]) // One mounted dialog per draft.
+  function cancelStudio(){
+    if(!window.confirm('Leave Design Studio and discard changes since the last proof?'))return
+    nonce.current='';popup.current=null;editorSource.current=null
+    setFrame('');setWaiting(false);setMessage('The product is unchanged.')
+  }
+  function closeDraft(){
+    if(frame){cancelStudio();return}
+    if((!busy||busy==='catalog')&&canLeave())onboarding?.onClose()
+  }
   function adjustPlacement(product:any){
     try{
       savedViews(product.record)
@@ -140,6 +161,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
         }catch(error){editor.postMessage({type:'fc:graphics-error',nonce:sessionNonce,error:(error as Error).message},STUDIO_ORIGIN)}
         return
       }
+      if(embedded&&e.data?.type==='fc:cancel-design'){cancelStudio();return}
       if(e.data?.type!=='fc:design-export')return
       if(macac){
         const next=e.data.design
@@ -156,7 +178,8 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
         }
         setMessage('Review the proofs and selling prices before saving.')
         setQuoteRequested(true)
-        window.scrollTo({top:0,behavior:'smooth'})
+        if(embedded)setFrame('')
+        else window.scrollTo({top:0,behavior:'smooth'})
       }else{
       setOwnerCampaign(campaignId);setTab('create');setStoreDestination('');setPrices([]);setStartingPriceInput(null);setGarments(e.data.design.garments||[]);setChoosingFit(null);setMarkupShare(0.75);setDesign(e.data.design);setTitle(storeName+' '+(e.data.design.productTitle||'Custom apparel'));setDraftId(crypto.randomUUID());setSaved(false);setWaiting(false);setMessage('Design received. Review the proofs, get your base pricing, and set your selling prices.')
       }
@@ -164,7 +187,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
       editorSource.current=null;popup.current=null;nonce.current=''
     }
     window.addEventListener('message',receive);return()=>window.removeEventListener('message',receive)
-  },[organizationId,campaignId,context,storeName,macac,saved,prices])
+  },[organizationId,campaignId,context,storeName,macac,saved,prices,embedded])
   useEffect(()=>{
     if(!waiting)return
     const timer=window.setInterval(()=>{
@@ -176,11 +199,11 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
     return()=>window.clearInterval(timer)
   },[waiting])
   useEffect(()=>{
-    if(!unsaved)return
+    if(!unsaved&&!frame)return
     const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=''}
     window.addEventListener('beforeunload',warn)
     return()=>window.removeEventListener('beforeunload',warn)
-  },[unsaved])
+  },[unsaved,frame])
   useEffect(()=>{
     if(quoteRequested&&hasDestination&&title.trim()&&!busy){
       setQuoteRequested(false)
@@ -209,7 +232,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
     }catch(e){if((e as Error).name!=='AbortError')setMessage((e as Error).message)}
     finally{if(catalogRequest.current===controller)setBusy('')}
   }
-  useEffect(()=>{if(printKind)return;void search();return()=>catalogRequest.current?.abort()},[organizationId,campaignId,activeQuery,category,subcategory,vendor]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>{if(printKind||onboarding?.product)return;void search();return()=>catalogRequest.current?.abort()},[organizationId,campaignId,activeQuery,category,subcategory,vendor]) // eslint-disable-line react-hooks/exhaustive-deps
   const currentCategory=categories.find(item=>item.id===category)
 
   function launch(product:any,existingDesign?:any){
@@ -218,6 +241,11 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
     nonce.current=crypto.randomUUID()
     const url=new URL('/design',STUDIO_ORIGIN);url.searchParams.set('product',product.id);url.searchParams.set('fundraiserOrigin',window.location.origin);url.searchParams.set('fundraiserNonce',nonce.current);url.searchParams.set('fundraiserStoreName',storeName)
     if(existingDesign)url.searchParams.set('fundraiserEdit','1')
+    if(embedded){
+      url.searchParams.set('macacOnboarding','1')
+      setFrame(url.href);setWaiting(true);setMessage('')
+      return
+    }
     popup.current=window.open(url.href,macac?'macac-designer-'+nonce.current:'macac-product-designer','popup,width=1440,height=1000')
     if(macac){
       setWaiting(!!popup.current)
@@ -263,7 +291,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
     setBusy(type);setMessage('')
     try{
       const data=await json('/api/portal/product-builder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({organizationId,campaignId:ownerCampaign,action:type,draftId:id,title,
-        ...(editingNow?editTarget:{}),...(macac&&(!saved||editingNow)&&description!==(editing?.description||'')?{description}:{}),
+        ...(embedded?{onboarding:true}:{}),...(editingNow||embedded&&saved?editTarget:{}),...(macac&&(!saved||editingNow)&&description!==(editing?.description||'')?{description}:{}),
         retailPrices:type==='quote'&&macac?{}:Object.fromEntries(prices.map(p=>[p.sourceVariantId,p.price])),collectionId,storeDestination:isManakoa?storeDestination||undefined:undefined,design,garments:garments.length?garments.map(({fit,productId,colors})=>({fit,productId,colors})):undefined})})
       if(macac&&type==='quote'){
         const previous=prices.length?prices:quoteSeed.current
@@ -281,6 +309,11 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
       if(type==='quote'){setStartingPriceInput(null);setMarkupShare(0.75);setPrices(data.prices);setMessage('Live retail prices calculated below.');return}
       if(macac){
         recordActivity('request','MACAC product '+type+' '+data.productId)
+        if(embedded&&onboarding){
+          if(!data.productId||!data.ok)throw Error('Shopify could not confirm this draft. Refresh products before trying again.')
+          onboarding.onSaved(data.productId)
+          return
+        }
         setSaved(true);setDesignDirty(false);setPricingDirty(false);setDestinationDirty(false);setStartingPriceInput(null)
         if(data.prices)setPrices(data.prices)
         setEditing(null)
@@ -342,7 +375,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
     setSaved(true)
     if(macac&&p.record.pricingVersion===3){
       setMessage(p.status==='ACTIVE'?'Active Shopify listing. Saved changes apply immediately.':'Draft. Customers cannot order it until published.')
-      window.scrollTo({top:0,behavior:'smooth'})
+      if(!embedded)window.scrollTo({top:0,behavior:'smooth'})
       return
     }
     setMessage(p.record.pricingVersion===3?'Edit selling prices below, then save updated pricing before publishing.':'Pricing recalculated with the new formula. Review your selling prices and save updated pricing before publishing.')
@@ -380,23 +413,9 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
   const saveAction=!saved?'save':macacAdmin?(designDirty?'update-design':'update-listing'):'update-pricing'
   const canSave=validPrices&&title.trim()&&hasDestination&&!missingScopes.includes('write_products')&&
     (!saved||!!editing&&(pricingDirty||detailsDirty||designDirty))
-  const saveLabel=!saved?'Save Shopify draft':editingActive?'Save changes to active product':'Save draft changes'
+  const saveLabel=embedded?'Save product draft':!saved?'Save Shopify draft':editingActive?'Save changes to active product':'Save draft changes'
   const locked=!!busy||waiting
-  return <div className="macac-builder" data-macac={macac||undefined}>
-    {macac?<div className="mb-macac-header"><div><span>MACAC | THE COLLECTION</span>
-      <h1>{printMode==='sticker'?'Sticker Designer':printMode==='magnet'?'Car Magnet Designer':'Apparel Designer'}</h1></div>
-      <a href="/stores/macac" target="_blank" rel="noreferrer">View storefront</a>
-    </div>:<div className="agency-page-head"><div><h1>{printKind==='sticker'?'Sticker Designer':printKind==='magnet'?'Car Magnet Designer':'Apparel Designer'}</h1><p>{printKind?'Choose a logo or upload your own, then preview your product and set a selling price.':<>Use our Design Studio to build your artwork, then save and publish merchandise to the {storeName} store.</>}</p></div></div>}
-    <nav className="mb-workspace-tabs" aria-label="Designer sections">
-      {[['create',macac&&design?(saved?'Edit product':'Review design'):'Create a product'],['artwork','Approved artwork'],['products','Created products'],['featured','Featured items'],...(canSetPricing?[['customer-pricing','Customer pricing']]:[]),...(isManakoa||macacAdmin?[['sections','Store sections']]:[])].map(([id,label])=><button key={id} type="button" aria-current={tab===id?'page':undefined} onClick={()=>{if(id!==tab){setTab(id);if(!waiting)setMessage('')}}}>{label}</button>)}
-    </nav>
-    {!!missingScopes.length&&<div role="alert" className="mb-message"><strong>Shopify connection setup required</strong><p>Detroit Decal & Apparel needs to finish the store permissions for creating and publishing products. You can browse garments, customize designs, and calculate pricing while the connection is completed.</p><button type="button" disabled={!!busy} onClick={()=>void refresh(true).catch(e=>setMessage(e.message))}>Recheck store connection</button></div>}
-    <p ref={feedback} role="status" aria-live="polite" className="mb-message">{message}</p>
-    {waiting&&macac&&<button className="mb-outline" type="button" onClick={()=>popup.current?.focus()}>Return to Design Studio</button>}
-    {(isManakoa||macacAdmin)&&tab==='sections'&&<StoreSectionsEditor key={campaignId} campaignId={campaignId} organizationId={organizationId}/>}
-    {canSetPricing&&tab==='customer-pricing'&&<CustomerDesignerPricing key={campaignId} organizationId={organizationId} campaignId={campaignId}/>}
-    {tab==='featured'&&<FeaturedDesignerProducts organizationId={organizationId} campaignId={campaignId}/>}
-    <div hidden={tab!=='artwork'}><StoreDesignerArtwork autoPublish={storeName==="Play Manakoa"} organizationId={organizationId} campaignId={campaignId} refreshVersion={artworkVersion}/></div>
+  const createWorkspace=(
     <div hidden={tab!=='create'}>
     {printEditing&&<div className="mb-heading"><h2>Edit print product</h2><button className="mb-outline" onClick={()=>setPrintEditing(false)}>Cancel changes</button></div>}
     {printMode&&(!design||printEditing)&&<PrintStudio key={printEditing?draftId:printMode} kind={printMode} storeName={storeName} portal={{
@@ -420,7 +439,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
         window.scrollTo({top:0,behavior:'smooth'})
       }
     }}/>}
-    {macac&&!design&&!printKind&&<ol className="mb-steps"><li aria-current="step">1. Choose a garment</li><li>2. Design & confirm proofs</li><li>3. Price & publish</li></ol>}
+    {macac&&!embedded&&!design&&!printKind&&<ol className="mb-steps"><li aria-current="step">1. Choose a garment</li><li>2. Design & confirm proofs</li><li>3. Price & publish</li></ol>}
     {!macac&&!printKind&&!design?.printSpec&&<ol className="mb-steps"><li>1. Choose a garment</li><li>2. Customize & review</li><li>3. Price & publish</li></ol>}
     {!printKind&&(!design||choosingFit)&&<section className="agency-card mb-panel"><h2>{choosingFit?'Choose a '+choosingFit+' blank':'Start with a blank garment'}</h2>
       {choosingFit&&<button type="button" disabled={!!busy} onClick={()=>setChoosingFit(null)}>Back to product options</button>}
@@ -444,17 +463,17 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
       {cursor&&<button type="button" disabled={!!busy} onClick={()=>void search(true)}>Load more garments</button>}
     </section>}
     {design&&!printEditing&&!choosingFit&&<section className="agency-card mb-panel"><div className="mb-heading"><h2> {macac?(saved?editingActive?'Edit active product':'Edit draft':'Review design & pricing'):'Name and price your '+storeName+' product'}</h2>
-        <div className="mb-edit-actions">
+        {!embedded&&<div className="mb-edit-actions">
           {macac&&<button type="button" className="mb-outline" disabled={locked} onClick={()=>{if(canLeave()){reset();setTab('products')}}}>Back to products</button>}
           <button type="button" onClick={()=>{if(canLeave())reset()}} disabled={locked}>Create another</button>
-        </div></div><p>{design.productTitle} · {design.printSpec?<>{printSize(design.printSpec)} · {printFinish(design.printSpec)&&printFinish(design.printSpec)+' · '}{design.printSpec.cut==='contour'?'Contour cut':'Straight cut'} {(!design.printSpec.finish||design.printSpec.finish==='white')&&' · '+design.printSpec.border} {design.printSpec.removeWhite?' · White background removed':''}</>:<>{design.garmentColor||'Selected garment color'} · {proofs.length} decorated side{proofs.length===1?'':'s'}{hasEmbroidery && ' · Embroidery'}</>}</p>
+        </div>}</div><p>{design.productTitle} · {design.printSpec?<>{printSize(design.printSpec)} · {printFinish(design.printSpec)&&printFinish(design.printSpec)+' · '}{design.printSpec.cut==='contour'?'Contour cut':'Straight cut'} {(!design.printSpec.finish||design.printSpec.finish==='white')&&' · '+design.printSpec.border} {design.printSpec.removeWhite?' · White background removed':''}</>:<>{design.garmentColor||'Selected garment color'} · {proofs.length} decorated side{proofs.length===1?'':'s'}{hasEmbroidery && ' · Embroidery'}</>}</p>
       {macac&&(!saved||macacAdmin&&editing)&&<div className="mb-edit-tools">
         {design.printSpec?<button type="button" disabled={locked||detailsDirty||pricingDirty} onClick={()=>setPrintEditing(true)}>Edit artwork, size & finish</button>:
           <button type="button" disabled={locked} onClick={()=>launch({id:design.shopifyProductId},design)}>Edit design, colors & fits</button>}
         {design.printSpec&&(detailsDirty||pricingDirty)&&<span>Save the listing changes before editing the proof.</span>}
         {!design.printSpec&&<span>Change the artwork, placement, garment options or decoration method in Design Studio.</span>}
       </div>}
-      <div className="mb-review"><div className="mb-proofs" style={design.printSpec?{gridTemplateColumns:"1fr"}:undefined}>{reviewPhotos.map(([label,url])=><figure key={label}><img loading="lazy" src={url} alt={label+' proof'}/><figcaption>{design.printSpec?'Product mockup':label}</figcaption><a href={url} target="_blank" rel="noreferrer">View full-size proof</a></figure>)}</div><div className="mb-fields">
+      <div className="mb-review"><div className="mb-proofs" style={design.printSpec?{gridTemplateColumns:"1fr"}:undefined}>{reviewPhotos.map(([label,url])=><figure key={label}><img loading="lazy" src={url} alt={label+' proof'}/><figcaption>{design.printSpec?'Product mockup':label}</figcaption>{!embedded&&<a href={url} target="_blank" rel="noreferrer">View full-size proof</a>}</figure>)}</div><div className="mb-fields">
         <label>What should this item be called?<input value={title} maxLength={150} disabled={(saved&&!macacAdmin)||locked} onChange={e=>setTitle(e.target.value)}/></label>
         {macacAdmin&&<label>Product description<textarea rows={3} maxLength={4000} value={description} disabled={locked} placeholder="Made to order for MACAC." onChange={e=>setDescription(e.target.value)}/></label>}
         {macac&&collections.length===1?<p className="mb-collection">Store collection <strong>{collections[0].title||'MACAC'}</strong></p>:isManakoa?<><label>Display in
@@ -481,7 +500,7 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
           <button type="button" disabled={!canSave||locked} onClick={()=>void action(saveAction)}>
             {busy===saveAction?'Saving…':saveLabel}
           </button>
-          {saved&&editing&&<>
+          {!embedded&&saved&&editing&&<>
             <button type="button" className={editingActive?'mb-outline':''} disabled={locked||!!missingScopes.length||unsaved||!validPrices} onClick={()=>void action('publish')}>
               {busy==='publish'?'Syncing…':editingActive?'Sync with storefront':'Publish to MACAC'}
             </button>
@@ -495,6 +514,39 @@ export default function MacacProductBuilder({organizationId,campaignId,storeName
       </div></div>
     </section>}
     </div>
+  )
+  if(embedded)return <dialog className="om-dialog" ref={dialog} aria-label="MACAC product designer"
+    onCancel={e=>{e.preventDefault();closeDraft()}}>
+    <div className="om-bar">
+      <strong>MACAC · {frame?'Design Studio':design?'Proofs & pricing':'Choose a garment'}</strong>
+      <button type="button" className="ob-btn" disabled={!!busy&&busy!=='catalog'} onClick={closeDraft}>
+        {frame?'Cancel design':'Back to step 6'}
+      </button>
+    </div>
+    {frame?<iframe key={frame} title="Design your MACAC product" src={frame}
+      ref={el=>{popup.current=el?.contentWindow??null}}/>:
+      <div className="om-scroll macac-builder" data-macac="true">
+        {missingScopes.includes('write_products')&&<p role="alert">Contact Detroit Decal &amp; Apparel to restore draft access.</p>}
+        <p ref={feedback} role="status" className="mb-message">{message}</p>
+        {createWorkspace}
+      </div>}
+  </dialog>
+  return <div className="macac-builder" data-macac={macac||undefined}>
+    {macac?<div className="mb-macac-header"><div><span>MACAC | THE COLLECTION</span>
+      <h1>{printMode==='sticker'?'Sticker Designer':printMode==='magnet'?'Car Magnet Designer':'Apparel Designer'}</h1></div>
+      <a href="/stores/macac" target="_blank" rel="noreferrer">View storefront</a>
+    </div>:<div className="agency-page-head"><div><h1>{printKind==='sticker'?'Sticker Designer':printKind==='magnet'?'Car Magnet Designer':'Apparel Designer'}</h1><p>{printKind?'Choose a logo or upload your own, then preview your product and set a selling price.':<>Use our Design Studio to build your artwork, then save and publish merchandise to the {storeName} store.</>}</p></div></div>}
+    <nav className="mb-workspace-tabs" aria-label="Designer sections">
+      {[['create',macac&&design?(saved?'Edit product':'Review design'):'Create a product'],['artwork','Approved artwork'],['products','Created products'],['featured','Featured items'],...(canSetPricing?[['customer-pricing','Customer pricing']]:[]),...(isManakoa||macacAdmin?[['sections','Store sections']]:[])].map(([id,label])=><button key={id} type="button" aria-current={tab===id?'page':undefined} onClick={()=>{if(id!==tab){setTab(id);if(!waiting)setMessage('')}}}>{label}</button>)}
+    </nav>
+    {!!missingScopes.length&&<div role="alert" className="mb-message"><strong>Shopify connection setup required</strong><p>Detroit Decal & Apparel needs to finish the store permissions for creating and publishing products. You can browse garments, customize designs, and calculate pricing while the connection is completed.</p><button type="button" disabled={!!busy} onClick={()=>void refresh(true).catch(e=>setMessage(e.message))}>Recheck store connection</button></div>}
+    <p ref={feedback} role="status" aria-live="polite" className="mb-message">{message}</p>
+    {waiting&&macac&&<button className="mb-outline" type="button" onClick={()=>popup.current?.focus()}>Return to Design Studio</button>}
+    {(isManakoa||macacAdmin)&&tab==='sections'&&<StoreSectionsEditor key={campaignId} campaignId={campaignId} organizationId={organizationId}/>}
+    {canSetPricing&&tab==='customer-pricing'&&<CustomerDesignerPricing key={campaignId} organizationId={organizationId} campaignId={campaignId}/>}
+    {tab==='featured'&&<FeaturedDesignerProducts organizationId={organizationId} campaignId={campaignId}/>}
+    <div hidden={tab!=='artwork'}><StoreDesignerArtwork autoPublish={storeName==="Play Manakoa"} organizationId={organizationId} campaignId={campaignId} refreshVersion={artworkVersion}/></div>
+    {createWorkspace}
     <div hidden={tab!=='products'}>
       <section className="agency-card mb-panel">
         <div className="mb-heading"><h2>Your created products</h2>
