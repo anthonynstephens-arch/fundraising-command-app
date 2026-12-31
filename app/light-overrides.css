@@ -1850,3 +1850,8 @@ input:focus,select:focus,textarea:focus{
   .fc-mobile-menu nav a[aria-current="page"]{background:#edeaff;color:#5146d7;font-weight:800}
   .fc-mobile-menu :is(a,summary):focus-visible{outline:3px solid #6554db;outline-offset:2px}
 }
+
+.apply-hero .pub-form-grid,.apply-hero .pub-form label,.apply-hero .pub-apply-card{min-width:0}
+.apply-hero .pub-form :is(input,textarea,select){min-width:0;max-width:100%;font-size:16px!important;font-weight:400!important}
+.apply-hero .pub-form :is(input,textarea,select,button):focus-visible{outline:3px solid #2059ac!important;outline-offset:2px}
+@media(max-width:650px){.apply-hero .pub-form-grid{grid-template-columns:minmax(0,1fr)!important}.apply-hero .pub-form button.pub-primary{width:100%!important}}
