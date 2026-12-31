@@ -5,3 +5,18 @@
 .fch-home .fch-hero h1 em,.fch-home .fch-designer h2 em{color:#68c8ff!important}
 .fch-home .fch-hero p,.fch-home .fch-audiences>div>p,.fch-home .fch-cta p,.fch-home .fch-demo-card p{color:#b8c9d9}
 .fch-home .fch-header{color:#fff}
+
+.fch-home :is(a,summary):focus-visible{outline:3px solid #36a7ee;outline-offset:4px}
+.fch-home .fch-nav nav a,.fch-home .fch-nav-actions>a:first-child{display:inline-flex;align-items:center;min-height:44px}
+.fch-home :is(.fch-steps,.fch-features) p{color:#495d72;font-size:15px;line-height:1.6}
+.fch-home .fch-heading>p{color:#526477}
+.fch-home :is(h1,h2,h3){text-wrap:balance}
+.fch-home section[id]{scroll-margin-top:88px}
+@media(max-width:900px){
+.fch-home .fch-mobile-menu summary{padding:11px 15px;min-height:44px;border:1px solid #62809d;border-radius:8px;font-size:15px}
+.fch-home .fch-mobile-menu div{top:calc(100% + 6px);z-index:20;max-height:70dvh;overflow:auto;width:min(280px,88vw);padding:8px;box-shadow:0 14px 36px #0004}
+.fch-home .fch-mobile-menu a{padding:12px 14px;min-height:46px;font-size:15px;color:white}
+.fch-home .fch-mobile-menu a+a{border-top:1px solid #ffffff26}
+.fch-home .fch-mobile-menu a:focus-visible{outline-offset:-3px}
+}
+@media(max-width:560px){.fch-home .fch-hero{padding-top:34px}.fch-home .fch-hero h1{font-size:clamp(34px,10vw,43px);line-height:1.08}.fch-home :is(.fch-steps,.fch-features) article{padding:20px}.fch-home :is(.fch-steps,.fch-features) h3{margin-top:16px}}
