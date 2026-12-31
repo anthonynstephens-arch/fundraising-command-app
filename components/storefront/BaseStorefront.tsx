@@ -303,7 +303,7 @@ function BlankPanel({blank,size}:{blank:ApparelBlank;size:string}){
       {blank.details.map((d,i)=><div key={i} style={{marginBottom:6}}>{d}</div>)}
     </details>
     <details onToggle={e=>{setOpen(e.currentTarget.open);if(!e.currentTarget.open&&!tables?.length)setTables(null)}}>
-      <summary style={{cursor:"pointer",paddingBlock:10,fontWeight:600}}>Size chart</summary>
+      <summary style={{cursor:"pointer",padding:"12px 14px",borderRadius:6,background:"#eee8f8",color:"#291c42",fontWeight:700}}>Size chart</summary>
       {!tables&&blank.chart?<div role="status">Loading measurements…</div>:null}{displayed.length?displayed.map((t,i)=>
         <div key={i} style={{maxWidth:"100%",overflowX:"auto",minWidth:0}} tabIndex={0}>
           <table style={{width:"100%",minWidth:"max-content",borderCollapse:"collapse",fontSize:14}}>
@@ -319,7 +319,7 @@ function BlankPanel({blank,size}:{blank:ApparelBlank;size:string}){
     </details>
   </section>
 }
-function ManakoaInfo({blanks,selected}:{blanks:ApparelBlank[];selected:Record<string,string>}){
+export function ManakoaInfo({blanks,selected}:{blanks:ApparelBlank[];selected:Record<string,string>}){
   const option=(name:string)=>Object.entries(selected).find(([k])=>k.toLowerCase()===name)?.[1]||""
   const norm=(v:string)=>v.toLowerCase().replace(/[’']/g,"")
   const active=blanks.find(b=>norm(b.fit)===norm(option("fit")))||(blanks.length===1?blanks[0]:null)
