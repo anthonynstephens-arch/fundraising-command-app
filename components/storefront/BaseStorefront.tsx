@@ -277,31 +277,23 @@ export function selectedColorImage(product:StoreProduct, selected:Record<string,
 
 type ApparelBlank=NonNullable<StoreProduct["blanks"]>[number]
 type Measurement={kind:string;sizes:string[];rows:{label:string;values:string[]}[]}
-function fitGuide(blank:ApparelBlank):Measurement[]{
-  const label=blank.title+" "+blank.fit
-  if(/beanie|headband|snapback|\bcap\b/i.test(label))return []
-  const [group,measure,values]=/toddler/i.test(label)?["Toddler","Height","2T:33–35|3T:36–38|4T:39–41|5/6T:42–45"]:
-    /youth|kids/i.test(label)?["Youth","Chest","XS:25–26|S:26–28|M:28–30|L:30–32|XL:32–35"]:
-    /women|ladies/i.test(label)?["Women’s","Bust","XS:32–34|S:35–36|M:37–38|L:39–41|XL:42–44|2XL:45–47|3XL:48–51|4XL:52–55"]:
-    ["Adult / unisex","Chest","XS:32–34|S:35–37|M:38–40|L:41–43|XL:44–46|2XL:47–49|3XL:50–53|4XL:54–57|5XL:58–60|6XL:61–63"]
-  const pairs=values.split("|").map(s=>s.split(":"))
-  return [{kind:group,sizes:pairs.map(p=>p[0]),rows:[{label:measure,values:pairs.map(p=>p[1])}]}]
-}
 function BlankPanel({blank,size}:{blank:ApparelBlank;size:string}){
   const [open,setOpen]=useState(false)
   const [tables,setTables]=useState<Measurement[]|null>(null)
   useEffect(()=>{
     if(!open||tables||!blank.chart)return
     const controller=new AbortController()
-    const timer=setTimeout(()=>controller.abort(),11000)
+    const timer=setTimeout(()=>controller.abort(),16000)
     let active=true
-    fetch("https://production.detroitdecalandapparel.com/api/apparel-size?"+blank.chart,
+    fetch("/api/storefront/size-chart?"+blank.chart,
       {signal:controller.signal,credentials:"omit",referrerPolicy:"no-referrer"})
       .then(r=>r.ok?r.json():null).then(data=>{if(active)setTables(data?.tables||[])})
       .catch(()=>{if(active)setTables([])}).finally(()=>clearTimeout(timer))
     return ()=>{active=false;clearTimeout(timer);controller.abort()}
   },[open,tables,blank.chart])
-  const displayed=tables?.length?tables:fitGuide(blank)
+  const displayed=tables||[]
+  const normalize=(s:string)=>s.toUpperCase().replace(/^YOUTH /,"").replace(/^XXL$/,"2XL").replace(/^ONE SIZE$/,"OSFA")
+  const activeSize=normalize(size)
   const fabric=blank.details.flatMap(line=>line.split(/(?<=[.!?])\s+/))
     .filter(line=>/cotton|polyester|\bpoly\b|nylon|acrylic|spandex|elastane|rayon|viscose|wool/i.test(line)&&!(/printing process/i.test(line)))
   return <section style={{borderBlock:"1px solid #d9dee5",paddingBlock:14,marginBlock:16,lineHeight:1.5,overflowWrap:"anywhere"}}>
@@ -313,15 +305,15 @@ function BlankPanel({blank,size}:{blank:ApparelBlank;size:string}){
     <details onToggle={e=>{setOpen(e.currentTarget.open);if(!e.currentTarget.open&&!tables?.length)setTables(null)}}>
       <summary style={{cursor:"pointer",paddingBlock:10,fontWeight:600}}>Size chart</summary>
       {!tables&&blank.chart?<div role="status">Loading measurements…</div>:null}{displayed.length?displayed.map((t,i)=>
-        <div key={i} style={{maxWidth:"100%",overflowX:"auto"}} tabIndex={0}>
-          <table style={{width:"100%",borderCollapse:"collapse",fontSize:14}}>
-            <caption>{!tables?.length?t.kind+" · General fit guide · approximate body":t.kind==="fit"?"Body":t.kind==="garment"?"Garment":"Style"} measurements · inches</caption>
+        <div key={i} style={{maxWidth:"100%",overflowX:"auto",minWidth:0}} tabIndex={0}>
+          <table style={{width:"100%",minWidth:"max-content",borderCollapse:"collapse",fontSize:14}}>
+            <caption>Garment measurements · inches</caption>
             <thead><tr><th scope="col">Size</th>{t.rows.map((r,j)=><th scope="col" style={{padding:8}} key={j}>{r.label}{t.kind==="garment"&&/^(chest|bust)$/i.test(r.label)?" width":""}</th>)}</tr></thead>
-            <tbody>{t.sizes.map((s,j)=><tr key={j} style={{background:s.toUpperCase()===size.toUpperCase()?"#e8e1ff":undefined,borderTop:"1px solid #ddd"}}>
-              <th scope="row">{s}</th>{t.rows.map((r,k)=><td style={{textAlign:"center",padding:8,whiteSpace:"nowrap"}} key={k}>{r.values[j]||"—"}</td>)}
+            <tbody>{t.sizes.map((s,j)=><tr key={j} style={{background:normalize(s)===activeSize?"#e8e1ff":"white",borderTop:"1px solid #ddd"}}>
+              <th scope="row" style={{position:"sticky",left:0,background:"inherit",padding:8}}>{s}</th>{t.rows.map((r,k)=><td style={{textAlign:"center",padding:8,whiteSpace:"nowrap"}} key={k}>{r.values[j]||"—"}</td>)}
             </tr>)}</tbody>
           </table>
-          <p>{!tables?.length?"Fit varies by brand and style. Check the size selector for available sizes.":t.kind==="fit"?"Measure around your body with the tape level.":"Measure widths straight across a similar garment laid flat."}</p>
+          <p>Measure widths straight across a similar item laid flat. {t.rows.length>3?"Scroll sideways for more measurements.":""}</p>
         </div>):!tables&&blank.chart?null:<p>Measurements unavailable. {blank.pdf?"See the supplier sheet below.":"Contact us for sizing help."}</p>}
       {blank.pdf&&<a target="_blank" rel="noopener noreferrer" href={blank.pdf}>Supplier measurements (PDF)</a>}
     </details>
