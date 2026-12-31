@@ -275,6 +275,55 @@ export function selectedColorImage(product:StoreProduct, selected:Record<string,
   )?.image
 }
 
+type ApparelBlank=NonNullable<StoreProduct["blanks"]>[number]
+type Measurement={kind:string;sizes:string[];rows:{label:string;values:string[]}[]}
+function BlankPanel({blank,size}:{blank:ApparelBlank;size:string}){
+  const [open,setOpen]=useState(false)
+  const [tables,setTables]=useState<Measurement[]|null>(null)
+  useEffect(()=>{
+    if(!open||tables||!blank.chart)return
+    const controller=new AbortController()
+    const timer=setTimeout(()=>controller.abort(),11000)
+    let active=true
+    fetch("https://production-command.anthony-n-stephens.chatgpt.site/api/apparel-size?"+blank.chart,
+      {signal:controller.signal,credentials:"omit",referrerPolicy:"no-referrer"})
+      .then(r=>r.ok?r.json():null).then(data=>{if(active)setTables(data?.tables||[])})
+      .catch(()=>{if(active)setTables([])}).finally(()=>clearTimeout(timer))
+    return ()=>{active=false;clearTimeout(timer);controller.abort()}
+  },[open,tables,blank.chart])
+  const fabric=blank.details.flatMap(line=>line.split(/(?<=[.!?])\s+/))
+    .filter(line=>/cotton|polyester|\bpoly\b|nylon|acrylic|spandex|elastane|rayon|viscose|wool/i.test(line)&&!(/printing process/i.test(line)))
+  return <section style={{borderBlock:"1px solid #d9dee5",paddingBlock:14,marginBlock:16,lineHeight:1.5,overflowWrap:"anywhere"}}>
+    <strong>{blank.title}</strong>
+    {fabric.length>0&&<div style={{marginBlock:8}}><b>Fabric</b>{fabric.map((f,i)=><div key={i}>{f}</div>)}</div>}
+    <details><summary style={{cursor:"pointer",paddingBlock:10,fontWeight:600}}>Product details</summary>
+      {blank.details.map((d,i)=><div key={i} style={{marginBottom:6}}>{d}</div>)}
+    </details>
+    <details onToggle={e=>{setOpen(e.currentTarget.open);if(!e.currentTarget.open&&!tables?.length)setTables(null)}}>
+      <summary style={{cursor:"pointer",paddingBlock:10,fontWeight:600}}>Size chart</summary>
+      {!tables&&blank.chart?<div role="status">Loading measurements…</div>:tables?.length?tables.map((t,i)=>
+        <div key={i} style={{maxWidth:"100%",overflowX:"auto"}} tabIndex={0}>
+          <table style={{width:"100%",borderCollapse:"collapse",fontSize:14}}>
+            <caption>{t.kind==="fit"?"Body":t.kind==="garment"?"Garment":"Style"} measurements · inches</caption>
+            <thead><tr><th scope="col">Size</th>{t.rows.map((r,j)=><th scope="col" style={{padding:8}} key={j}>{r.label}{t.kind==="garment"&&/^(chest|bust)$/i.test(r.label)?" width":""}</th>)}</tr></thead>
+            <tbody>{t.sizes.map((s,j)=><tr key={j} style={{background:s.toUpperCase()===size.toUpperCase()?"#e8e1ff":undefined,borderTop:"1px solid #ddd"}}>
+              <th scope="row">{s}</th>{t.rows.map((r,k)=><td style={{textAlign:"center",padding:8,whiteSpace:"nowrap"}} key={k}>{r.values[j]||"—"}</td>)}
+            </tr>)}</tbody>
+          </table>
+          <p>{t.kind==="fit"?"Measure around your body with the tape level.":"Measure widths straight across a similar garment laid flat."}</p>
+        </div>):<p>Measurements unavailable. {blank.pdf?"See the supplier sheet below.":"Contact us for sizing help."}</p>}
+      {blank.pdf&&<a target="_blank" rel="noopener noreferrer" href={blank.pdf}>Supplier measurements (PDF)</a>}
+    </details>
+  </section>
+}
+function ManakoaInfo({blanks,selected}:{blanks:ApparelBlank[];selected:Record<string,string>}){
+  const option=(name:string)=>Object.entries(selected).find(([k])=>k.toLowerCase()===name)?.[1]||""
+  const norm=(v:string)=>v.toLowerCase().replace(/[’']/g,"")
+  const active=blanks.find(b=>norm(b.fit)===norm(option("fit")))||(blanks.length===1?blanks[0]:null)
+  if(active)return <BlankPanel key={active.title+active.chart} blank={active} size={option("size")}/>
+  return <div><strong>Fabric & size charts by fit</strong>{blanks.map(b=><details key={b.fit+b.title}><summary style={{paddingBlock:10,cursor:"pointer"}}>{b.fit||b.title}</summary><BlankPanel blank={b} size={option("size")}/></details>)}</div>
+}
+
 export function StorefrontProductPage({campaign,product,welcomeName}:{campaign:Campaign;product:StoreProduct;welcomeName?:string}){
   const cart=useCampaignCart(campaign)
   const [cartOpen,setCartOpen]=useState(false)
@@ -301,7 +350,7 @@ export function StorefrontProductPage({campaign,product,welcomeName}:{campaign:C
   }
   return <main className={"store-page"+(isDmdOrganization(campaign.organization)?" dmd-theme":" fundraiser-theme")+(campaign.slug===EMMETT_SLUG?" "+styles.winterStore:"")}><StoreHeader campaign={campaign} count={cart.count} onCart={()=>setCartOpen(true)} welcomeName={welcomeName}/><div className="store-product-page"><Link className="store-back" href={`/fundraisers/${campaign.slug}`}>← Back to all products</Link><div className="store-product-layout">
     <section className="store-gallery"><button className="store-main-image" onClick={()=>activeImage&&setZoomed(true)} aria-label="View larger product image"><ProductImage image={activeImage} title={product.title}/></button>{product.images.length>1&&<div className="store-thumbnails" aria-label="Product images">{product.images.map((image,index)=><button key={image.url} className={index===imageIndex?"active":""} onClick={()=>setImageIndex(index)} aria-label={`View image ${index+1}`}><ProductImage image={image} title={product.title}/></button>)}</div>}</section>
-    <section className="store-product-info">{campaign.slug!==EMMETT_SLUG&&<small>SUPPORTING {campaign.organization.name.toUpperCase()}</small>}<h1>{product.title}</h1>{campaign.slug===EMMETT_SLUG&&product.vendor&&<span className={styles.vendor}>{product.vendor}</span>}<div className="store-detail-price">{campaign.slug.startsWith('manakoa-')?<SalePrice product={product} selected={variant}/>:<>{money(variant?.price??product.minPrice)}{!variant&&product.minPrice!==product.maxPrice&&<span> – {money(product.maxPrice)}</span>}</>}</div>{product.description&&<p className="store-description">{product.description}</p>}
+    <section className="store-product-info">{campaign.slug!==EMMETT_SLUG&&<small>SUPPORTING {campaign.organization.name.toUpperCase()}</small>}<h1>{product.title}</h1>{campaign.slug===EMMETT_SLUG&&product.vendor&&<span className={styles.vendor}>{product.vendor}</span>}<div className="store-detail-price">{campaign.slug.startsWith('manakoa-')?<SalePrice product={product} selected={variant}/>:<>{money(variant?.price??product.minPrice)}{!variant&&product.minPrice!==product.maxPrice&&<span> – {money(product.maxPrice)}</span>}</>}</div>{product.blanks?.length?<ManakoaInfo blanks={product.blanks} selected={selected}/>:product.description&&<p className="store-description">{product.description}</p>}
       {product.options.map(option=><fieldset className={message&& !selected[option.name]?"store-option missing":"store-option"} key={option.name}><legend>{option.name}{selected[option.name]&&<b>{selected[option.name]}</b>}</legend><div>{option.values.map(value=><button type="button" key={value} className={selected[option.name]===value?"selected":""} disabled={!valueAvailable(option.name,value)} aria-pressed={selected[option.name]===value} onClick={()=>{setSelected(current=>selectGarmentOption(product,current,option.name,value));setImageIndex(-1);setMessage("")}}>{value}</button>)}</div></fieldset>)}
       <label className="store-detail-quantity">Quantity <select value={quantity} onChange={event=>setQuantity(Number(event.target.value))}>{[1,2,3,4,5,6,7,8,9,10].map(value=><option key={value}>{value}</option>)}</select></label>
       <div className="store-add-area"><button className="store-add" disabled={!product.available||!campaignIsOpen(campaign)} onClick={add}>{!campaignIsOpen(campaign)?"Fundraiser unavailable":product.available?`Add to cart · ${money((variant?.price??product.minPrice)*quantity)}`:"Sold out"}</button></div><div className="store-product-message" ref={messageRef} tabIndex={-1} aria-live="polite">{message}{message.includes("added")&&<span><button onClick={()=>setCartOpen(true)}>View cart</button><Link href={`/fundraisers/${campaign.slug}`}>Continue shopping</Link></span>}</div><div className="store-secure">Secure payment, taxes, and shipping completed through Shopify.</div>
