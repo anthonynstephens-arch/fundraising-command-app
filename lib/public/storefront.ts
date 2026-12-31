@@ -9,7 +9,7 @@ import {shopifyGraphQL, toShopifyGid} from "@/lib/shopify/admin"
 
 export type StoreImage={url:string;altText:string|null;width:number|null;height:number|null;replacesFront?:boolean;views?:StoreImage[]}
 export type StoreVariant={id:string;title:string;price:number;compareAtPrice?:number;available:boolean;selectedOptions:{name:string;value:string}[];image:StoreImage|null}
-export type StoreProduct={vendor?:string|null;id:string;handle:string;title:string;description:string;sizeGuide?:ProductSizeGuide;images:StoreImage[];options:{name:string;values:string[]}[];variants:StoreVariant[];minPrice:number;maxPrice:number;available:boolean}
+export type StoreProduct={blanks?:Blank[];vendor?:string|null;id:string;handle:string;title:string;description:string;sizeGuide?:ProductSizeGuide;images:StoreImage[];options:{name:string;values:string[]}[];variants:StoreVariant[];minPrice:number;maxPrice:number;available:boolean}
 
 type ShopifyProduct={
   id:string;title:string;handle:string;vendor:string;description:string;descriptionHtml:string;status:string
@@ -18,6 +18,56 @@ type ShopifyProduct={
   images:{nodes:StoreImage[]}
   options:{name:string;values:string[]}[]
   variants:{nodes:Array<{id:string;title:string;price:string;compareAtPrice:string|null;inventoryQuantity:number|null;inventoryPolicy:"DENY"|"CONTINUE";selectedOptions:{name:string;value:string}[];image:StoreImage|null}>}
+}
+
+type Blank = {fit:string; title:string; details:string[]; chart:string; pdf:string}
+const legacyTees:Record<string,string[]> = {
+  pc:["10626382430501","10626444329253","10626454585637"],
+  nike:["10626425422117","10626277966117","10626420506917"]
+}
+function blankSources(p:ShopifyProduct):{fit:string;productId:string}[]{
+  const id=numericId(p.id)
+  const key=["10795968004389","10797688193317","10797689864485"].includes(id)?"pc":
+    ["10797679247653","10797683474725"].includes(id)?"nike":""
+  if(key)return legacyTees[key].map((n,i)=>({fit:["Men's","Women's","Youth"][i],productId:"gid://shopify/Product/"+n}))
+  try{
+    const d=JSON.parse(p.builderRecord?.value||"{}").design
+    const list=d?.garments?.length?d.garments:[{fit:"",productId:d?.shopifyProductId}]
+    return list.filter((g:any)=>/^gid:\/\/shopify\/Product\/\d+$/.test(g?.productId))
+  }catch{return []}
+}
+const blankQuery=`query BlankDetails($ids:[ID!]!){nodes(ids:$ids){... on Product{
+ id title descriptionHtml
+ code:metafield(namespace:"custom_data",key:"style_id"){value}
+ name:metafield(namespace:"custom_data",key:"style_name"){value}
+ sheet:metafield(namespace:"custom_data",key:"specification_sheet"){value}
+ deco:metafield(namespace:"custom_data",key:"decoration_specification_sheet"){value}
+}}}`
+const blankCatalog=unstable_cache(async(ids:string[])=>{
+  const {nodes}=await shopifyGraphQL<{nodes:any[]}>(blankQuery,{ids})
+  return nodes.filter(Boolean).map(p=>{
+    const code=p.code?.value||"", san=p.deco?.value?.match(/sanmar\.com\/p\/(\d+)/)?.[1]
+    const style=san?code:p.name?.value
+    const chart=style && (san||/^\d+$/.test(code))?new URLSearchParams({src:san?"san":"ss",id:san||code,style}).toString():""
+    const pdf=/^https:\/\/docs\.companycasuals\.com\/productspecifications\//.test(p.sheet?.value)?p.sheet.value:""
+    const details:string[]=p.descriptionHtml.replace(/<(?:br\b[^>]*|\/p|\/li|\/div)>/gi,"\n").replace(/<[^>]*>/g," ")
+      .replace(/&nbsp;/gi," ").replace(/&amp;/g,"&").replace(/&#39;|&rsquo;/g,"’").replace(/&quot;/g,'"').replace(/&reg;/g,"®")
+      .split("\n").map((v:string)=>v.replace(/\s+/g," ").trim()).filter(Boolean)
+    return {id:p.id,title:p.title,details,chart,pdf}
+  })
+},["manakoa-blank-details-v1"],{revalidate:3600})
+async function garmentInfo(nodes:(ShopifyProduct|null)[]){
+  const sources=new Map(nodes.filter((p):p is ShopifyProduct=>!!p).map(p=>[p.id,blankSources(p)] as const))
+  const ids=Array.from(new Set(Array.from(sources.values()).flat().map(g=>g.productId))).sort()
+  const result=new Map<string,Blank[]>()
+  for(let i=0;i<ids.length;i+=50){
+    const blanks=await blankCatalog(ids.slice(i,i+50)).catch(()=>[])
+    sources.forEach((items,id)=>items.forEach(g=>{
+      const blank=blanks.find(b=>b.id===g.productId)
+      if(blank)result.set(id,[...(result.get(id)||[]),{...blank,fit:g.fit||""}])
+    }))
+  }
+  return result
 }
 
 const productQuery=`query CampaignStoreProducts($ids: [ID!]!) {
@@ -73,6 +123,7 @@ export const getCampaignStorefront = cache(async (slug:string)=>{
   try{
     const ids=campaign.products.map((product:any)=>toShopifyGid("Product",product.productId)).filter(Boolean) as string[]
     const data=await getStoreProducts(campaign.organization_id)(ids)
+    const info=slug.startsWith("manakoa-")?await garmentInfo(data.nodes):undefined
     const assignedVariants=new Set(campaign.products.flatMap((product:any)=>product.variants.map((variant:any)=>String(variant.shopifyVariantId))))
     const products=(data.nodes||[]).filter((node):node is ShopifyProduct=>!!node&&node.status==="ACTIVE").map(product=>{
       const assigned=product.variants.nodes.filter(variant=>assignedVariants.has(numericId(variant.id)))
@@ -118,7 +169,7 @@ export const getCampaignStorefront = cache(async (slug:string)=>{
       const images=cover?.views || (cover?[cover,...gallery.slice(1)]:gallery)
       const prices=variants.map(variant=>variant.price)
       const sizeGuide=getProductSizeGuide(product.descriptionHtml || "")
-      return {id:numericId(product.id),handle:product.handle,title:product.title,vendor:product.vendor,description:productDescriptionWithoutSizeGuide(product.description,sizeGuide),sizeGuide,images,
+      return {blanks:info?.get(product.id),id:numericId(product.id),handle:product.handle,title:product.title,vendor:product.vendor,description:productDescriptionWithoutSizeGuide(product.description,sizeGuide),sizeGuide,images,
         options:product.options.filter(option=>!(option.name==="Title"&&option.values.length===1&&option.values[0]==="Default Title")).map(option=>/^size$/i.test(option.name)?{...option,values:[...option.values].sort((a,b)=>apparelSizeRank(a)-apparelSizeRank(b))}:option),
         variants,minPrice:prices.length?Math.min(...prices):0,maxPrice:prices.length?Math.max(...prices):0,available:variants.some(variant=>variant.available)}
     }).filter(product=>product.variants.length)
