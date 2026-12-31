@@ -297,13 +297,14 @@ function BlankPanel({blank,size}:{blank:ApparelBlank;size:string}){
   const fabric=blank.details.flatMap(line=>line.split(/(?<=[.!?])\s+/))
     .filter(line=>/cotton|polyester|\bpoly\b|nylon|acrylic|spandex|elastane|rayon|viscose|wool/i.test(line)&&!(/printing process/i.test(line)))
   return <section style={{borderBlock:"1px solid #d9dee5",paddingBlock:14,marginBlock:16,lineHeight:1.5,overflowWrap:"anywhere"}}>
-    <strong>{blank.title}</strong>
-    {fabric.length>0&&<div style={{marginBlock:8}}><b>Fabric</b>{fabric.map((f,i)=><div key={i}>{f}</div>)}</div>}
+    {fabric.length>0&&<details><summary style={{cursor:"pointer",paddingBlock:10,fontWeight:600}}>Fabric</summary>{fabric.map((f,i)=><div key={i} style={{marginBottom:6}}>{f}</div>)}</details>}
     <details><summary style={{cursor:"pointer",paddingBlock:10,fontWeight:600}}>Product details</summary>
+      <strong>{blank.title}</strong>
       {blank.details.map((d,i)=><div key={i} style={{marginBottom:6}}>{d}</div>)}
     </details>
     <details onToggle={e=>{setOpen(e.currentTarget.open);if(!e.currentTarget.open&&!tables?.length)setTables(null)}}>
       <summary style={{cursor:"pointer",padding:"12px 14px",borderRadius:6,background:"#eee8f8",color:"#291c42",fontWeight:700}}>Size chart</summary>
+      <strong>{blank.title}</strong>
       {!tables&&blank.chart?<div role="status">Loading measurements…</div>:null}{displayed.length?displayed.map((t,i)=>
         <div key={i} style={{maxWidth:"100%",overflowX:"auto",minWidth:0}} tabIndex={0}>
           <table style={{width:"100%",minWidth:"max-content",borderCollapse:"collapse",fontSize:14}}>
