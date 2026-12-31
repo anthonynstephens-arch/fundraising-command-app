@@ -5,7 +5,7 @@ import {age,defaults,valid,rows,type Player,type Program} from '@/lib/manakoa/pl
 import s from './Players.module.css'
 const fields=['jersey','first_name','last_name','birthday','age','parent_email'] as const
 const labels=['Jersey #','First name','Last name','Birthday','Age','Parent email']
-type Event={player:string,reference:string,points:number,backs:Record<string,number>,graphic:string}
+type Event={placed_at:string,player:string,reference:string,points:number,backs:Record<string,number>,graphic:string}
 export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:string,label:string,rewards:boolean}){
  const [picker,pick]=useState<{store:string,target:string,images:{name:string,collection_name:string|null,id:string,url:string}[]}|null>(null)
  const [filter,findArt]=useState('')
@@ -19,6 +19,7 @@ export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:
   finally{wait(false)}
  }
  const [thumbs,setThumbs]=useState<Record<string,string>>({})
+ const [pending,setPending]=useState<Pick<Event,'reference'|'points'|'placed_at'>[]>([])
  const [balances,updateBalances]=useState<Record<string,number>>({})
  const [team,set]=useState<Player[]>([]),[form,config]=useState<Program>(defaults),[ledger,events]=useState<Event[]>([]),[products,catalog]=useState<Record<string,string>>({})
  const [busy,wait]=useState(true),[msg,note]=useState(''),[error,warn]=useState(''),[draft,edit]=useState<Player[]>([]),[q,search]=useState(''),[paste,copy]=useState(''),[url,preview]=useState('')
@@ -38,7 +39,7 @@ export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:
     pick(null);edit([]);copy('');note(body.action==='adjust'?(body.delta>0?'Balance updated. Parent email queued.':'Balance updated.'):'Saved successfully.')
    }
    const d=await api({action:'load'})
-   setThumbs(d.thumbs||{});updateBalances(d.balances);set(d.players);config(d.program);catalog(d.products);events(d.ledger)
+   setThumbs(d.thumbs||{});updateBalances(d.balances);set(d.players);config(d.program);catalog(d.products);events(d.ledger);setPending(d.pending||[])
   }catch(e){warn(e instanceof Error?e.message:'Please try again.')}
   finally{wait(false)}
  }
@@ -85,7 +86,14 @@ export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:
  <label>For each<select value={form.basis} onChange={e=>config({...form,basis:e.target.value as Program['basis']})}><option value="dollar">Dollar spent</option><option value="purchase">Paid purchase</option></select></label></div>
  <p>A $50 merchandise purchase earns <b>{Math.floor(form.rate*(form.basis==='purchase'?1:50))} {form.currency}</b> when enabled. Whole units only. Excludes tax, shipping and staff orders. Changes apply to new checkouts.</p>
  <button className={s.primary} onClick={()=>run({action:'program',form})}>Save rewards</button></section>
- <RewardCatalog team={team} currency={form.currency} api={api} refresh={()=>run()}/><section><h2>Player balances</h2>{team.map(p=><div key={p.id} className={s.row}><span>#{p.jersey} {p.first_name} {p.last_name}</span><b>{points(p)} {form.currency}</b>{adjustment(p)}</div>)}</section></>:<>
+ <RewardCatalog team={team} currency={form.currency} api={api} refresh={()=>run()}/><section><h2>Purchase ledger</h2>
+ <p>{ledger.filter(l=>l.points>0).length} credited · {pending.length} awaiting assignment · {pending.reduce((sum,l)=>sum+Number(l.points),0)} pending {form.currency}</p>
+ <div className={s.scrollLedger}><table className={s.ledger}><thead><tr><th>Order</th><th>Purchased (ET)</th><th>Player</th><th>Status</th><th>{form.currency}</th></tr></thead>
+ <tbody>{[...pending.map(l=>({...l,player:''})),...ledger].map(l=>{
+ const p=team.find(p=>p.id===l.player)
+ return <tr key={l.reference} className={!l.player?s.pending:undefined}><td>{l.reference}</td><td>{new Date(l.placed_at).toLocaleDateString('en-US',{timeZone:'America/Detroit'})}</td><td>{p?'#'+p.jersey+' '+p.first_name+' '+p.last_name:'—'}</td><td>{!l.player?'Pending match':l.points>0?'Credited':'No credit'}</td><td>{Number(l.points).toLocaleString()}</td></tr>
+ })}</tbody></table></div></section>
+ <section><h2>Player balances</h2>{team.map(p=><div key={p.id} className={s.balanceLine}><span>#{p.jersey} {p.first_name} {p.last_name}</span><b>{points(p)} {form.currency}</b>{adjustment(p)}</div>)}</section></>:<>
  <section><div className={s.row}><h2>{team.filter(p=>p.active).length} active players</h2><button onClick={()=>edit([{jersey:'',first_name:'',last_name:'',birthday:'',parent_email:''}])}>+ Add player</button>
  <label className={s.file}>Import file<input type="file" accept=".csv,.xls,.xlsx,.numbers" onChange={e=>{const f=e.target.files?.[0];if(f)read(f);e.target.value=''}}/></label></div>
  <p>CSV, Excel or Numbers · Columns B–G in the order below. Age updates from the birthday. Preview before saving.</p>

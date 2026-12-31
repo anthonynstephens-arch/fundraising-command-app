@@ -68,3 +68,15 @@
 .bar [role=alert]{padding-top:12px;color:#9c2424}
 @media(max-width:1000px){.bar.bar{width:92%}.bar>.row{padding:15px;gap:8px}.bar .identity{gap:12px}.bar .identity:not(:nth-last-child(2)){width:100%}.bar>.row button{padding:9px 12px}}
 @media(max-width:640px){.bar>.row button:only-of-type{width:100%}.bar .jersey{flex-basis:46px}.bar>.row button{flex:auto;font-size:13px}.bar>form,.bar>div:not(.row){padding:14px}.bar .identity small{letter-spacing:.09em}.bar .identity div>span{font-size:12px}.bar form button{flex:auto}}
+
+.scrollLedger{overflow-x:auto;max-width:100%;margin-top:16px}
+.wrap .ledger{width:100%;min-width:610px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.wrap .ledger :is(th,td){text-align:left;padding:12px 10px;border-bottom:1px solid #dde6ec;vertical-align:middle;white-space:nowrap}
+.wrap .ledger th{background:#edf4f7;font-weight:700}
+.wrap .ledger :is(th,td):last-child{text-align:right;font-weight:700}
+.wrap .ledger .pending td{background:#fff6dc;color:#714606}
+.balanceLine{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,20%) minmax(145px,30%);align-items:start;gap:14px;border-bottom:1px solid #dde6ec;padding:14px 0}
+.balanceLine b{text-align:right;font-variant-numeric:tabular-nums}
+.balanceLine details{min-width:0;text-align:right}
+.balanceLine details[open]{grid-column:1/-1;text-align:left}
+@media(max-width:680px){.balanceLine{grid-template-columns:1fr auto;gap:6px}.balanceLine details{grid-column:1/-1;text-align:left}}

@@ -126,6 +126,21 @@ export default async function PortalOverview({searchParams}:{searchParams:Promis
       {label:'Items sold',value:String(s.units),detail:'View products in this collection',href:'/portal/products',tone:'purple',icon:'◈'},
       {label:'Average order value',value:money2(s.avg),detail:'View sales reporting',href:'/portal/reports',tone:'blue',icon:'▥'},
     ]
+    if(canReviewAccess&&!d.collectionOnly&&d.campaign&&d.canEditCampaign){
+      const store=d.campaign.id
+      const [club,wallet,earned,pending]=await Promise.all([
+        d.db.from('mk_clubs').select('enabled,currency').eq('store',store).maybeSingle(),
+        d.db.from('mk_wallet').select('balance').eq('store',store),
+        d.db.from('mk_earnings').select('id',{count:'exact',head:true}).eq('store',store).gt('points',0),
+        d.db.from('mk_pending').select('points').eq('store',store)
+      ])
+      const unavailable=!club.data||wallet.error||earned.error||pending.error
+      const total=(wallet.data||[]).reduce((n:number,w:any)=>n+Number(w.balance),0)
+      const waiting=(pending.data||[]).reduce((n:number,w:any)=>n+Number(w.points),0)
+      cards.splice(1,0,{label:'Rewards'+(club.data?.enabled?' · Active':club.data?' · Paused':''),value:unavailable?'—':total.toLocaleString()+' '+club.data?.currency,
+        detail:unavailable?'Open rewards to check balances':earned.count+' credited orders · '+pending.data?.length+' pending ('+waiting+' pts)',
+        href:'/portal/rewards',tone:'purple',icon:'☆'})
+    }
     return <PortalShell greetingName={firstName} departmentCheckedAt={d.departmentCheckedAt} org={d.org} campaign={d.campaign} campaigns={d.campaigns} userEmail={d.user.email||''} organizationId={d.organizationId} platform={d.platform} lastSynced={d.lastWebhook?.created_at||null} pinAccess={!!d.pinSession} collectionOnly={!!d.collectionOnly} canEditCampaign={d.canEditCampaign} canReviewAccess={canReviewAccess}>
       {onboarding}
       {canReviewAccess&&!d.collectionOnly&&d.campaign&&d.canEditCampaign&&<StaffPayments key={d.campaign.id} agency={d.organizationId} store={d.campaign.id} overview/>}

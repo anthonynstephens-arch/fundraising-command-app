@@ -52,7 +52,8 @@ export async function POST(req:Request){
    const [roster,program,products,ledger]=await Promise.all([players().select('*').eq('store',store).order('last_name'),plan(store),list(),db.from('mk_earnings').select('*').eq('store',store).order('placed_at',{ascending:false})])
    if(roster.error||ledger.error)throw Error()
    const wallet=await db.from('mk_wallet').select('id,balance').eq('store',store)
-   if(wallet.error)throw wallet.error
+   const pending=await db.from('mk_pending').select('reference,points,placed_at').eq('store',store).order('placed_at',{ascending:false})
+   if(pending.error||wallet.error)throw wallet.error
    const paths=roster.data.map(p=>p.graphic).filter((path):path is string=>!!path&&path.startsWith(store+'/'))
    const thumbs:Record<string,string>={}
    if(paths.length){
@@ -60,7 +61,7 @@ export async function POST(req:Request){
     for(const item of signed.data||[])if(item.path&&item.signedUrl)thumbs[item.path]=item.signedUrl
    }
    for(const p of roster.data)if(library(p.graphic))thumbs[p.graphic]=p.graphic
-   return NextResponse.json({thumbs,balances:Object.fromEntries(wallet.data.map(r=>[r.id,Number(r.balance)])),players:roster.data,program,products,ledger:ledger.data},{headers:{'Cache-Control':'private,no-store'}})
+   return NextResponse.json({thumbs,balances:Object.fromEntries(wallet.data.map(r=>[r.id,Number(r.balance)])),players:roster.data,program,products,pending:pending.data,ledger:ledger.data},{headers:{'Cache-Control':'private,no-store'}})
   }
   if(b.action==='program'||b.action==='garments'){
    const current=await plan(store)
