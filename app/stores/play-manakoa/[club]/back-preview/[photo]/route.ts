@@ -52,7 +52,7 @@ const sourceFor=unstable_cache(async(id:string,productId:string,org:string)=>{
   blankTitle=blank.product.title
  }
  if(!blankId)return null
- const photo=exactBackPhoto(await mediaFor(toShopifyGid('Product',blankId)),blank?color:legacyBackColor(blankId,color),frontUrl)
+ const photo=exactBackPhoto(await mediaFor(toShopifyGid('Product',blankId)!),blank?color:legacyBackColor(blankId,color),frontUrl)
  return photo?{url:photo.url,flat:photo.flat,hood:/hood/i.test(blankTitle)}:null
 },['manakoa-player-back-source-v1'],{revalidate:60})
 
