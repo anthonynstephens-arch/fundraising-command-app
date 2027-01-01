@@ -36,6 +36,35 @@ function inspectLink(event:MouseEvent<HTMLDivElement>) {
   if(href?.startsWith('#'))link.ownerDocument.getElementById(href.slice(1))?.scrollIntoView({block:'start'})
 }
 
+function ValuesStrip({text}:{text:string}) {
+  const words=Array.from(new Set(text.split('◆').map(word=>word.trim()).filter(Boolean)))
+  return <div className="mk-ticker mk-values" aria-hidden="true">
+    <style>{`
+      .mk-ticker.mk-values {padding-inline:0}
+      .mk-values-track {display:flex;width:max-content}
+      .mk-values-track span {display:flex;align-items:center}
+      .mk-values-track b {margin:0 30px}
+      @media(prefers-reduced-motion:no-preference){
+        .mk-values-track {animation:mk-values-scroll 22s linear infinite}
+        .mk-values:hover .mk-values-track {animation-play-state:paused}
+        @keyframes mk-values-scroll {to{transform:translateX(-12.5%)}}
+      }
+      @media(prefers-reduced-motion:reduce){
+        .mk-values-track {width:100%;justify-content:center}
+        .mk-values-track span:not(:first-child),.mk-values-track b:last-child {display:none}
+        .mk-values-track span {font-size:clamp(8px,2.3vw,13px);letter-spacing:.06em}
+        .mk-values-track b {margin:0 1vw}
+      }
+    `}</style>
+    <div className="mk-values-track">
+      {/* Eight identical groups. Move exactly one group per loop. */}
+      {Array.from({length:8},(_,i)=><span key={i}>{words.map(word=>
+        <Fragment key={word}>{word}<b>◆</b></Fragment>
+      )}</span>)}
+    </div>
+  </div>
+}
+
 function ClubLinks({style:s,images,clubs,preview}:Pick<Props,'style'|'images'|'clubs'|'preview'>) {
   return <nav id="clubs" data-block="collection" className="mk-shops" aria-label="Shop by club">
     <style>{`
@@ -172,7 +201,7 @@ export function ManakoaStorefront({page,campaign,clubs,style:s,images,showDesign
         </picture>
         {s.heroCredit&&<div className="mk-vertical">{s.heroCredit}</div>}
       </section>
-      {s.ticker&&<div className="mk-ticker" data-custom={s.ticker!==original.ticker} aria-hidden={s.ticker===original.ticker}>{s.ticker.split('◆').map((word,i)=>
+      {home&&s.ticker&&s.ticker===original.ticker?<ValuesStrip text={s.ticker}/>:s.ticker&&<div className="mk-ticker" data-custom={s.ticker!==original.ticker} aria-hidden={s.ticker===original.ticker}>{s.ticker.split('◆').map((word,i)=>
         <Fragment key={i}>{i>0&&<b>◆</b>}{word.trim()}</Fragment>)}</div>}
     </div>
 
@@ -236,10 +265,9 @@ export function ManakoaStorefront({page,campaign,clubs,style:s,images,showDesign
           <Image src={logo||brand+'logo.png'} width={220} height={79} alt={s.logoAlt} priority={!preview} unoptimized={!!logo}/>
         </a>
         <nav aria-label="Store navigation">
-          <a href={url(clubLink)}>{s.navCollection}</a>
+          {!home&&<a href={url(clubLink)}>{s.navCollection}</a>}
           {s.navStory&&<a href={url('https://playmanakoa.org')}>{s.navStory} ↗</a>}
         </nav>
-        {home&&s.wordmark&&<a className="mk-nav-button" href={url(clubLink)}>{s.wordmark} <span aria-hidden="true">↗</span></a>}
       </header>
     </div>
     <main>{!home&&!preview&&campaign?<PlayerBar key={campaign.id} store={campaign.id}>{blocks.map(id=><Fragment key={id}>{renderBlock(id)}</Fragment>)}</PlayerBar>:blocks.map(id=><Fragment key={id}>{renderBlock(id)}</Fragment>)}</main>
