@@ -1,3 +1,4 @@
+import {notifyHelp} from "@/lib/manakoa/help-push";
 import { createHash } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { canReadActivity } from "@/lib/activity/owner";
@@ -70,6 +71,7 @@ async function handle(req: Request) {
   });
   if (error) return fail(503);
   if (!staff) {
+    const push = notifyHelp(thread,source).catch(()=>false);
     try {
       const sender = emailSender();
       const info = await emailTransport().sendMail({
@@ -83,9 +85,10 @@ async function handle(req: Request) {
           thread,
       });
       if (!info.accepted.length) throw Error();
+      await push;
     } catch {
       console.error("Manakoa alert failed", thread.slice(0, 6));
-      return Response.json({ alertFailed: true });
+      return Response.json({ alertFailed: !(await push) });
     }
   }
   return Response.json({ ok: true });

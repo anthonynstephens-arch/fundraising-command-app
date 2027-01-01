@@ -1,3 +1,4 @@
+import HelpPush from "@/components/HelpPush";
 import { notFound } from "next/navigation";
 import { canReadActivity } from "@/lib/activity/owner";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -10,10 +11,12 @@ export default async function Inbox() {
     .order("id", { ascending: false })
     .limit(500);
   if (error) throw Error("Unable to load conversations");
+  const {data:config}=await createAdminClient().from("portal_push_config").select("public_key").eq("id",true).single();
   const seen = new Set<string>();
   return (
     <section>
       <h1>Manakoa help</h1>
+      {config?.public_key&&<HelpPush publicKey={config.public_key}/>}
       <p>Recent conversations · Refresh to see new requests</p>
       {data.map((m) => {
         if (seen.has(m.thread)) return null;
