@@ -38,7 +38,7 @@ export async function notifyHelp(
             body: thread
               ? source + " · Tap to reply."
               : "This device is ready for chat alerts.",
-            href: "/dashboard/manakoa-help" + (thread ? "#" + thread : ""),
+            href: "/manakoa-help" + (thread ? "#" + thread : ""),
           }),
           {
             vapidDetails: {

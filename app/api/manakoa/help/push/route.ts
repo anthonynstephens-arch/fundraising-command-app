@@ -7,7 +7,7 @@ export async function POST(req: Request) {
   if (!(await canReadActivity())) return new Response(null, { status: 403 });
   if (!req.headers.get("content-type")?.startsWith("application/json"))
     return new Response(null, { status: 415 });
-  const { endpoint, keys, disable } = await req.json();
+  const { endpoint, keys, disable, check } = await req.json();
   const subscription = {
     endpoint,
     keys: { auth: keys?.auth, p256dh: keys?.p256dh },
@@ -15,6 +15,13 @@ export async function POST(req: Request) {
   if (!validPushSubscription(subscription))
     return new Response(null, { status: 400 });
   const table = createAdminClient().from("manakoa_owner_push");
+  if (check) {
+    const { data, error } = await table
+      .select("last_status")
+      .eq("endpoint", endpoint)
+      .maybeSingle();
+    return Response.json({ registered: !!data }, { status: error ? 503 : 200 });
+  }
   const { error } = await (disable
     ? table.delete().eq("endpoint", endpoint)
     : table.upsert({ endpoint, subscription }));

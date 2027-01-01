@@ -1,44 +1,12 @@
-import HelpPush from "@/components/HelpPush";
 import { notFound } from "next/navigation";
 import { canReadActivity } from "@/lib/activity/owner";
-import { createAdminClient } from "@/lib/supabase/admin";
-import Help from "@/components/ManakoaHelp";
-export default async function Inbox() {
+import Inbox from "@/components/HelpInbox";
+export const metadata = {
+  title: "Manakoa Help",
+  manifest: "/manakoa-help.webmanifest",
+  appleWebApp: { capable: true, title: "Manakoa Help" },
+};
+export default async function Page() {
   if (!(await canReadActivity())) notFound();
-  const { data, error } = await createAdminClient()
-    .from("manakoa_help")
-    .select("thread,source,body,staff,created_at")
-    .order("id", { ascending: false })
-    .limit(500);
-  if (error) throw Error("Unable to load conversations");
-  const {data:config}=await createAdminClient().from("portal_push_config").select("public_key").eq("id",true).single();
-  const seen = new Set<string>();
-  return (
-    <section>
-      <h1>Manakoa help</h1>
-      {config?.public_key&&<HelpPush publicKey={config.public_key}/>}
-      <p>Recent conversations · Refresh to see new requests</p>
-      {data.map((m) => {
-        if (seen.has(m.thread)) return null;
-        seen.add(m.thread);
-        return (
-          <p key={m.thread}>
-            <a href={"#" + m.thread}>
-              <strong>
-                {m.source} · {m.thread.slice(0, 6)}
-              </strong>{" "}
-              ·{" "}
-              {new Date(m.created_at).toLocaleString("en-US", {
-                timeZone: "America/Detroit",
-              })}{" "}
-              ET
-              <br />
-              {m.staff ? "You" : "Customer"} — {m.body.slice(0, 100)}
-            </a>
-          </p>
-        );
-      })}
-      <Help owner />
-    </section>
-  );
+  return <Inbox />;
 }

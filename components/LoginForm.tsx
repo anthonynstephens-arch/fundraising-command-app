@@ -8,10 +8,10 @@ import Link from 'next/link'
 import AccessRequestForm from '@/components/AccessRequestForm'
 import {DMD_LOGO,DMD_SLUG} from '@/lib/branding/dmd'
 
-export default function LoginForm({designer=false,branded=false,macac=false,plymouth=false,logoUrl,department}:{designer?:boolean;branded?:boolean;macac?:boolean;plymouth?:boolean;logoUrl?:string;department?:{name:string;slug:string;logoUrl?:string;primary?:string}}) {
+export default function LoginForm({helpOwner=false,designer=false,branded=false,macac=false,plymouth=false,logoUrl,department}:{helpOwner?:boolean;designer?:boolean;branded?:boolean;macac?:boolean;plymouth?:boolean;logoUrl?:string;department?:{name:string;slug:string;logoUrl?:string;primary?:string}}) {
   const requestSlug=department?.slug||(plymouth?'plymouth-township-fire-department':macac?'macac':branded?DMD_SLUG:'')
   const departmentPortal=designer?'/designers/britton-mane':department?'/departments/'+encodeURIComponent(department.slug)+'/portal':null
-  const [mode, setMode] = useState<'pin' | 'email'>('pin')
+  const [mode, setMode] = useState<'pin' | 'email'>(helpOwner?'email':'pin')
   const [pin, setPin] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -88,6 +88,7 @@ export default function LoginForm({designer=false,branded=false,macac=false,plym
       return
     }
     await fetch('/api/auth/sign-in-record',{method:'POST'}).catch(()=>{})
+    if(helpOwner){window.location.reload();return}
     router.push(approvalDestination()|| (departmentPortal ? departmentPortal : plymouth ? '/stores/plymouth/portal' : macac ? '/stores/macac/portal' : branded ? '/stores/dmd/portal' : '/home'))
     router.refresh()
   }
@@ -98,11 +99,11 @@ export default function LoginForm({designer=false,branded=false,macac=false,plym
     {macac&&<aside className="macac-login-brand"><Link href="/stores/macac" className="macac-portal-wordmark"><img src="/brand/macac/logo-white.png" alt="MACAC — Michigan Association for College Admission Counseling" className="macac-official-logo" /></Link><h1>Bridging the path<br/><em>to college.</em></h1><p>Your merchandise, community, and campaign activity—all in one place.</p><Link href="/stores/macac">← Back to the collection</Link></aside>}
     {branded&&<aside className="dmd-login-brand"><Link href={"/fundraisers/"+DMD_SLUG}><img src={DMD_LOGO} alt="Detroit Metropolitan Dance"/></Link><h1>Your community.<br/><em>In motion.</em></h1><Link href={"/fundraisers/"+DMD_SLUG}>← Back to the apparel store</Link></aside>}
     <section className="card login fc-login-card">
-      <div className="eyebrow">{department?department.name:plymouth?"PLYMOUTH TOWNSHIP FIRE":macac?"MACAC MEMBER ACCESS":branded?"DMD MEMBER ACCESS":"FUNDRAISING COMMAND"}</div>
+      <div className="eyebrow">{helpOwner?'MANAKOA HELP · OWNER SIGN-IN':department?department.name:plymouth?"PLYMOUTH TOWNSHIP FIRE":macac?"MACAC MEMBER ACCESS":branded?"DMD MEMBER ACCESS":"FUNDRAISING COMMAND"}</div>
       <h2>{mode === 'pin' ? 'Enter your access PIN' : 'Welcome back'}</h2>
       <p>{mode === 'pin' ? plymouth ? 'Sign in with your approved PIN, or request access below.' : designer?'Use your approved PIN, or request access below.':'Use the PIN provided by your department or organization.' : macac?'Sign in to your MACAC merchandise portal.':branded?'Sign in to your Detroit Metropolitan Dance workspace.':'Sign in to your Fundraising Command workspace.'}</p>
 
-      <div className="fc-login-tabs" role="tablist" aria-label="Sign-in method">
+      <div style={helpOwner?{display:'none'}:undefined} className="fc-login-tabs" role="tablist" aria-label="Sign-in method">
         <button type="button" className={mode === 'pin' ? 'active' : ''} onClick={() => { setMode('pin'); setMsg('') }}>PIN Login</button>
         <button type="button" className={mode === 'email' ? 'active' : ''} onClick={() => { setMode('email'); setMsg('') }}>Email Login</button>
       </div>

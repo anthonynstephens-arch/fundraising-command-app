@@ -1,0 +1,11 @@
+{
+ "id":"/manakoa-help",
+ "name":"Manakoa Help",
+ "short_name":"Manakoa Help",
+ "start_url":"/manakoa-help",
+ "scope":"/manakoa-help",
+ "display":"standalone",
+ "background_color":"#f8f6fc",
+ "theme_color":"#27153f",
+ "icons":[{"src":"/icon","sizes":"512x512","type":"image/png"}]
+}

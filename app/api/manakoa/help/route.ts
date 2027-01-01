@@ -81,7 +81,7 @@ async function handle(req: Request) {
         subject: "Manakoa help · " + source + " · " + thread.slice(0, 6),
         text:
           body +
-          "\n\nReply in Fundraiser Command\nhttps://www.fundraisercommand.com/dashboard/manakoa-help#" +
+          "\n\nReply in Fundraiser Command\nhttps://www.fundraisercommand.com/manakoa-help#" +
           thread,
       });
       if (!info.accepted.length) throw Error();

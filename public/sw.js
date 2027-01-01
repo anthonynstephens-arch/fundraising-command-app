@@ -10,7 +10,7 @@ self.addEventListener('notificationclick',event=>{
  let url=new URL(event.notification.data?.href||'/portal',self.location.origin);
  if(url.origin!==self.location.origin)url=new URL('/portal',self.location.origin);
  event.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(async clients=>{
- const current=clients.find(c=>new URL(c.url).origin===url.origin);
+ const current=clients.find(c=>new URL(c.url).origin===url.origin && (url.pathname!=='/manakoa-help' || new URL(c.url).pathname===url.pathname));
  if(current){await current.navigate(url.href);return current.focus()}
  return self.clients.openWindow(url.href);
  }));
