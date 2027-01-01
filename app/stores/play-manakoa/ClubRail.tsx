@@ -49,6 +49,39 @@ function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
 }
 
+function Defs({ uid }: { uid: string }) {
+  return (
+    <svg aria-hidden="true" width="0" height="0" className="absolute" focusable="false">
+      <defs>
+        <linearGradient id={`${uid}-chrome`} gradientUnits="userSpaceOnUse" x1="98.5" x2="101.7" y1="0" y2="0">
+          <stop offset="0" stopColor="color-mix(in oklab, white 45%, gray)" />
+          <stop offset="0.35" stopColor="white" />
+          <stop offset="0.78" stopColor="color-mix(in oklab, gray 65%, black)" />
+          <stop offset="1" stopColor="color-mix(in oklab, gray 75%, white)" />
+        </linearGradient>
+      </defs>
+    </svg>
+  );
+}
+
+const HOOK = "M100,36 L100,-0.4 C100,-3.4 102.2,-4.2 103.9,-2.8 C104.9,-2 105.4,-1.2 105.6,-0.2";
+const HOOK_HI = "M99.5,30 L99.5,-0.2 C99.5,-2.4 101,-3.2 102.4,-2.6";
+const BAR = "M64,47 Q82,37 100,36 Q118,37 136,47";
+const BAR_HI = "M65,44.5 Q82,34.5 100,33.5 Q118,34.5 135,44.5";
+
+function Hook({ uid }: { uid: string }) {
+  return (
+    <>
+      <path d={HOOK} fill="none" stroke="black" strokeOpacity="0.28" strokeWidth="3.4" strokeLinecap="round" transform="translate(0.9 1.1)" />
+      <path d={HOOK} fill="none" stroke={`url(#${uid}-chrome)`} strokeWidth="2.6" strokeLinecap="round" />
+      <path d={HOOK_HI} fill="none" stroke="white" strokeOpacity="0.6" strokeWidth="0.6" strokeLinecap="round" />
+      <ellipse cx="105.9" cy="0.6" rx="1.9" ry="0.9" fill="black" fillOpacity="0.4" />
+      <rect x="96" y="27" width="8" height="9" rx="2" fill={`url(#${uid}-chrome)`} />
+      <rect x="97.2" y="28.2" width="2" height="6.6" rx="1" fill="white" fillOpacity="0.5" />
+    </>
+  );
+}
+
 type Sim = {
   x: number[]; vx: number[]; tx: number[]; px: number[];
   turn: number[]; vturn: number[]; tturn: number[];
@@ -438,13 +471,15 @@ function Rail({items,select,club}:{club:Props["club"],items:StoreProduct[],selec
 
 
   const stepBy=(delta:number)=>{stop();choose((index+delta+count)%count)}
-  const h=size.h, boxW=h*ASPECT
+  const uid = React.useId().replace(/[^a-zA-Z0-9_-]/g, "")
+  const h=size.h, boxW=h*ASPECT, railY=Math.round(h*.07)+10
   return <section className="mk-rail" aria-label="Featured apparel" data-mode={size.carousel?'carousel':'rail'}>
 
+    <Defs uid={uid}/>
     <div className="mr-top"><strong>On the rack</strong>
       {!reduced&&<button type="button" onClick={()=>setPlaying(!playing)}>{playing?'Pause':'Play'}</button>}
     </div>
-    <div className="mr-stage" ref={stageRef} style={{height:h*.88}} role="group" aria-label="Browse garments"
+    <div className="mr-stage" ref={stageRef} style={{height:railY+h*.96}} role="group" aria-label="Browse garments"
         onPointerMove={onPointerMove}
         onPointerDown={onPointerDown}
         onPointerUp={(event) => finishPointer(event, false)}
@@ -452,12 +487,13 @@ function Rail({items,select,club}:{club:Props["club"],items:StoreProduct[],selec
         onKeyDown={onKeyDown}>
 
 
+      <div className="mr-bar" style={{top:railY}}/>
       {items.map((p,i)=>{
         const model=railModel(p)
         return <button key={p.id} type="button" data-garment={i}
         ref={node=>{slots.current[i]=node}} tabIndex={i===index?0:-1}
         aria-label={'View '+p.title} aria-haspopup="dialog"
-        style={{top:0,width:boxW,height:h,zIndex:index===i?30:10+i}}
+        style={{top:railY-4*h/VB_H,width:boxW,height:h,zIndex:index===i?30:10+i}}
         onFocus={()=>{if(pointer.current.id<0){stop();choose(i)}}}
         onClick={event=>{
           const hit=event.detail===0?i:pendingOpen.current
@@ -466,16 +502,21 @@ function Rail({items,select,club}:{club:Props["club"],items:StoreProduct[],selec
         }}>
         <span ref={node=>{swings.current[i]=node}} style={{transformOrigin:'50% 1.3%'}}>
           <span ref={node=>{turns.current[i]=node}} data-turn="">
+            <svg className="mr-hanger" aria-hidden="true" viewBox="0 0 200 310">
+              <path d={BAR} fill="none" stroke="#322a42" strokeWidth="9" strokeLinecap="round"/>
+              <path d={BAR_HI} fill="none" stroke="#716785" strokeWidth="1.5"/>
+              <Hook uid={uid}/>
+            </svg>
             <span className="mr-photo" data-model={model||undefined} ref={node=>{drapes.current[i]=node}}>
               <span className="mr-pivot"><span className="mr-flip" data-rear={index===i&&ready&&turned!==null?rear:undefined}>
-                <span className="mr-face"><FloatingProductImage image={p.images[0]} title={p.title}/></span>
+                <span className="mr-face"><FloatingProductImage alignCollar image={p.images[0]} title={p.title}/></span>
                 {index===i&&identity&&<span key={identity} className="mr-face mr-back"
                     data-preview="personal"
                     onLoadCapture={e=>{
                       const target=e.target as HTMLImageElement
                       if(target.naturalWidth && target.isConnected)setLoaded(identity)
                     }}>
-                  <FloatingProductImage threshold={250} image={{url,altText:'Assigned player graphic on upper back',width:1200,height:1440}} title={p.title}/>
+                  <FloatingProductImage alignCollar threshold={250} image={{url,altText:'Assigned player graphic on upper back',width:1200,height:1440}} title={p.title}/>
                 </span>}
               </span>
               </span>

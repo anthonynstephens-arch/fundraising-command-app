@@ -34,7 +34,7 @@ export function clearExteriorWhite(pixels: Uint8ClampedArray, width: number, hei
   }
 }
 
-export function FloatingProductImage({ image, title, secondary = false, threshold = 240 }: { image?: StoreImage; title: string; secondary?: boolean; threshold?: number }) {
+export function FloatingProductImage({ image, title, secondary = false, alignCollar = false, threshold = 240 }: { image?: StoreImage; title: string; secondary?: boolean; alignCollar?: boolean; threshold?: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const sourceRef = useRef<HTMLImageElement>(null);
   const [ready, setReady] = useState(false);
@@ -53,10 +53,24 @@ export function FloatingProductImage({ image, title, secondary = false, threshol
             clearExteriorWhite(frame.data, target.width, target.height, threshold);
             const center = (Math.floor(target.height / 2) * target.width + Math.floor(target.width / 2)) * 4;
             setLight(frame.data[center] * .2126 + frame.data[center + 1] * .7152 + frame.data[center + 2] * .0722 > 170);
-            context.putImageData(frame, 0, 0);
+            // On the rack, anchor the neckline independently of transparent photo padding.
+            let inset = 0;
+            if (alignCollar) {
+              const mid = Math.floor(target.width / 2);
+              const radius = Math.max(1, Math.floor(target.width * .09));
+              for (let y = 0; y < target.height * .42; y++) {
+                let solid = 0;
+                for (let x = mid - radius; x < mid + radius; x++) {
+                  if (frame.data[(y * target.width + x) * 4 + 3] > 150) solid++;
+                }
+                if (solid >= radius * .45) { inset = y; break; }
+              }
+              context.clearRect(0, 0, target.width, target.height);
+            }
+            context.putImageData(frame, 0, -inset);
             setReady(true);
           } catch { setFailed(true); }
-  }, [threshold]);
+  }, [threshold, alignCollar]);
   useEffect(() => {
     setReady(false);
     setFailed(false);
