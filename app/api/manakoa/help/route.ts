@@ -80,7 +80,12 @@ async function handle(req: Request) {
   if (!req.headers.get("content-type")?.startsWith("application/json"))
     return fail(415);
   const input = await req.json().catch(() => null);
-  const body = typeof input?.body === "string" ? input.body.trim() : "";
+  const resume = !staff && input?.resume === true;
+  const body = resume
+    ? "AI resumed. What can I help with?"
+    : typeof input?.body === "string"
+      ? input.body.trim()
+      : "";
   let source = input?.source;
   if (!body || body.length > 1500) return fail(400);
   let contact_name = null,
@@ -126,7 +131,7 @@ async function handle(req: Request) {
       !validEmail(contact_email)
     )
       return fail(422);
-    if (input.image) {
+    if (!resume && input.image) {
       if (typeof input.image !== "string" || input.image.length > 3000000)
         return fail(413);
       try {
@@ -146,14 +151,33 @@ async function handle(req: Request) {
     }
   }
   const prior = await table()
-    .select("id")
+    .select("id,resumed")
     .eq("thread", thread)
-    .or("human.eq.true,and(staff.eq.true,ai.eq.false)")
+    .or("resumed.eq.true,human.eq.true,and(staff.eq.true,ai.eq.false)")
+    .order("id", { ascending: false })
     .limit(1);
+  const paused = !!prior.data?.length && !prior.data[0].resumed;
+  if (resume) {
+    if (prior.error) return fail(503);
+    if (!paused) return Response.json({ ok: true });
+    const { error } = await table().insert({
+      thread,
+      source,
+      body,
+      client,
+      contact_name,
+      contact_email,
+      player_label,
+      resumed: true,
+      staff: true,
+      ai: true,
+    });
+    return error ? fail(503) : Response.json({ ok: true });
+  }
   const human =
     staff ||
     !!prior.error ||
-    !!prior.data?.length ||
+    paused ||
     input.ai !== true ||
     input.human === true ||
     needsHuman(body);
@@ -174,9 +198,7 @@ async function handle(req: Request) {
     .single();
   if (error) return fail(503);
   if (!staff) {
-    let note = prior.data?.length
-      ? "Customer follow-up"
-      : "Customer requested a person";
+    let note = paused ? "Customer follow-up" : "Customer requested a person";
     if (!human) {
       try {
         const result = await advise(

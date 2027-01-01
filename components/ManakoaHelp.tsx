@@ -159,7 +159,7 @@ function Chat({
     };
   }, [token, url, open, busy]);
   const last = messages.at(-1);
-  const human = messages.some((m) => m.human || (m.staff && !m.ai));
+  const human = !!last && (last.human || (last.staff && !last.ai));
   useEffect(() => {
     if (open) {
       read(last?.id || 0);
@@ -170,8 +170,8 @@ function Chat({
   useEffect(() => {
     if (open && started) input.current?.focus();
   }, [open, started]);
-  async function send(capture = false, requestHuman = false) {
-    if ((!draft.trim() && !capture && !requestHuman) || busy) return;
+  async function send(capture = false, requestHuman = false, resume = false) {
+    if ((!draft.trim() && !capture && !requestHuman && !resume) || busy) return;
     sending(true);
     warn("");
     try {
@@ -190,11 +190,13 @@ function Chat({
         method: "POST",
         headers: { "x-chat": token, "Content-Type": "application/json" },
         body: JSON.stringify({
-          body:
-            draft.trim() ||
-            (requestHuman ? "I’d like to talk to a human." : "Screenshot"),
-          ai: !human && !requestHuman,
+          body: resume
+            ? ""
+            : draft.trim() ||
+              (requestHuman ? "I’d like to talk to a human." : "Screenshot"),
+          ai: !requestHuman,
           human: requestHuman,
+          resume,
           source,
           name,
           email,
@@ -224,6 +226,11 @@ function Chat({
         return;
       }
       const data = await r.json();
+      if (resume) {
+        warn("AI resumed.");
+        input.current?.focus();
+        return;
+      }
       edit("");
       if (data.human && !owner)
         warn(
@@ -340,7 +347,15 @@ function Chat({
                   Talk to a human
                 </button>
               )}
-              {!owner && human && <small>Team support · AI paused</small>}
+              {!owner && human && (
+                <button
+                  className="mkHuman"
+                  disabled={busy}
+                  onClick={() => send(false, false, true)}
+                >
+                  Resume AI
+                </button>
+              )}
               {owner && last?.handoff_note && (
                 <small>{last.handoff_note}</small>
               )}
@@ -425,6 +440,17 @@ function Chat({
                   placeholder="Type a message…"
                   maxLength={1500}
                   readOnly={busy}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key !== "Enter" ||
+                      e.shiftKey ||
+                      e.nativeEvent.isComposing ||
+                      e.keyCode === 229
+                    )
+                      return;
+                    e.preventDefault();
+                    if (!e.repeat) void send();
+                  }}
                   value={draft}
                   onChange={(e) => edit(e.target.value)}
                 />
