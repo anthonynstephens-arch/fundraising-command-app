@@ -26,7 +26,7 @@ export async function sync(store:string,player:string,cancel?:string){
   if(done.error)throw done.error
  }
 }
-export async function redeem(store:string,params:URLSearchParams,cart:Map<string,number>,total:number,b:any){
+export async function redeem(store:string,params:URLSearchParams,cart:Map<string,number>,total:number,b:any,hold?:string){
  const db=createAdminClient(),p=await member(store)
  if(!p||p.id!==b.player||!params.has('attributes[Manakoa reference]'))return {error:'Sign in again and select your reward.'}
  const {data:r}=await db.from('mk_rewards').select('*').eq('store',store).eq('active',true).eq('id',b.reward).maybeSingle()
@@ -40,6 +40,7 @@ export async function redeem(store:string,params:URLSearchParams,cart:Map<string
  const {draftOrderCreate:result}=await shopifyGraphQL('mutation PlayerDiscount($input:DraftOrderInput!){draftOrderCreate(input:$input){draftOrder{id invoiceUrl} userErrors{message}}}',{input})
  if(!result.draftOrder&&result.userErrors.length){await claim();return {error:'Shopify declined this reward. Your points were released.'}}
  const {id,invoiceUrl}=result.draftOrder
+ if(hold)await (await import('./release-server')).attach(hold,id,b.key)
  const saved=await db.from('mk_claims').update({draft:id,invoice:invoiceUrl,state:'checkout'}).eq('id',b.key).eq('state','holding').select('id').single()
  if(saved.error||!invoiceUrl)throw Error('Could not confirm the checkout.')
  return {checkoutUrl:invoiceUrl}

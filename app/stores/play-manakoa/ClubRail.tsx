@@ -4,6 +4,8 @@ import * as React from 'react'
 import type { StoreProduct } from '@/lib/public/storefront'
 import { FloatingProductImage } from '@/components/storefront/FloatingProductImage'
 import {useBack} from '@/components/storefront/PlayerBar'
+import ReleaseBadge from '@/components/storefront/ReleaseBadge'
+import {remaining} from '@/lib/manakoa/releases'
 import SalePrice from '@/components/storefront/SalePrice'
 import './rail.css'
 
@@ -28,7 +30,7 @@ const featured = {
 type Props = {products: StoreProduct[], club: keyof typeof featured, select:(item:StoreProduct)=>void}
 export default function ClubRail({products,club,select}:Props){
   const items=React.useMemo(()=>{
-    const available=products.filter(p=>p.available && p.images[0]?.url && p.variants.some(v=>v.available))
+    const available=products.filter(p=>remaining(p.release)>0 && p.available && p.images[0]?.url && p.variants.some(v=>v.available))
     const picks=featured[club].flatMap(id=>available.filter(p=>p.id===id))
     const extras=available.filter(p=>!picks.includes(p)&&/\b(tee|shirt|hoodie|sweatshirt|crewneck|long sleeve)\b/i.test(p.title))
     return [...picks,...extras].slice(0,8)
@@ -476,7 +478,7 @@ function Rail({items,select,club}:{club:Props["club"],items:StoreProduct[],selec
   return <section className="mk-rail" aria-label="Featured apparel" data-mode={size.carousel?'carousel':'rail'}>
 
     <Defs uid={uid}/>
-    <div className="mr-top"><strong>On the rack</strong>
+    <div className="mr-top"><strong>On the rack</strong><ReleaseBadge release={item.release}/>
       {!reduced&&<button type="button" onClick={()=>setPlaying(!playing)}>{playing?'Pause':'Play'}</button>}
     </div>
     <div className="mr-stage" ref={stageRef} style={{height:railY+h*.96}} role="group" aria-label="Browse garments"

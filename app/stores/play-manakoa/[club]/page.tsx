@@ -1,3 +1,5 @@
+import {stock} from '@/lib/manakoa/release-server'
+import type {StoreProduct} from '@/lib/public/storefront'
 import {customerDesignerChoice} from '@/lib/onboarding/public'
 import {campaignStoreLock} from '@/lib/public/store-password'
 import StorePasswordGate from '@/components/storefront/StorePasswordGate'
@@ -20,5 +22,9 @@ export default async function ClubPage({params}:{params:Promise<{club:string}>})
   const [campaign,appearance,designer]=await Promise.all([
     getCampaignStorefront(slug).catch(()=>null), publicStyle(club), customerDesignerChoice('play-manakoa')
   ])
+  if(campaign){
+    const rules=await stock(campaign.id)
+    campaign.products=campaign.products.map((p:StoreProduct)=>({...p,release:rules.find(r=>r.product===p.id)}))
+  }
   return <><StoreFonts/><ManakoaStorefront page={club} {...appearance} campaign={campaign} showDesigner={designer!=='disabled'}/></>
 }

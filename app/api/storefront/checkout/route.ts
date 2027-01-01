@@ -1,3 +1,5 @@
+import {sizeOf} from "@/lib/manakoa/releases"
+import {issue,releaseUnissued} from "@/lib/manakoa/release-server"
 import {PLAYER_BACK_FEE_ID,PLAYER_BACK_CENTS} from "@/lib/manakoa/back-print"
 import {storeAllowed} from "@/lib/public/store-password"
 import {NextResponse} from "next/server"
@@ -6,11 +8,11 @@ import {getShopifyConfig,shopifyGraphQL,toShopifyGid} from "@/lib/shopify/admin"
 
 export const dynamic="force-dynamic"
 
-type CheckoutVariant={id:string;price:string;inventoryQuantity:number|null;inventoryPolicy:"DENY"|"CONTINUE";product:{status:string}}
+type CheckoutVariant={id:string;selectedOptions:{name:string;value:string}[];price:string;inventoryQuantity:number|null;inventoryPolicy:"DENY"|"CONTINUE";product:{status:string}}
 const checkoutQuery=`query ValidateCampaignCart($ids: [ID!]!) {
   nodes(ids: $ids) {
     ... on ProductVariant {
-      id price inventoryQuantity inventoryPolicy
+      id price inventoryQuantity inventoryPolicy selectedOptions{name value}
       product { status }
     }
   }
@@ -63,15 +65,33 @@ export async function POST(request:Request){
     params.set("attributes[fundraiser_campaign_slug]",campaign.slug)
     params.set("attributes[fundraiser_organization_id]",campaign.organization_id)
     if(['manakoa-volleyball','manakoa-flag-football'].includes(campaign.slug)){
-      const {ticket}=await import('@/lib/manakoa/server')
+      const {ticket,member}=await import('@/lib/manakoa/server')
       const products=new Map<string,string>((assigned||[]).map(r=>[numericId(String(r.shopify_variant_id)),numericId(String(r.shopify_product_id))]))
-      if(!await ticket(campaign.id,requested,consolidated,products,params))return NextResponse.json({error:'Player personalization could not be verified. Sign in as the original player or remove the personalized items and add them again.'},{status:409})
-      if(body.reward){
-        const {redeem}=await import('@/lib/manakoa/redeem')
-        const cents=freshItems.reduce((n,item)=>n+Math.round(item.price*100)*consolidated.get(item.variantId)!,0)+(consolidated.get(PLAYER_BACK_FEE_ID)||0)*PLAYER_BACK_CENTS
-        const result=await redeem(campaign.id,params,consolidated,cents,body)
-        return NextResponse.json(result,{status:result.error?409:200})
+      const player=await member(campaign.id)
+      const requestedStock=variantIds.map(id=>({product:products.get(id),size:sizeOf(liveMap.get(id)!.selectedOptions),qty:consolidated.get(id)}))
+      if(requestedStock.some(x=>!x.product))return NextResponse.json({error:'Reload the collection and choose an assigned item.'},{status:409})
+      const {data:hold,error:limit}=await db.rpc('mk_release_reserve',{p_store:campaign.id,p_player:player?.id||null,p_lines:requestedStock})
+      if(limit){
+        if(limit.code==='P0001')return NextResponse.json({error:limit.message},{status:409})
+        throw limit
       }
+      let issued=false
+      try{
+        if(hold)params.set('attributes[Manakoa release]',hold)
+        if(!await ticket(campaign.id,requested,consolidated,products,params))return NextResponse.json({error:'Player personalization could not be verified. Sign in as the original player or remove the personalized items and add them again.'},{status:409})
+        if(body.reward){
+          const {redeem}=await import('@/lib/manakoa/redeem')
+          const cents=freshItems.reduce((n,item)=>n+Math.round(item.price*100)*consolidated.get(item.variantId)!,0)+(consolidated.get(PLAYER_BACK_FEE_ID)||0)*PLAYER_BACK_CENTS
+          const result=await redeem(campaign.id,params,consolidated,cents,body,hold||undefined)
+          issued=!!result.checkoutUrl
+          return NextResponse.json(result,{status:result.error?409:200})
+        }
+        if(hold){
+          const result=await issue(hold,params,consolidated)
+          issued=true
+          return NextResponse.json(result)
+        }
+      }finally{if(hold&&!issued)await releaseUnissued(hold)}
     }else if(body.reward)return NextResponse.json({error:'Rewards only apply in your team store.'},{status:403})
     const lines=Array.from(consolidated,([id,quantity])=>`${id}:${quantity}`).join(",")
     params.set("utm_source","fundraiser_command")

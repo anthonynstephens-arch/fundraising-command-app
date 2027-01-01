@@ -1,5 +1,6 @@
 {
   "crons": [
+    {"path":"/api/cron/manakoa-releases","schedule":"*/5 * * * *"},
     {
       "path": "/api/cron/shopify-sync",
       "schedule": "7 * * * *"

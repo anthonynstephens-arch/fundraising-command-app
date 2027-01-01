@@ -50,6 +50,18 @@ export default function PlayerBar({store,children}:{store:string,children:ReactN
   finally{if(request===latest.current)wait(false)}
  }
  useEffect(()=>{const reload=(event:PageTransitionEvent)=>{if(event.persisted)void act('me')};void act('me');window.addEventListener('pageshow',reload);return ()=>{latest.current++;window.removeEventListener('pageshow',reload)}},[store])
+ useEffect(()=>{
+  function signIn(){
+   if(p)return
+   toggle(false);show(true);reveal(false);ask(false);warn('')
+   requestAnimationFrame(()=>{
+    const field=document.querySelector<HTMLInputElement>('[data-mk-login]')
+    field?.scrollIntoView({block:'center'});field?.focus({preventScroll:true})
+   })
+  }
+  window.addEventListener('manakoa-sign-in',signIn)
+  return ()=>window.removeEventListener('manakoa-sign-in',signIn)
+ },[p])
  const claims:Claim[]=data.claims||[],offers:Offer[]=data.options||[]
  const hasOpen=claims.some(c=>c.state==='checkout'||c.state==='holding')
  return <Player.Provider value={p||null}><div className={styles.bar}>
@@ -61,7 +73,7 @@ export default function PlayerBar({store,children}:{store:string,children:ReactN
  {p&&<button onClick={()=>{show(false);if(!requests)void act('me');toggle(!requests)}}>My designs ({new Set(data.timeline?.map((r:any)=>r.review)).size})</button>}
  {p?<button disabled={busy} onClick={()=>act('logout')}>Sign out</button>:<button onClick={()=>{show(!open);reveal(false);ask(false);warn('')}}>{open?'Close':'Player sign in'}</button>}</div>
  {open&&!p&&<form onSubmit={e=>{e.preventDefault();act('login',Object.fromEntries(new FormData(e.currentTarget)))}}>
- <label>Last name<input name="last" autoComplete="off" autoCorrect="off" required maxLength={60}/></label><label>Birthday · MMDDYYYY<input type={visible?"text":"password"} name="dob" autoComplete="off" placeholder="MMDDYYYY" inputMode="numeric" required maxLength={16}/></label><button type="button" aria-pressed={visible} onClick={()=>reveal(!visible)}>{visible?"Hide birthday":"Show birthday"}</button>
+ <label>Last name<input data-mk-login name="last" autoComplete="off" autoCorrect="off" required maxLength={60}/></label><label>Birthday · MMDDYYYY<input type={visible?"text":"password"} name="dob" autoComplete="off" placeholder="MMDDYYYY" inputMode="numeric" required maxLength={16}/></label><button type="button" aria-pressed={visible} onClick={()=>reveal(!visible)}>{visible?"Hide birthday":"Show birthday"}</button>
  {jersey&&<label>Jersey #<input name="jersey" inputMode="numeric" required maxLength={4}/></label>}
  <button disabled={busy}>{busy?'Checking…':'Sign in'}</button></form>}
  {open&&p&&<div className={styles.wallet}><small>{i.name}</small><strong>{p.balance.toLocaleString()} {i.currency}</strong>

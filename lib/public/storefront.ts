@@ -10,7 +10,7 @@ import {shopifyGraphQL, toShopifyGid} from "@/lib/shopify/admin"
 
 export type StoreImage={url:string;altText:string|null;width:number|null;height:number|null;replacesFront?:boolean;views?:StoreImage[]}
 export type StoreVariant={id:string;title:string;price:number;compareAtPrice?:number;available:boolean;selectedOptions:{name:string;value:string}[];image:StoreImage|null}
-export type StoreProduct={playerBackEligible?:boolean;blanks?:Blank[];vendor?:string|null;id:string;handle:string;title:string;description:string;sizeGuide?:ProductSizeGuide;images:StoreImage[];options:{name:string;values:string[]}[];variants:StoreVariant[];minPrice:number;maxPrice:number;available:boolean}
+export type StoreProduct={release?:import("@/lib/manakoa/releases").Release;playerBackEligible?:boolean;blanks?:Blank[];vendor?:string|null;id:string;handle:string;title:string;description:string;sizeGuide?:ProductSizeGuide;images:StoreImage[];options:{name:string;values:string[]}[];variants:StoreVariant[];minPrice:number;maxPrice:number;available:boolean}
 
 type ShopifyProduct={
   id:string;title:string;handle:string;vendor:string;description:string;descriptionHtml:string;status:string
