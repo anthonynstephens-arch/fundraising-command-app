@@ -1,5 +1,3 @@
-import {sizeOf} from "@/lib/manakoa/releases"
-import {issue,releaseUnissued} from "@/lib/manakoa/release-server"
 import {PLAYER_BACK_FEE_ID,PLAYER_BACK_CENTS} from "@/lib/manakoa/back-print"
 import {storeAllowed} from "@/lib/public/store-password"
 import {NextResponse} from "next/server"
@@ -65,6 +63,8 @@ export async function POST(request:Request){
     params.set("attributes[fundraiser_campaign_slug]",campaign.slug)
     params.set("attributes[fundraiser_organization_id]",campaign.organization_id)
     if(['manakoa-volleyball','manakoa-flag-football'].includes(campaign.slug)){
+      const {sizeOf}=await import("@/lib/manakoa/releases")
+      const {issue,releaseUnissued}=await import("@/lib/manakoa/release-server")
       const {ticket,member}=await import('@/lib/manakoa/server')
       const products=new Map<string,string>((assigned||[]).map(r=>[numericId(String(r.shopify_variant_id)),numericId(String(r.shopify_product_id))]))
       const player=await member(campaign.id)
