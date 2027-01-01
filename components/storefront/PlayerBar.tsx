@@ -4,13 +4,17 @@ import styles from '../portal/Players.module.css'
 type Offer={id:string,title:string,cost:number,cents:number}
 type Claim={id:string,title:string,state:string,cost:number,invoice?:string}
 import {CartRewards} from './CartRewards'
-type Member={jersey:string,last:string,id:string,products:string[],balance:number,history:{points:number,placed_at:string}[]}
+type Member={jersey:string,last:string,id:string,products:string[],hasGraphic:boolean,balance:number,history:{points:number,placed_at:string}[]}
 const Player=createContext<Member|null>(null)
-export function useBack(product:string){
+export function useBack(eligible:boolean){
  const p=useContext(Player)
  const [chosen,set]=useState('')
- const available=p?.products.includes(product)
- return {back:available&&chosen===p?.id?chosen:undefined,option:available&&p?<label className={styles.check}><input type="checkbox" checked={chosen===p.id} onChange={e=>set(e.target.checked?p.id:'')}/>Add back print · {p.last} #{p.jersey} · Included</label>:null}
+ const available=!!(eligible&&p?.hasGraphic)
+ const back=available&&chosen===p?.id?chosen:undefined
+ return {back,signedIn:!!p,player:available?p:null,option:available&&p?<label className="mk-player-back-option">
+  <input type="checkbox" checked={!!back} onChange={e=>set(e.target.checked?p.id:'')}/>
+  <span><strong>Add my player graphic <span>+$5</span></strong><small>{p.last} #{p.jersey} · Upper back · Per garment</small></span>
+ </label>:null}
 }
 export default function PlayerBar({store,children}:{store:string,children:ReactNode}){
  const [data,set]=useState<any>({}),[open,show]=useState(false),[busy,wait]=useState(false),[error,warn]=useState('')

@@ -11,6 +11,7 @@ const executable=stripTypeScriptTypes(source)
  .replace(/export /g,"")+"\nexports.POST=POST;"
 vm.runInNewContext(executable,{
  exports:routeExports,console,URLSearchParams,require(name){
+ if(name==="@/lib/manakoa/back-print")return require("../lib/manakoa/back-print.ts")
  if(name.includes("public/store-password"))return {storeAllowed:async()=>unlocked}
  if(name==="next/server")return {NextResponse:{json:(body,options)=>({body,status:options?.status||200})}}
  if(name.includes("supabase/admin"))return {createAdminClient:()=>db}
