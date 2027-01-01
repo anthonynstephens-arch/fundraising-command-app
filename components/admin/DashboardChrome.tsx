@@ -24,7 +24,7 @@ const nav = [
 export default function DashboardChrome({ children, showActivity=false }: { children: React.ReactNode; showActivity?:boolean }) {
   const pathname = usePathname()
 
-  const navigation = [...nav, ...(showActivity ? [{ href: "/dashboard/activity", label: "Activity Log" }] : [])]
+  const navigation = [...nav, ...(showActivity ? [{ href: "/dashboard/manakoa-help", label: "Manakoa Help" },{ href: "/dashboard/activity", label: "Activity Log" }] : [])]
 
   return (
     <div className="fc-app">

@@ -1,0 +1,115 @@
+.mkHelp {
+  position: fixed;
+  left: max(14px, env(safe-area-inset-left));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 10000;
+  font:
+    15px/1.45 system-ui,
+    sans-serif;
+  text-align: left;
+  color: #221a35;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.mkHelp button,
+.mkHelp header {
+  background: #53259b;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: none;
+  padding: 0 16px;
+  font: bold 16px system-ui;
+  min-height: 46px;
+  border-radius: 14px;
+  cursor: pointer;
+}
+.mkHelp .mkCall {
+  border-radius: 40px;
+  animation: mkPulse 2.4s ease-out infinite;
+}
+@keyframes mkPulse {
+  0% {
+    box-shadow: 0 0 0 0 #8852e7aa;
+  }
+  75%,
+  100% {
+    box-shadow: 0 0 0 13px #8852e700;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mkHelp .mkCall {
+    animation: none;
+  }
+}
+.mkHelp section {
+  width: min(360px, calc(100vw - 32px));
+  height: min(470px, calc(100dvh - 44px));
+  display: flex;
+  flex-direction: column;
+  background: white;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 8px 50px #17093444;
+}
+.mkHelp header {
+  background: #27153f;
+  border-radius: 0;
+  padding: 5px 4px 5px 18px;
+  cursor: auto;
+}
+.mkHelp header button {
+  background: transparent;
+  font-size: 26px;
+}
+.mkHelp [role="log"] {
+  overflow: auto;
+  flex: 1;
+  padding: 16px;
+  background: #f8f6fc;
+  overscroll-behavior: contain;
+}
+.mkHelp p {
+  font: inherit;
+  color: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  width: fit-content;
+  max-width: 88%;
+  background: #ebe5f6;
+  border-radius: 15px 15px 15px 3px;
+}
+.mkHelp p[data-mine="true"] {
+  margin-left: auto;
+  background: #53259b;
+  color: white;
+  border-radius: 15px 15px 3px;
+}
+.mkHelp small {
+  padding: 10px 14px 0;
+  color: #554b66;
+  font-size: 12px;
+}
+.mkHelp form {
+  display: flex;
+  gap: 8px;
+  padding: 12px;
+}
+.mkHelp textarea {
+  min-width: 0;
+  flex: 1;
+  resize: none;
+  font: 16px system-ui;
+  padding: 9px;
+  border: 1px solid #ccc3da;
+  border-radius: 12px;
+  background: white;
+  color: #221a35;
+}
+.mkHelp button:disabled {
+  opacity: 0.55;
+}
