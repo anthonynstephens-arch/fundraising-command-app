@@ -2,6 +2,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import "./manakoa-help.css";
+import { screenshot } from "./help-image";
 
 const pages: Record<string, string> = {
   "/stores/play-manakoa": "Manakoa",
@@ -10,9 +11,24 @@ const pages: Record<string, string> = {
   "/customize/manakoa-volleyball": "Volleyball designer",
   "/customize/manakoa-flag-football": "Flag Football designer",
 };
-type Msg = { id: number; staff: boolean; body: string; source: string };
+type Msg = {
+  has_image: boolean;
+  contact_name?: string;
+  contact_email?: string;
+  player_label?: string;
+  id: number;
+  staff: boolean;
+  body: string;
+  source: string;
+};
 export default function Help({ owner = false }: { owner?: boolean }) {
   const source = pages[usePathname().replace(/\/$/, "")];
+  const [account, reset] = useState(0);
+  useEffect(() => {
+    const update = () => reset((n) => n + 1);
+    window.addEventListener("mk-help-account", update);
+    return () => window.removeEventListener("mk-help-account", update);
+  }, []);
   const [thread, setThread] = useState("");
   useEffect(() => {
     if (!owner) return;
@@ -22,7 +38,14 @@ export default function Help({ owner = false }: { owner?: boolean }) {
     return () => window.removeEventListener("hashchange", read);
   }, [owner]);
   if ((owner && !thread) || (!owner && !source)) return null;
-  return <Chat key={thread} owner={owner} source={source} thread={thread} />;
+  return (
+    <Chat
+      key={thread + source + account}
+      owner={owner}
+      source={source}
+      thread={thread}
+    />
+  );
 }
 function Chat({
   owner,
@@ -44,12 +67,71 @@ function Chat({
   const bottom = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const url = "/api/manakoa/help" + (owner ? "?owner=1" : "");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [session, identify] = useState("");
+  const [label, setLabel] = useState("");
+  const [saved, hasEmail] = useState(false);
+  const [ready, loaded] = useState(owner);
+  const [started, start] = useState(owner);
+  const [image, attach] = useState("");
+  const [processing, processFile] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const storage = "mk-contact-" + (session || "guest");
   useEffect(() => {
-    if (owner) return;
+    if (owner || !open) return;
+    let alive = true;
+    loaded(false);
+    fetch(url + "?profile=" + encodeURIComponent(source), { cache: "no-store" })
+      .then((r) => {
+        if (!r.ok) throw Error();
+        return r.json();
+      })
+      .then((p) => {
+        if (!alive) return;
+        let old;
+        try {
+          old = JSON.parse(
+            sessionStorage.getItem("mk-contact-" + (p.session || "guest")) ||
+              "null",
+          );
+        } catch {}
+        if (session !== (p.session || "")) {
+          setMessages([]);
+          edit("");
+          attach("");
+        }
+        identify(p.session || "");
+        setLabel(p.label || "");
+        hasEmail(!!p.saved);
+        setName(p.name || old?.name || "");
+        setEmail(old?.email || "");
+        setToken(old?.token || "");
+        start(!!old?.token);
+        loaded(true);
+      })
+      .catch(() => {
+        if (alive) warn("Could not check sign-in. Close and reopen Help.");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open, owner, source]);
+  function begin() {
+    const id =
+      token ||
+      crypto.randomUUID().replaceAll("-", "") +
+        crypto.randomUUID().replaceAll("-", "");
     try {
-      setToken(sessionStorage.getItem("mk-help") || "");
+      sessionStorage.setItem(
+        storage,
+        JSON.stringify({ token: id, name, email }),
+      );
     } catch {}
-  }, [owner]);
+    setToken(id);
+    start(true);
+    warn("");
+  }
   useEffect(() => {
     if (!token) return;
     let alive = true,
@@ -86,18 +168,38 @@ function Chat({
     }
   }, [open, last?.id]);
   useEffect(() => {
-    if (open) input.current?.focus();
-  }, [open]);
+    if (open && started) input.current?.focus();
+  }, [open, started]);
   async function send() {
-    if (!draft.trim() || busy) return;
+    if ((!draft.trim() && !image) || busy || processing) return;
     sending(true);
     warn("");
     try {
       const r = await fetch(url, {
         method: "POST",
         headers: { "x-chat": token, "Content-Type": "application/json" },
-        body: JSON.stringify({ body: draft, source }),
+        body: JSON.stringify({
+          body: draft.trim() || "Screenshot",
+          source,
+          name,
+          email,
+          session,
+          image: image.split(",")[1],
+        }),
       });
+      if (r.status === 409) {
+        window.dispatchEvent(new Event("mk-help-account"));
+        return;
+      }
+      if (r.status === 422) {
+        start(false);
+        warn("Check your name and email address.");
+        return;
+      }
+      if (r.status === 413 || r.status === 415) {
+        warn("Choose a smaller PNG or JPEG screenshot.");
+        return;
+      }
       if (!r.ok) {
         warn(
           r.status === 429
@@ -108,6 +210,7 @@ function Chat({
       }
       const data = await r.json();
       edit("");
+      attach("");
       if (data.alertFailed)
         warn("Message saved, but the alert failed. A reply may take longer.");
     } catch {
@@ -117,15 +220,7 @@ function Chat({
     }
   }
   function show() {
-    if (!token) {
-      const id =
-        crypto.randomUUID().replaceAll("-", "") +
-        crypto.randomUUID().replaceAll("-", "");
-      setToken(id);
-      try {
-        sessionStorage.setItem("mk-help", id);
-      } catch {}
-    }
+    warn("");
     toggle(true);
   }
   return (
@@ -161,47 +256,161 @@ function Chat({
               ×
             </button>
           </header>
-          <div ref={bottom} role="log">
-            {!owner && (
-              <p>
-                Please explain what’s going wrong. Someone will assist you
-                momentarily.
-              </p>
-            )}
-            {messages.map((m) => (
-              <p key={m.id} data-mine={m.staff === owner}>
-                {m.body}
-              </p>
-            ))}
-          </div>
-          <small role="status">
-            {error ||
-              (offline
-                ? "Reconnecting…"
-                : owner
-                  ? "Reply to this customer"
-                  : "Keep this tab open for replies. Please leave out passwords and payment details.")}
-          </small>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              send();
-            }}
-          >
-            <textarea
-              ref={input}
-              aria-label="Message"
-              rows={2}
-              placeholder="Type a message…"
-              maxLength={1500}
-              readOnly={busy}
-              value={draft}
-              onChange={(e) => edit(e.target.value)}
-            />
-            <button disabled={busy || !draft.trim()}>
-              {busy ? "…" : "Send"}
-            </button>
-          </form>
+          {!ready ? (
+            <small>{error || "Checking sign-in…"}</small>
+          ) : !started ? (
+            <form
+              className="mkContact"
+              onSubmit={(e) => {
+                e.preventDefault();
+                begin();
+              }}
+            >
+              <strong>
+                {label ? "Signed in · " + label : "How can we reach you?"}
+              </strong>
+              <label>
+                Name
+                <input
+                  autoComplete="name"
+                  required
+                  maxLength={120}
+                  pattern=".*\S.*"
+                  value={name}
+                  readOnly={!!label}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+              <label>
+                {saved ? "Use parent email on file or enter another" : "Email"}
+                <input
+                  type="email"
+                  autoComplete="email"
+                  placeholder={
+                    saved ? "Parent email on file" : "you@example.com"
+                  }
+                  required={!saved}
+                  maxLength={254}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </label>
+              <small>
+                {error ||
+                  "We’ll use these details to follow up on your request."}
+              </small>
+              <button>Start chat</button>
+            </form>
+          ) : (
+            <>
+              {owner && last?.contact_email && (
+                <small>
+                  {last.contact_name} · {last.player_label || "Guest"}
+                  <br />
+                  <a href={"mailto:" + last.contact_email}>
+                    {last.contact_email}
+                  </a>
+                </small>
+              )}
+              <div ref={bottom} role="log">
+                {!owner && (
+                  <p>
+                    Please explain what’s going wrong. Someone will assist you
+                    momentarily.
+                  </p>
+                )}
+                {messages.map((m) => (
+                  <p key={m.id} data-mine={m.staff === owner}>
+                    {m.body}
+                    {m.has_image &&
+                      (owner ? (
+                        <a
+                          className="mkPhoto"
+                          href={"/api/manakoa/help?owner=1&image=" + m.id}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <img
+                            alt="Customer screenshot"
+                            src={"/api/manakoa/help?owner=1&image=" + m.id}
+                          />
+                          Open full screenshot ↗
+                        </a>
+                      ) : (
+                        <strong> · Screenshot sent</strong>
+                      ))}
+                  </p>
+                ))}
+              </div>
+              {!owner && (
+                <div className="mkAttach">
+                  <input
+                    ref={file}
+                    hidden
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/heic,image/heif"
+                    aria-label="Select screenshot"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!f) return;
+                      processFile(true);
+                      warn("");
+                      try {
+                        attach(await screenshot(f));
+                      } catch {
+                        warn("Choose a readable PNG or JPEG under 20 MB.");
+                      } finally {
+                        processFile(false);
+                      }
+                    }}
+                  />
+                  {image && <img src={image} alt="Screenshot preview" />}
+                  <button
+                    type="button"
+                    disabled={processing || busy}
+                    onClick={() => (image ? attach("") : file.current?.click())}
+                  >
+                    {processing
+                      ? "Preparing…"
+                      : image
+                        ? "Remove screenshot"
+                        : "+ Add screenshot"}
+                  </button>
+                </div>
+              )}
+              <small role="status">
+                {error ||
+                  (offline
+                    ? "Reconnecting…"
+                    : owner
+                      ? "Reply to this customer"
+                      : "Keep this tab open for replies. Please leave out passwords and payment details.")}
+              </small>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  send();
+                }}
+              >
+                <textarea
+                  ref={input}
+                  aria-label="Message"
+                  rows={2}
+                  placeholder="Type a message…"
+                  maxLength={1500}
+                  readOnly={busy}
+                  value={draft}
+                  onChange={(e) => edit(e.target.value)}
+                />
+                <button
+                  disabled={busy || processing || (!draft.trim() && !image)}
+                >
+                  {busy ? "…" : "Send"}
+                </button>
+              </form>
+            </>
+          )}
         </section>
       )}
     </div>

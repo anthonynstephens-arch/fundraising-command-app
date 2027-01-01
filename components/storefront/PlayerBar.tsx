@@ -34,6 +34,7 @@ export default function PlayerBar({store,children}:{store:string,children:ReactN
    if(request!==latest.current)return
    if(action==='login')ask(!!d.jersey)
    if(!r.ok)throw Error(d.error||'Sign-in unavailable.')
+   if(action==='logout'||action==='login')window.dispatchEvent(new Event('mk-help-account'))
    if(action==='me')set(d)
    else if(action==='login'){
     const session=await fetch('/api/manakoa/player',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'me',store})})

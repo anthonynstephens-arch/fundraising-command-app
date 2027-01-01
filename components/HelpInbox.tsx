@@ -4,7 +4,9 @@ import Help from "@/components/ManakoaHelp";
 export default async function Inbox() {
   const { data, error } = await createAdminClient()
     .from("manakoa_help")
-    .select("thread,source,body,staff,created_at")
+    .select(
+      "thread,source,body,staff,created_at,contact_name,contact_email,player_label,has_image",
+    )
     .order("id", { ascending: false })
     .limit(500);
   if (error) throw Error("Unable to load conversations");
@@ -26,6 +28,15 @@ export default async function Inbox() {
           <p key={m.thread}>
             <a href={"#" + m.thread}>
               <strong>
+                {m.contact_name && (
+                  <>
+                    {m.contact_name} · {m.player_label || "Guest"}
+                    <br />
+                    {m.contact_email}
+                    <br />
+                  </>
+                )}
+                {m.has_image ? "Screenshot · " : ""}
                 {m.source} · {m.thread.slice(0, 6)}
               </strong>{" "}
               ·{" "}

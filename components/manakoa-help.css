@@ -113,3 +113,60 @@
 .mkHelp button:disabled {
   opacity: 0.55;
 }
+.mkHelp .mkContact {
+  flex-direction: column;
+  gap: 15px;
+  padding: 20px;
+  overflow: auto;
+}
+.mkHelp .mkContact input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 11px;
+  font: 16px system-ui;
+  color: #221a35;
+  background: white;
+  border: 1px solid #ccc3da;
+  border-radius: 10px;
+  margin-top: 5px;
+}
+.mkHelp .mkContact button {
+  justify-content: center;
+}
+.mkHelp .mkContact small {
+  padding: 0;
+}
+.mkHelp .mkAttach {
+  display: flex;
+  align-items: center;
+  padding: 4px 12px 0;
+  gap: 8px;
+}
+.mkHelp .mkAttach button {
+  font-size: 14px;
+  background: #f0e9ff;
+  color: #53259b;
+  min-height: 36px;
+}
+.mkHelp .mkAttach img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+.mkHelp .mkPhoto {
+  display: block;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.mkHelp .mkPhoto img {
+  display: block;
+  width: 100%;
+  max-height: 160px;
+  object-fit: contain;
+}
+.mkHelp small {
+  overflow-wrap: anywhere;
+}
+.mkHelp section {
+  height: min(550px, calc(100dvh - 38px));
+}

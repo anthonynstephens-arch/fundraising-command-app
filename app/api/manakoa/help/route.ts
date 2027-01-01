@@ -1,4 +1,6 @@
-import {notifyHelp} from "@/lib/manakoa/help-push";
+import sharp from "sharp";
+import { profile, validEmail } from "@/lib/manakoa/help-contact";
+import { notifyHelp } from "@/lib/manakoa/help-push";
 import { createHash } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { canReadActivity } from "@/lib/activity/owner";
@@ -17,13 +19,53 @@ async function handle(req: Request) {
   const url = new URL(req.url);
   const staff = url.searchParams.has("owner");
   if (staff && !(await canReadActivity())) return fail(403);
+  if (req.method === "GET" && url.searchParams.has("profile")) {
+    const source = url.searchParams.get("profile") || "";
+    if (!sources.includes(source)) return fail(400);
+    const p = await profile(source);
+    return Response.json(
+      p
+        ? {
+            name: p.name,
+            label: p.label,
+            session: p.session,
+            saved: validEmail(p.email),
+          }
+        : {},
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
+  }
+  if (staff && req.method === "GET" && url.searchParams.has("image")) {
+    const id = url.searchParams.get("image");
+    if (!id || !/^\d+$/.test(id)) return fail(400);
+    const { data } = await createAdminClient()
+      .from("manakoa_help")
+      .select("screenshot")
+      .eq("id", id)
+      .maybeSingle();
+    if (!data?.screenshot) return fail(404);
+    return new Response(
+      new Uint8Array(Buffer.from(data.screenshot, "base64")),
+      {
+        headers: {
+          "Content-Type": "image/jpeg",
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      },
+    );
+  }
   const key = req.headers.get("x-chat") || "";
   if (!/^[a-f0-9]{64}$/.test(key)) return fail(400);
   const thread = staff ? key : hash(key);
   const table = () => createAdminClient().from("manakoa_help");
   if (req.method === "GET") {
     const { data, error } = await table()
-      .select("id,body,staff,created_at,source")
+      .select(
+        staff
+          ? "id,body,staff,created_at,source,has_image,contact_name,contact_email,player_label"
+          : "id,body,staff,created_at,source,has_image",
+      )
       .eq("thread", thread)
       .order("id", { ascending: false })
       .limit(100);
@@ -39,15 +81,20 @@ async function handle(req: Request) {
   const body = typeof input?.body === "string" ? input.body.trim() : "";
   let source = input?.source;
   if (!body || body.length > 1500) return fail(400);
+  let contact_name = null,
+    contact_email = null,
+    player_label = null,
+    screenshot = null;
   let client = null;
   if (staff) {
     const { data } = await table()
-      .select("source")
+      .select("source,contact_name,contact_email,player_label")
       .eq("thread", thread)
       .limit(1)
       .maybeSingle();
     if (!data) return fail(404);
     source = data.source;
+    ({ contact_name, contact_email, player_label } = data);
   } else {
     if (!sources.includes(source)) return fail(400);
     client = hash(
@@ -61,6 +108,40 @@ async function handle(req: Request) {
       .gte("created_at", new Date(Date.now() - 60000).toISOString());
     if (error) return fail(503);
     if ((count || 0) >= 10) return fail(429);
+    const p = await profile(source);
+    if ((input.session || "") !== (p?.session || "")) return fail(409);
+    contact_name =
+      p?.name || (typeof input.name === "string" ? input.name.trim() : "");
+    contact_email =
+      (typeof input.email === "string" ? input.email.trim() : "") ||
+      p?.email ||
+      "";
+    player_label = p?.label || null;
+    if (
+      !contact_name ||
+      contact_name.length > 120 ||
+      /[\r\n]/.test(contact_name) ||
+      !validEmail(contact_email)
+    )
+      return fail(422);
+    if (input.image) {
+      if (typeof input.image !== "string" || input.image.length > 3000000)
+        return fail(413);
+      try {
+        const img = sharp(Buffer.from(input.image, "base64"), {
+          limitInputPixels: 12000000,
+        });
+        if ((await img.metadata()).format !== "jpeg") return fail(415);
+        screenshot = (
+          await img
+            .resize(2000, 2000, { fit: "inside", withoutEnlargement: true })
+            .jpeg({ quality: 88 })
+            .toBuffer()
+        ).toString("base64");
+      } catch {
+        return fail(415);
+      }
+    }
   }
   const { error } = await table().insert({
     thread,
@@ -68,10 +149,14 @@ async function handle(req: Request) {
     body,
     staff,
     client,
+    contact_name,
+    contact_email,
+    player_label,
+    screenshot,
   });
   if (error) return fail(503);
   if (!staff) {
-    const push = notifyHelp(thread,source).catch(()=>false);
+    const push = notifyHelp(thread, source).catch(() => false);
     try {
       const sender = emailSender();
       const info = await emailTransport().sendMail({
@@ -80,7 +165,14 @@ async function handle(req: Request) {
         priority: "high",
         subject: "Manakoa help · " + source + " · " + thread.slice(0, 6),
         text:
+          contact_name +
+          " <" +
+          contact_email +
+          "> " +
+          (player_label || "") +
+          "\n" +
           body +
+          (screenshot ? "\nScreenshot attached in Help." : "") +
           "\n\nReply in Fundraiser Command\nhttps://www.fundraisercommand.com/manakoa-help#" +
           thread,
       });
