@@ -1,0 +1,27 @@
+.mk-rail{position:relative;isolation:isolate;overflow:hidden;margin:24px auto 40px;max-width:1240px;background:radial-gradient(ellipse at top,#faf9ff,#e2dced);border-radius:22px;color:#211c30;font:16px Arial,sans-serif}
+.mk-rail>svg{position:absolute}
+.mk-rail button{appearance:none;cursor:pointer;border:0;background:none;color:inherit;padding:0;font:inherit}
+.mk-rail button:focus-visible{outline:3px solid #6747b5;outline-offset:-3px}
+.mk-rail .mr-top{display:flex;align-items:center;justify-content:space-between;padding:12px 20px 0;font-size:12px;letter-spacing:.16em;text-transform:uppercase}
+.mk-rail .mr-top button{height:44px;min-width:60px}
+.mk-rail .mr-stage{position:relative;touch-action:pan-y;user-select:none;overflow:clip}
+.mk-rail .mr-bar{position:absolute;left:0;right:0;height:9px;background:linear-gradient(#9993aa,white 24%,#858096 70%,#403952);box-shadow:0 4px 7px #31234833;border-radius:8px}
+.mk-rail [data-garment]{position:absolute;left:0}
+.mk-rail [data-garment] span,.mk-rail [data-turn] svg{position:absolute;inset:0;display:block;width:100%;height:100%;overflow:visible;pointer-events:none}
+.mk-rail [data-turn] .mr-photo{top:9%;height:91%;transform-origin:top;transform:skewX(var(--drape,0deg));filter:drop-shadow(3px 9px 6px #2a1c4233)}
+.mk-rail .mr-photo :is(img,canvas){position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:top center}
+.mk-rail .mr-photo canvas,.mk-rail .mr-photo .is-ready img{display:none}
+.mk-rail .mr-photo .is-ready canvas{display:block}
+.mk-rail .mr-controls{display:flex;align-items:center;justify-content:center;gap:12px;padding:0 12px}
+.mk-rail .mr-controls button:not(.mr-buy){background:white;border-radius:50%;flex:none;width:44px;height:44px;font-size:23px}
+.mk-rail .mr-controls .mr-buy{width:min(400px,100%);min-width:0;font-weight:700;line-height:1.25}
+.mk-rail .mr-buy>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mk-rail .mr-buy b{display:inline-block;background:#231d32;color:white;padding:11px 18px;border-radius:30px;margin-top:10px;font-size:14px}
+.mk-rail .mr-progress{display:flex;gap:5px;justify-content:center;margin:18px auto 22px}
+.mk-rail .mr-progress i{width:6px;height:6px;border-radius:6px;background:#aea4bc}
+.mk-rail .mr-progress i[data-current=true]{width:24px;background:#483563}
+@media(max-width:600px){
+.mk-rail .mr-controls{gap:4px;padding:0 6px}
+.mk-rail .mr-controls .mr-buy{font-size:14px}
+.mk-rail .mr-buy b{font-size:12px;padding:10px}
+}
