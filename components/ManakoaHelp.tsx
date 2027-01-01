@@ -12,6 +12,9 @@ const pages: Record<string, string> = {
   "/customize/manakoa-flag-football": "Flag Football designer",
 };
 type Msg = {
+  ai: boolean;
+  human: boolean;
+  handoff_note?: string;
   has_image: boolean;
   contact_name?: string;
   contact_email?: string;
@@ -156,6 +159,7 @@ function Chat({
     };
   }, [token, url, open, busy]);
   const last = messages.at(-1);
+  const human = messages.some((m) => m.human || (m.staff && !m.ai));
   useEffect(() => {
     if (open) {
       read(last?.id || 0);
@@ -166,8 +170,8 @@ function Chat({
   useEffect(() => {
     if (open && started) input.current?.focus();
   }, [open, started]);
-  async function send(capture = false) {
-    if ((!draft.trim() && !capture) || busy) return;
+  async function send(capture = false, requestHuman = false) {
+    if ((!draft.trim() && !capture && !requestHuman) || busy) return;
     sending(true);
     warn("");
     try {
@@ -186,7 +190,11 @@ function Chat({
         method: "POST",
         headers: { "x-chat": token, "Content-Type": "application/json" },
         body: JSON.stringify({
-          body: draft.trim() || "Screenshot",
+          body:
+            draft.trim() ||
+            (requestHuman ? "I’d like to talk to a human." : "Screenshot"),
+          ai: !human && !requestHuman,
+          human: requestHuman,
           source,
           name,
           email,
@@ -217,7 +225,11 @@ function Chat({
       }
       const data = await r.json();
       edit("");
-      if (capture) warn("Screenshot sent to Manakoa support.");
+      if (data.human && !owner)
+        warn(
+          "Your message is in the team’s inbox. Keep this tab open for replies.",
+        );
+      else if (capture) warn("Screenshot sent to Manakoa support.");
       if (data.alertFailed)
         warn("Message saved, but the alert failed. A reply may take longer.");
     } catch {
@@ -304,7 +316,7 @@ function Chat({
               </label>
               <small>
                 {error ||
-                  "We’ll use these details to follow up on your request."}
+                  "AI answers first. Messages and screenshots may be reviewed by AI and our team. Leave out private details. You can ask for a person anytime."}
               </small>
               <button>Start chat</button>
             </form>
@@ -319,15 +331,33 @@ function Chat({
                   </a>
                 </small>
               )}
+              {!owner && !human && (
+                <button
+                  className="mkHuman"
+                  disabled={busy}
+                  onClick={() => send(false, true)}
+                >
+                  Talk to a human
+                </button>
+              )}
+              {!owner && human && <small>Team support · AI paused</small>}
+              {owner && last?.handoff_note && (
+                <small>{last.handoff_note}</small>
+              )}
               <div ref={bottom} role="log">
                 {!owner && (
                   <p>
-                    Please explain what’s going wrong. Someone will assist you
-                    momentarily.
+                    I’m Manakoa’s AI assistant. Tell me what’s going wrong or
+                    ask about shirts, fit or designs.
                   </p>
                 )}
                 {messages.map((m) => (
-                  <p key={m.id} data-mine={m.staff === owner}>
+                  <p key={m.id} data-mine={m.staff === owner && !m.ai}>
+                    {m.staff && (
+                      <strong style={{ display: "block" }}>
+                        {m.ai ? "Manakoa AI" : "Support team"}
+                      </strong>
+                    )}
                     {m.body}
                     {m.has_image &&
                       (owner ? (
@@ -373,12 +403,14 @@ function Chat({
                 </div>
               )}
               <small role="status">
-                {error ||
-                  (offline
-                    ? "Reconnecting…"
-                    : owner
-                      ? "Reply to this customer"
-                      : "Sends this visible page and your message to support. Chat and form fields are hidden.")}
+                {busy
+                  ? "Sending…"
+                  : error ||
+                    (offline
+                      ? "Reconnecting…"
+                      : owner
+                        ? "Reply to this customer"
+                        : "Captures this page for AI and team review. Chat and form fields are hidden.")}
               </small>
               <form
                 onSubmit={(e) => {

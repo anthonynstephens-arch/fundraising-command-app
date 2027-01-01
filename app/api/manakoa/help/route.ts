@@ -1,3 +1,5 @@
+import { advise, needsHuman } from "@/lib/manakoa/help-ai";
+export const maxDuration = 60;
 import sharp from "sharp";
 import { profile, validEmail } from "@/lib/manakoa/help-contact";
 import { notifyHelp } from "@/lib/manakoa/help-push";
@@ -63,8 +65,8 @@ async function handle(req: Request) {
     const { data, error } = await table()
       .select(
         staff
-          ? "id,body,staff,created_at,source,has_image,contact_name,contact_email,player_label"
-          : "id,body,staff,created_at,source,has_image",
+          ? "id,body,staff,ai,human,created_at,source,has_image,handoff_note,contact_name,contact_email,player_label"
+          : "id,body,staff,ai,human,created_at,source,has_image",
       )
       .eq("thread", thread)
       .order("id", { ascending: false })
@@ -143,19 +145,79 @@ async function handle(req: Request) {
       }
     }
   }
-  const { error } = await table().insert({
-    thread,
-    source,
-    body,
-    staff,
-    client,
-    contact_name,
-    contact_email,
-    player_label,
-    screenshot,
-  });
+  const prior = await table()
+    .select("id")
+    .eq("thread", thread)
+    .or("human.eq.true,and(staff.eq.true,ai.eq.false)")
+    .limit(1);
+  const human =
+    staff ||
+    !!prior.error ||
+    !!prior.data?.length ||
+    input.ai !== true ||
+    input.human === true ||
+    needsHuman(body);
+  const { error, data: sent } = await table()
+    .insert({
+      human,
+      thread,
+      source,
+      body,
+      staff,
+      client,
+      contact_name,
+      contact_email,
+      player_label,
+      screenshot,
+    })
+    .select("id")
+    .single();
   if (error) return fail(503);
   if (!staff) {
+    let note = prior.data?.length
+      ? "Customer follow-up"
+      : "Customer requested a person";
+    if (!human) {
+      try {
+        const result = await advise(
+          thread,
+          source,
+          body,
+          screenshot,
+          !!player_label,
+        );
+        const { data: latest } = await table()
+          .select("id")
+          .eq("thread", thread)
+          .order("id", { ascending: false })
+          .limit(1)
+          .single();
+        if (latest && latest.id !== sent.id) return Response.json({ ok: true });
+        if (latest && !result.human && result.answer) {
+          const saved = await table().insert({
+            thread,
+            source,
+            body: result.answer,
+            staff: true,
+            ai: true,
+            contact_name,
+            contact_email,
+            player_label,
+          });
+          if (!saved.error) return Response.json({ ok: true, ai: true });
+        }
+        note = result.summary || "Needs staff review";
+      } catch (e) {
+        console.error(
+          "Manakoa AI fallback",
+          e instanceof Error && /^Gateway [0-9]+$/.test(e.message)
+            ? e.message
+            : "unavailable",
+        );
+        note = "AI unavailable. Please reply directly.";
+      }
+    }
+    await table().update({ human: true, handoff_note: note }).eq("id", sent.id);
     const push = notifyHelp(thread, source).catch(() => false);
     try {
       const sender = emailSender();
@@ -163,8 +225,14 @@ async function handle(req: Request) {
         from: sender.from,
         to: sender.bcc,
         priority: "high",
-        subject: "Manakoa help · " + source + " · " + thread.slice(0, 6),
+        subject:
+          "Manakoa · Human help needed · " +
+          source +
+          " · " +
+          thread.slice(0, 6),
         text:
+          note +
+          "\n\n" +
           contact_name +
           " <" +
           contact_email +
@@ -180,9 +248,9 @@ async function handle(req: Request) {
       await push;
     } catch {
       console.error("Manakoa alert failed", thread.slice(0, 6));
-      return Response.json({ alertFailed: !(await push) });
+      return Response.json({ human: true, alertFailed: !(await push) });
     }
   }
-  return Response.json({ ok: true });
+  return Response.json({ ok: true, human: true });
 }
 export { handle as GET, handle as POST };

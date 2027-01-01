@@ -33,7 +33,7 @@ export async function notifyHelp(
           JSON.stringify({
             id: "help-" + thread,
             title: thread
-              ? "Manakoa · New chat"
+              ? "Manakoa · Human help needed"
               : "Manakoa · Test notification",
             body: thread
               ? source + " · Tap to reply."

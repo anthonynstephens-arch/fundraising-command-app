@@ -5,7 +5,7 @@ export default async function Inbox() {
   const { data, error } = await createAdminClient()
     .from("manakoa_help")
     .select(
-      "thread,source,body,staff,created_at,contact_name,contact_email,player_label,has_image",
+      "thread,source,body,staff,ai,human,handoff_note,created_at,contact_name,contact_email,player_label,has_image",
     )
     .order("id", { ascending: false })
     .limit(500);
@@ -28,6 +28,14 @@ export default async function Inbox() {
           <p key={m.thread}>
             <a href={"#" + m.thread}>
               <strong>
+                {m.ai
+                  ? "AI replied"
+                  : m.staff
+                    ? "Team replied"
+                    : m.human
+                      ? "Needs your reply"
+                      : "AI reviewing"}
+                <br />
                 {m.contact_name && (
                   <>
                     {m.contact_name} · {m.player_label || "Guest"}
@@ -45,8 +53,15 @@ export default async function Inbox() {
               })}{" "}
               ET
               <br />
-              {m.staff ? "You" : "Customer"} — {m.body.slice(0, 100)}
+              {m.ai ? "AI" : m.staff ? "You" : "Customer"} —{" "}
+              {m.body.slice(0, 100)}
             </a>
+            {m.handoff_note && (
+              <>
+                <br />
+                {m.handoff_note}
+              </>
+            )}{" "}
           </p>
         );
       })}
