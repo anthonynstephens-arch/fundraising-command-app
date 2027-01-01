@@ -5,7 +5,7 @@ import type { StoreImage } from "@/lib/public/storefront";
 
 // Clear only white pixels connected to the outer edge. White printing inside
 // the garment stays intact; the original Shopify asset is never changed.
-export function clearExteriorWhite(pixels: Uint8ClampedArray, width: number, height: number) {
+export function clearExteriorWhite(pixels: Uint8ClampedArray, width: number, height: number, threshold = 240) {
   // Already-cut-out assets own their alpha mask. Flooding through transparent
   // pixels into white fabric destroys light garments (especially the shorts).
   for (let offset = 3; offset < pixels.length; offset += 4) {
@@ -19,7 +19,7 @@ export function clearExteriorWhite(pixels: Uint8ClampedArray, width: number, hei
     visited[index] = 1;
     const offset = index * 4;
     const r = pixels[offset], g = pixels[offset + 1], b = pixels[offset + 2];
-    if (pixels[offset + 3] > 0 && (Math.min(r, g, b) < 240 || Math.max(r, g, b) - Math.min(r, g, b) > 12)) return;
+    if (pixels[offset + 3] > 0 && (Math.min(r, g, b) < threshold || Math.max(r, g, b) - Math.min(r, g, b) > 12)) return;
     queue[tail++] = index;
   }
   for (let x = 0; x < width; x++) { visit(x); visit((height - 1) * width + x); }
@@ -34,7 +34,7 @@ export function clearExteriorWhite(pixels: Uint8ClampedArray, width: number, hei
   }
 }
 
-export function FloatingProductImage({ image, title, secondary = false }: { image?: StoreImage; title: string; secondary?: boolean }) {
+export function FloatingProductImage({ image, title, secondary = false, threshold = 240 }: { image?: StoreImage; title: string; secondary?: boolean; threshold?: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const sourceRef = useRef<HTMLImageElement>(null);
   const [ready, setReady] = useState(false);
@@ -50,13 +50,13 @@ export function FloatingProductImage({ image, title, secondary = false }: { imag
             if (!context) { setFailed(true); return; }
             context.drawImage(source, 0, 0, target.width, target.height);
             const frame = context.getImageData(0, 0, target.width, target.height);
-            clearExteriorWhite(frame.data, target.width, target.height);
+            clearExteriorWhite(frame.data, target.width, target.height, threshold);
             const center = (Math.floor(target.height / 2) * target.width + Math.floor(target.width / 2)) * 4;
             setLight(frame.data[center] * .2126 + frame.data[center + 1] * .7152 + frame.data[center + 2] * .0722 > 170);
             context.putImageData(frame, 0, 0);
             setReady(true);
           } catch { setFailed(true); }
-  }, []);
+  }, [threshold]);
   useEffect(() => {
     setReady(false);
     setFailed(false);

@@ -3,9 +3,24 @@
 import * as React from 'react'
 import type { StoreProduct } from '@/lib/public/storefront'
 import { FloatingProductImage } from '@/components/storefront/FloatingProductImage'
+import {useBack} from '@/components/storefront/PlayerBar'
 import SalePrice from '@/components/storefront/SalePrice'
 import './rail.css'
 
+// Nine views at 10-degree intervals from the matching SanMar GLB.
+// Limit to the verified catalog garment, fit and color. No GLB download on the shopper's device.
+const models:Record<string,[string,string]>={
+ '10797679247653':['White',"DV7299_White"],'10797683474725':['Black',"DV7299_Black"],
+ '10797689864485':['White','PC55_White'],'10876344664357':['Black','DV7299_Black'],
+ '10876373270821':['Anthracite','NKDR1499_Anthracite'],'10876338929957':['Black','NKHQ4550_Black'],
+ '10878019535141':['Black','SF500_Black']
+}
+function railModel(p:StoreProduct){
+ const match=models[p.id], variant=p.variants.find(v=>v.available)
+ if(!match||!variant)return null
+ const fit=variant.selectedOptions.find(o=>/^fit$/i.test(o.name))?.value
+ return (!fit||fit==="Men's"||fit==='Unisex')&&variant.selectedOptions.some(o=>/^colou?r$/i.test(o.name)&&o.value===match[0])?match[1]:null
+}
 const featured = {
   volleyball: ['10797679247653','10894241726757','10920645853477','10894241104165','10879897043237','10797683474725','10797689864485','10920666824997'],
   'flag-football': ['10876344664357','10876475277605','10876373270821','10880415531301','10876472230181','10876338929957','10879897043237','10878019535141']
@@ -18,54 +33,20 @@ export default function ClubRail({products,club,select}:Props){
     const extras=available.filter(p=>!picks.includes(p)&&/\b(tee|shirt|hoodie|sweatshirt|crewneck|long sleeve)\b/i.test(p.title))
     return [...picks,...extras].slice(0,8)
   },[products,club])
-  return items.length>=3 ? <Rail key={items.map(p=>p.id).join('-')} items={items} select={select}/> : null
+  return items.length>=3 ? <Rail club={club} key={items.map(p=>p.id).join('-')} items={items} select={select}/> : null
 }
 const VB_W = 200;
 const VB_H = 310;
 const ASPECT = VB_W / VB_H;
-const HOOK_TOP = 4;
-const RAIL_R = 4.6;
+
+
 const REST = -70;
-const PERSPECTIVE = 1100;
 const GAP = 0.035;
 const MAX_H = 400;
 const MIN_WIDE_H = 200;
 const CAROUSEL_H = 340;
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
-}
-
-function Defs({ uid }: { uid: string }) {
-  return (
-    <svg aria-hidden="true" width="0" height="0" className="absolute" focusable="false">
-      <defs>
-        <linearGradient id={`${uid}-chrome`} gradientUnits="userSpaceOnUse" x1="98.5" x2="101.7" y1="0" y2="0">
-          <stop offset="0" stopColor="color-mix(in oklab, white 45%, gray)" />
-          <stop offset="0.35" stopColor="white" />
-          <stop offset="0.78" stopColor="color-mix(in oklab, gray 65%, black)" />
-          <stop offset="1" stopColor="color-mix(in oklab, gray 75%, white)" />
-        </linearGradient>
-      </defs>
-    </svg>
-  );
-}
-
-const HOOK = "M100,36 L100,-0.4 C100,-3.4 102.2,-4.2 103.9,-2.8 C104.9,-2 105.4,-1.2 105.6,-0.2";
-const HOOK_HI = "M99.5,30 L99.5,-0.2 C99.5,-2.4 101,-3.2 102.4,-2.6";
-const BAR = "M38,57 Q70,38 100,36 Q130,38 162,57";
-const BAR_HI = "M40,54.5 Q71,35.5 100,33.5 Q129,35.5 160,54.5";
-
-function Hook({ uid }: { uid: string }) {
-  return (
-    <>
-      <path d={HOOK} fill="none" stroke="black" strokeOpacity="0.28" strokeWidth="3.4" strokeLinecap="round" transform="translate(0.9 1.1)" />
-      <path d={HOOK} fill="none" stroke={`url(#${uid}-chrome)`} strokeWidth="2.6" strokeLinecap="round" />
-      <path d={HOOK_HI} fill="none" stroke="white" strokeOpacity="0.6" strokeWidth="0.6" strokeLinecap="round" />
-      <ellipse cx="105.9" cy="0.6" rx="1.9" ry="0.9" fill="black" fillOpacity="0.4" />
-      <rect x="96" y="27" width="8" height="9" rx="2" fill={`url(#${uid}-chrome)`} />
-      <rect x="97.2" y="28.2" width="2" height="6.6" rx="1" fill="white" fillOpacity="0.5" />
-    </>
-  );
 }
 
 type Sim = {
@@ -87,9 +68,9 @@ function footprint(h: number, angle: number, sideW = 0.4) {
 }
 
 
-function Rail({items,select}:{items:StoreProduct[],select:Props['select']}) {
-  const autoplay=true, interval=4300
-  const uid = React.useId().replace(/[^a-zA-Z0-9_-]/g, "");
+function Rail({items,select,club}:{club:Props["club"],items:StoreProduct[],select:Props['select']}) {
+  const autoplay=true
+
   const count = items.length;
   const stageRef = React.useRef(null as HTMLDivElement | null);
   const slots = React.useRef([] as (HTMLButtonElement | null)[]);
@@ -166,7 +147,9 @@ function Rail({items,select}:{items:StoreProduct[],select:Props['select']}) {
     if (sw) sw.style.transform = `rotate(${swing.toFixed(3)}deg)`;
     const tu = turns.current[i];
     if (tu) {
-      tu.style.transform = `perspective(${PERSPECTIVE}px) rotateY(${angle.toFixed(2)}deg)`;
+      const side=clamp((Math.abs(angle)-42)/22,0,1)
+      tu.style.setProperty('--side',side.toFixed(3))
+      tu.style.setProperty('--rack-angle',angle.toFixed(2)+'deg')
     }
     const lag = clamp(-(s.vswing[i] ?? 0) * 0.018, -5, 5);
     const dr = drapes.current[i];
@@ -298,18 +281,46 @@ function Rail({items,select}:{items:StoreProduct[],select:Props['select']}) {
     });
   }, [impulse]);
 
+  // Only request private artwork for the visible garment while shopping the rail.
+  const [visible,setVisible]=React.useState(false)
+  React.useEffect(()=>{
+    const stage=stageRef.current
+    if(!stage)return
+    if(!window.IntersectionObserver){setVisible(true);return}
+    const observer=new IntersectionObserver(([entry])=>setVisible(entry.isIntersecting))
+    observer.observe(stage)
+    return ()=>observer.disconnect()
+  },[])
+  const index=active??live.current.carouselIndex
+  const item=items[index]
+  const {player}=useBack(!!item.playerBackEligible)
+  const variant=item.variants.find(v=>v.available)
+  const url=visible && player && variant ? window.location.origin+'/stores/play-manakoa/'+club+'/back-preview/'+variant.id+'.webp?personal=1' : ''
+  const identity=url && player ? player.id+'-'+url : ''
+  const [loaded,setLoaded]=React.useState('')
+  const [turned,setTurned]=React.useState<string|null>(null)
+  const ready=!!identity && loaded===identity
+  const rear=ready && turned===identity
+  const interval=identity?7800:4300
+  React.useLayoutEffect(()=>{setLoaded('');setTurned(null)},[identity])
+  React.useEffect(()=>{
+    if(!ready||!playing||reduced)return
+    const show=setTimeout(()=>setTurned(identity),1550)
+    const hide=setTimeout(()=>setTurned(''),4500)
+    return ()=>{clearTimeout(show);clearTimeout(hide)}
+  },[ready,playing,reduced,identity])
   const stop = React.useCallback(() => setPlaying(false), []);
 
   React.useEffect(() => {
-    if (!playing || reduced || count === 0 || !size.width) return;
+    if (!visible || !playing || reduced || count === 0 || !size.width) return;
     const first = window.setTimeout(function advance() {
       const current = live.current.active;
       choose(current === null ? 0 : (current + 1) % live.current.count);
       timer = window.setTimeout(advance, interval);
-    }, active === null ? 1100 : interval);
+    }, ready ? 5900 : interval);
     let timer = first;
     return () => window.clearTimeout(timer);
-  }, [playing, reduced, count, interval, size.width, choose, active]);
+  }, [visible, playing, reduced, count, interval, size.width, choose, active, ready]);
 
   function nearest(clientX: number, clientY: number) {
     const stage = stageRef.current;
@@ -426,27 +437,27 @@ function Rail({items,select}:{items:StoreProduct[],select:Props['select']}) {
   };
 
 
-  const index=active??live.current.carouselIndex
-  const item=items[index]
   const stepBy=(delta:number)=>{stop();choose((index+delta+count)%count)}
-  const h=size.h, boxW=h*ASPECT, railY=Math.round(h*.07)+10
+  const h=size.h, boxW=h*ASPECT
   return <section className="mk-rail" aria-label="Featured apparel" data-mode={size.carousel?'carousel':'rail'}>
-    <Defs uid={uid}/>
+
     <div className="mr-top"><strong>On the rack</strong>
       {!reduced&&<button type="button" onClick={()=>setPlaying(!playing)}>{playing?'Pause':'Play'}</button>}
     </div>
-    <div className="mr-stage" ref={stageRef} style={{height:railY+h*.93}} role="group" aria-label="Browse garments"
+    <div className="mr-stage" ref={stageRef} style={{height:h*.88}} role="group" aria-label="Browse garments"
         onPointerMove={onPointerMove}
         onPointerDown={onPointerDown}
         onPointerUp={(event) => finishPointer(event, false)}
         onPointerCancel={(event) => finishPointer(event, true)}
         onKeyDown={onKeyDown}>
 
-      <div className="mr-bar" style={{top:railY}}/>
-      {items.map((p,i)=><button key={p.id} type="button" data-garment={i}
+
+      {items.map((p,i)=>{
+        const model=railModel(p)
+        return <button key={p.id} type="button" data-garment={i}
         ref={node=>{slots.current[i]=node}} tabIndex={i===index?0:-1}
         aria-label={'View '+p.title} aria-haspopup="dialog"
-        style={{top:railY-HOOK_TOP*h/VB_H,width:boxW,height:h,zIndex:index===i?30:10+i}}
+        style={{top:0,width:boxW,height:h,zIndex:index===i?30:10+i}}
         onFocus={()=>{if(pointer.current.id<0){stop();choose(i)}}}
         onClick={event=>{
           const hit=event.detail===0?i:pendingOpen.current
@@ -455,18 +466,30 @@ function Rail({items,select}:{items:StoreProduct[],select:Props['select']}) {
         }}>
         <span ref={node=>{swings.current[i]=node}} style={{transformOrigin:'50% 1.3%'}}>
           <span ref={node=>{turns.current[i]=node}} data-turn="">
-            <svg aria-hidden="true" viewBox="0 0 200 310">
-              <path d={BAR} fill="none" stroke="#322a42" strokeWidth="9" strokeLinecap="round"/>
-              <path d={BAR_HI} fill="none" stroke="#716785" strokeWidth="1.5"/>
-              <Hook uid={uid}/>
-            </svg>
-            <span className="mr-photo" ref={node=>{drapes.current[i]=node}}>
-              <FloatingProductImage image={p.images[0]} title={p.title}/>
+            <span className="mr-photo" data-model={model||undefined} ref={node=>{drapes.current[i]=node}}>
+              <span className="mr-pivot"><span className="mr-flip" data-rear={index===i&&ready&&turned!==null?rear:undefined}>
+                <span className="mr-face"><FloatingProductImage image={p.images[0]} title={p.title}/></span>
+                {index===i&&identity&&<span key={identity} className="mr-face mr-back"
+                    data-preview="personal"
+                    onLoadCapture={e=>{
+                      const target=e.target as HTMLImageElement
+                      if(target.naturalWidth && target.isConnected)setLoaded(identity)
+                    }}>
+                  <FloatingProductImage threshold={250} image={{url,altText:'Assigned player graphic on upper back',width:1200,height:1440}} title={p.title}/>
+                </span>}
+              </span>
+              </span>
+              {model&&<span className="mr-model" aria-hidden="true" style={{backgroundImage:'url(/brand/manakoa/rail/'+model+'.webp)',filter:model.includes('White')?'brightness(.96)':model.includes('Anthracite')?'brightness(.43)':'brightness(.65)'}}/>}
             </span>
           </span>
         </span>
-      </button>)}
+      </button>})}
     </div>
+    {identity&&<div className="mr-preview">
+      {ready?<button type="button" aria-pressed={rear} onClick={()=>{stop();setTurned(rear?'':identity)}}>
+        {rear?'Show front':'Show my back'} · Optional +$5 each
+      </button>:<span>Player graphic · Optional +$5 each</span>}
+    </div>}
     <div className="mr-controls">
       <button type="button" aria-label="Previous garment" onClick={()=>stepBy(-1)}>←</button>
       <button type="button" className="mr-buy" aria-haspopup="dialog" onClick={()=>{stop();select(item)}}>
