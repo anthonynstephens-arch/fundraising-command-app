@@ -29,6 +29,7 @@
     "@supabase/ssr": "latest",
     "@supabase/supabase-js": "latest",
     "@types/web-push": "^3.6.4",
+    "html2canvas-pro": "^2.8.1",
     "jspdf": "^3.0.3",
     "next": "latest",
     "nodemailer": "10.0.10",

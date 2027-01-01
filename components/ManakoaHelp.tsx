@@ -74,9 +74,6 @@ function Chat({
   const [saved, hasEmail] = useState(false);
   const [ready, loaded] = useState(owner);
   const [started, start] = useState(owner);
-  const [image, attach] = useState("");
-  const [processing, processFile] = useState(false);
-  const file = useRef<HTMLInputElement>(null);
   const storage = "mk-contact-" + (session || "guest");
   useEffect(() => {
     if (owner || !open) return;
@@ -99,7 +96,6 @@ function Chat({
         if (session !== (p.session || "")) {
           setMessages([]);
           edit("");
-          attach("");
         }
         identify(p.session || "");
         setLabel(p.label || "");
@@ -170,11 +166,22 @@ function Chat({
   useEffect(() => {
     if (open && started) input.current?.focus();
   }, [open, started]);
-  async function send() {
-    if ((!draft.trim() && !image) || busy || processing) return;
+  async function send(capture = false) {
+    if ((!draft.trim() && !capture) || busy) return;
     sending(true);
     warn("");
     try {
+      let image = "";
+      if (capture) {
+        try {
+          image = await screenshot();
+        } catch {
+          warn(
+            "Could not capture this page. Nothing was sent. Try again once it loads.",
+          );
+          return;
+        }
+      }
       const r = await fetch(url, {
         method: "POST",
         headers: { "x-chat": token, "Content-Type": "application/json" },
@@ -197,7 +204,7 @@ function Chat({
         return;
       }
       if (r.status === 413 || r.status === 415) {
-        warn("Choose a smaller PNG or JPEG screenshot.");
+        warn("Could not send this screenshot. Please try again.");
         return;
       }
       if (!r.ok) {
@@ -210,7 +217,7 @@ function Chat({
       }
       const data = await r.json();
       edit("");
-      attach("");
+      if (capture) warn("Screenshot sent to Manakoa support.");
       if (data.alertFailed)
         warn("Message saved, but the alert failed. A reply may take longer.");
     } catch {
@@ -344,38 +351,24 @@ function Chat({
               </div>
               {!owner && (
                 <div className="mkAttach">
-                  <input
-                    ref={file}
-                    hidden
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,image/heic,image/heif"
-                    aria-label="Select screenshot"
-                    onChange={async (e) => {
-                      const f = e.target.files?.[0];
-                      e.target.value = "";
-                      if (!f) return;
-                      processFile(true);
-                      warn("");
-                      try {
-                        attach(await screenshot(f));
-                      } catch {
-                        warn("Choose a readable PNG or JPEG under 20 MB.");
-                      } finally {
-                        processFile(false);
-                      }
-                    }}
-                  />
-                  {image && <img src={image} alt="Screenshot preview" />}
                   <button
                     type="button"
-                    disabled={processing || busy}
-                    onClick={() => (image ? attach("") : file.current?.click())}
+                    disabled={busy}
+                    onClick={() => send(true)}
                   >
-                    {processing
-                      ? "Preparing…"
-                      : image
-                        ? "Remove screenshot"
-                        : "+ Add screenshot"}
+                    <svg
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 6h5l2-3h4l2 3h5v14H3z" />
+                      <circle cx="12" cy="13" r="4" />
+                    </svg>
+                    Capture &amp; send screenshot
                   </button>
                 </div>
               )}
@@ -385,7 +378,7 @@ function Chat({
                     ? "Reconnecting…"
                     : owner
                       ? "Reply to this customer"
-                      : "Keep this tab open for replies. Please leave out passwords and payment details.")}
+                      : "Sends this visible page and your message to support. Chat and form fields are hidden.")}
               </small>
               <form
                 onSubmit={(e) => {
@@ -403,9 +396,7 @@ function Chat({
                   value={draft}
                   onChange={(e) => edit(e.target.value)}
                 />
-                <button
-                  disabled={busy || processing || (!draft.trim() && !image)}
-                >
+                <button disabled={busy || !draft.trim()}>
                   {busy ? "…" : "Send"}
                 </button>
               </form>

@@ -143,15 +143,11 @@
   gap: 8px;
 }
 .mkHelp .mkAttach button {
+  width:100%;justify-content:center;
   font-size: 14px;
   background: #f0e9ff;
   color: #53259b;
   min-height: 36px;
-}
-.mkHelp .mkAttach img {
-  width: 48px;
-  height: 48px;
-  object-fit: contain;
 }
 .mkHelp .mkPhoto {
   display: block;
