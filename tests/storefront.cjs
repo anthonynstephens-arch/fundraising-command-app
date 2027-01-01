@@ -17,7 +17,7 @@ assert.ok(publicCampaigns.includes('shopifyVariantId:String(row.shopify_variant_
 assert.ok(checkout.includes('.eq("campaign_id",campaign.id).eq("is_active",true)'), 'Checkout must reject variants outside the campaign')
 assert.ok(checkout.includes('inventoryQuantity>=quantity'), 'Checkout must revalidate requested inventory quantity')
 assert.ok(checkout.includes('attributes[fundraiser_campaign_id]'), 'Shopify cart must retain campaign attribution')
-assert.ok(checkout.includes('variantIds.map(id=>`${id}:${consolidated.get(id)}`).join(",")'), 'Shopify cart permalink must preserve every variant and quantity')
+assert.ok(checkout.includes('Array.from(consolidated,([id,quantity])=>`${id}:${quantity}`).join(",")'), 'Shopify cart permalink must preserve every variant and quantity')
 
 console.log('PASS: storefront variants, campaign-scoped cart, inventory validation, and Shopify handoff are wired.')
 
@@ -84,5 +84,7 @@ assert.throws(()=>validSections(groups,new Set(['101'])),/no longer/)
 assert.throws(()=>validSections([{id:'test',title:' ',productIds:[]}],new Set()),/title/)
 assert.throws(()=>validSections([{id:'a',title:'Youth',productIds:[]},{id:'b',title:'youth',productIds:[]}],new Set()),/distinct/)
 console.log('PASS: section order, duplicate products, stale listings and unassigned garments.')
+require('./manakoa-back-print.cjs')
 require('./store-sections.cjs')
 require('./shopify-admin.cjs')
+

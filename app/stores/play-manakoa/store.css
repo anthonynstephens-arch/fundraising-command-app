@@ -197,3 +197,15 @@
 .mk-shelf>header h3 {margin:0; color:#15121d; font:900 clamp(26px,3.3vw,44px)/1.05 'Manakoa Winner','Arial Black',sans-serif; overflow-wrap:anywhere}
 .mk-shelf>header a {display:inline-flex; align-items:center; min-height:44px; color:#514268; font:700 13px Arial,sans-serif; text-decoration:underline; text-underline-offset:3px; white-space:nowrap}
 @media(max-width:640px){.mk-jump{gap:8px}.mk-jump a{gap:8px; padding:9px 13px; font-size:13px}.mk-shelf{margin:24px 0 36px}}
+
+.mk-detail-copy .mk-player-back-option {
+ display:flex;align-items:center;gap:12px;padding:14px;margin:16px 0;
+ border:1px solid #d4c8e2;border-radius:10px;background:#f5f1fa;color:#21182d;cursor:pointer;
+}
+.mk-player-back-option:has(input:checked){border-color:#543080;background:#eee5fa}
+.mk-detail .mk-player-back-option input{width:20px;height:20px;padding:0;margin:0;flex:none;accent-color:#543080}
+.mk-player-back-option>span{display:grid;gap:5px;flex:1;min-width:0}
+.mk-player-back-option strong{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:14px}
+.mk-player-back-option strong span{white-space:nowrap;color:#543080}
+.mk-player-back-option small,.mk-preview-note{color:#514261;font-size:12px;line-height:1.5}
+.mk-product-gallery .mk-preview-note{margin:0 2px 2px}

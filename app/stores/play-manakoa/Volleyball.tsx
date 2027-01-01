@@ -1,27 +1,42 @@
 'use client'
 import SalePrice from '@/components/storefront/SalePrice'
 import {useBack} from '@/components/storefront/PlayerBar'
+import {backUnitPrice} from '@/lib/manakoa/back-print'
 import Image from 'next/image'
 import { storeGroups, type StoreLayout } from '@/lib/public/store-sections'
 import ProductGallery from './ProductGallery'
 import { useEffect, useImperativeHandle, useState, type ReactNode, type Ref } from 'react'
 import type { StoreStyle } from '@/lib/store-style/model'
-import type { StoreProduct } from '@/lib/public/storefront'
+import type { StoreProduct, StoreImage } from '@/lib/public/storefront'
 import { ManakoaInfo, type Campaign, useCampaignCart, CartDrawer, findVariant, selectedColorImage, garmentChoices, selectGarmentOption, campaignIsOpen, money } from '@/components/storefront/BaseStorefront'
 import { FloatingProductImage } from '@/components/storefront/FloatingProductImage'
 import { useDialogAccessibility } from '@/components/public/useDialogAccessibility'
 
 function Detail({product,campaign,onClose,onAdd,club}:{product:StoreProduct;campaign:Campaign;onClose:()=>void;onAdd:ReturnType<typeof useCampaignCart>['add'];club:'volleyball'|'flag-football'}) {
   const ref=useDialogAccessibility<HTMLDivElement>(true,onClose)
-  const [selected,setSelected]=useState<Record<string,string>>(()=>Object.fromEntries(product.options.filter(o=>o.values.length===1).map(o=>[o.name,o.values[0]])))
+  const [selected,setSelected]=useState<Record<string,string>>(()=>{
+    const first=product.variants.find(v=>v.available)||product.variants[0]
+    return Object.fromEntries(product.options.flatMap(o=>{
+      if(o.values.length===1)return [[o.name,o.values[0]]]
+      const value=first?.selectedOptions.find(v=>v.name===o.name)?.value
+      return product.playerBackEligible&&/^(fit|colou?r)$/i.test(o.name)&&value?[[o.name,value]]:[]
+    }))
+  })
   const [quantity,setQuantity]=useState(1)
   const [message,setMessage]=useState('')
-  const {option,back}=useBack(product.id)
+  const {option,back,player,signedIn}=useBack(!!product.playerBackEligible)
+  const [readyPersonal,setReadyPersonal]=useState('')
   const variant=findVariant(product,selected)
   const fitCover=selected.Fit && !selected.Color
     ? product.variants.find(v=>v.available && (v.image?.replacesFront || v.image?.views) &&
       v.selectedOptions.some(o=>o.name==='Fit' && o.value===selected.Fit))?.image : undefined
-  const preview=variant?.image||selectedColorImage(product,selected)||fitCover
+  const representative=product.variants.find(v=>v.available&&v.selectedOptions.every(o=>!/^(fit|colou?r)$/i.test(o.name)||selected[o.name]===o.value))
+  const preview=variant?.image||selectedColorImage(product,selected)||fitCover||representative?.image
+  const baseUrl=product.playerBackEligible&&representative?'/stores/play-manakoa/'+club+'/back-preview/'+representative.id+'.webp':''
+  const blankBack:StoreImage|undefined=baseUrl?{url:baseUrl,altText:product.title+' — Back',width:1200,height:1440,replacesFront:true}:undefined
+  const personalBack:StoreImage|undefined=baseUrl&&player?{url:baseUrl+'?personal=1',altText:product.title+' — Personalized upper back',width:1200,height:1440,replacesFront:true}:undefined
+  const personalKey=player&&personalBack?player.id+':'+personalBack.url:''
+  const personalReady=!!(personalKey&&readyPersonal===personalKey)
   const fit=selected.Fit || product.options.find(o=>o.name==='Fit')?.values[0]
   useEffect(()=>{
     // Only warm the open product's current fit, never the whole collection.
@@ -47,8 +62,8 @@ function Detail({product,campaign,onClose,onAdd,club}:{product:StoreProduct;camp
     return ()=>{queue.length=0}
   },[product,fit])
   const canBuy=campaign.shopifyConnected&&campaignIsOpen(campaign)
-  function add(){if(!variant?.available||!canBuy)return;onAdd({back,productId:product.id,variantId:variant.id,productTitle:product.title,variantTitle:variant.title,image:variant.image?.url||product.images[0]?.url||'',quantity,price:variant.price,campaignId:campaign.id,organizationId:campaign.organization_id});setMessage('Added to your cart.')}
-  return <div className="mk-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div className="mk-detail" ref={ref} role="dialog" aria-modal="true" aria-labelledby="mk-product-title"><button className="mk-close" onClick={onClose} aria-label="Close">×</button><div style={{minWidth:0}}><ProductGallery key={preview?.url} images={product.images} variantImage={preview} title={product.title} />{product.blanks?.length?<div style={{paddingInline:20,minWidth:0}}><ManakoaInfo blanks={product.blanks} selected={selected}/></div>:null}</div><div className="mk-detail-copy" style={{minWidth:0}}><p className="mk-label">MANAKOA {club==='volleyball'?'VOLLEYBALL':'FLAG FOOTBALL'}</p><h2 id="mk-product-title">{product.title}</h2><strong><SalePrice product={product} selected={variant}/></strong>{!product.blanks?.length&&product.description&&<details><summary style={{cursor:"pointer",paddingBlock:14}}>Product details</summary><p>{product.description}</p></details>}{canBuy?<><div className="mk-options">{product.options.map(o=><fieldset key={o.name}><legend>{o.name}</legend>{garmentChoices(product,o.name,o.values,selected).map(v=><button key={v} aria-pressed={selected[o.name]===v} onClick={()=>{setSelected(current=>selectGarmentOption(product,current,o.name,v));setMessage('')}}>{v}</button>)}</fieldset>)}</div>{option}<label>Quantity <input type="number" min="1" max="100" value={quantity} onChange={e=>setQuantity(Math.min(100,Math.max(1,Number(e.target.value)||1)))}/></label><button className="mk-button mk-add" disabled={!variant?.available} onClick={add}>{!variant?'CHOOSE YOUR OPTIONS':variant.available?'ADD TO CART':'UNAVAILABLE'}</button><p role="status">{message}</p></>:<p>Ordering is currently unavailable.</p>}</div></div></div>
+  function add(){if(!variant?.available||!canBuy||(back&&!personalReady))return;onAdd({back,productId:product.id,variantId:variant.id,productTitle:product.title,variantTitle:variant.title,image:variant.image?.url||product.images[0]?.url||'',quantity,price:variant.price,campaignId:campaign.id,organizationId:campaign.organization_id});setMessage('Added to your cart.')}
+  return <div className="mk-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div className="mk-detail" ref={ref} role="dialog" aria-modal="true" aria-labelledby="mk-product-title"><button className="mk-close" onClick={onClose} aria-label="Close">×</button><div style={{minWidth:0}}><ProductGallery key={(preview?.url||"")+baseUrl+(player?.id||"")} images={product.images} variantImage={preview} title={product.title} blankBack={blankBack} personalBack={personalBack} personalSelected={!!back} onPersonalLoad={()=>setReadyPersonal(personalKey)} />{product.blanks?.length?<div style={{paddingInline:20,minWidth:0}}><ManakoaInfo blanks={product.blanks} selected={selected}/></div>:null}</div><div className="mk-detail-copy" style={{minWidth:0}}><p className="mk-label">MANAKOA {club==='volleyball'?'VOLLEYBALL':'FLAG FOOTBALL'}</p><h2 id="mk-product-title">{product.title}</h2><strong><SalePrice product={product} selected={variant}/></strong>{!product.blanks?.length&&product.description&&<details><summary style={{cursor:"pointer",paddingBlock:14}}>Product details</summary><p>{product.description}</p></details>}{canBuy?<><div className="mk-options">{product.options.map(o=><fieldset key={o.name}><legend>{o.name}</legend>{garmentChoices(product,o.name,o.values,selected).map(v=><button key={v} aria-pressed={selected[o.name]===v} onClick={()=>{setSelected(current=>selectGarmentOption(product,current,o.name,v));setMessage('')}}>{v}</button>)}</fieldset>)}</div>{option}{baseUrl&&!player&&<p className="mk-preview-note">{signedIn?'No player graphic is assigned to your account yet.':'Players: sign in to preview your assigned name and number on the back for +$5.'}</p>}{back&&!personalReady&&<p className="mk-preview-note" role="status">Select My back to load your preview before adding personalization.</p>}<label>Quantity <input type="number" min="1" max="100" value={quantity} onChange={e=>setQuantity(Math.min(100,Math.max(1,Number(e.target.value)||1)))}/></label><button className="mk-button mk-add" disabled={!variant?.available||(!!back&&!personalReady)} onClick={add}>{!variant?'CHOOSE YOUR OPTIONS':variant.available?(back&&!personalReady?'LOAD PLAYER PREVIEW':('ADD TO CART · '+money(backUnitPrice(variant.price,back)*quantity))):'UNAVAILABLE'}</button><p role="status">{message}</p></>:<p>Ordering is currently unavailable.</p>}</div></div></div>
 }
 type ClubProps = {
   campaign: Campaign & {storefront_sections?: StoreLayout}

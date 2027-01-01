@@ -21,7 +21,7 @@ export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:
  const [thumbs,setThumbs]=useState<Record<string,string>>({})
  const [pending,setPending]=useState<Pick<Event,'reference'|'points'|'placed_at'>[]>([])
  const [balances,updateBalances]=useState<Record<string,number>>({})
- const [team,set]=useState<Player[]>([]),[form,config]=useState<Program>(defaults),[ledger,events]=useState<Event[]>([]),[products,catalog]=useState<Record<string,string>>({})
+ const [team,set]=useState<Player[]>([]),[form,config]=useState<Program>(defaults),[ledger,events]=useState<Event[]>([])
  const [busy,wait]=useState(true),[msg,note]=useState(''),[error,warn]=useState(''),[draft,edit]=useState<Player[]>([]),[q,search]=useState(''),[paste,copy]=useState(''),[url,preview]=useState('')
  const path='/api/portal/players?'+new URLSearchParams({org,store})
  async function api(body:any){
@@ -39,7 +39,7 @@ export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:
     pick(null);edit([]);copy('');note(body.action==='adjust'?(body.delta>0?'Balance updated. Parent email queued.':'Balance updated.'):'Saved successfully.')
    }
    const d=await api({action:'load'})
-   setThumbs(d.thumbs||{});updateBalances(d.balances);set(d.players);config(d.program);catalog(d.products);events(d.ledger);setPending(d.pending||[])
+   setThumbs(d.thumbs||{});updateBalances(d.balances);set(d.players);config(d.program);events(d.ledger);setPending(d.pending||[])
   }catch(e){warn(e instanceof Error?e.message:'Please try again.')}
   finally{wait(false)}
  }
@@ -123,18 +123,11 @@ export default function PlayerAdmin({org,store,label,rewards}:{org:string,store:
  </dialog>}</td>
  <td><button onClick={()=>{edit([p]);window.scrollTo({top:0})}}>Edit</button><button onClick={()=>run({action:'toggle',id:p.id})}>{p.active?'Pause':'Restore'}</button></td></tr>)}</tbody></table></div>
  {!team.length&&!busy&&<p>Add a player or upload a team roster to begin.</p>}</section>
- <Garments products={products} form={form} config={config} save={()=>run({action:'garments',form})}/>
+ <section><h2>Player back prints · $5 per garment</h2><p>Players with an assigned graphic can preview and add their personalization to shirts with a blank back. Existing back artwork is not replaced.</p></section>
  {!!prints.length&&<section><h2>Print instructions</h2>{prints.map(l=><div className={s.row} key={l.reference}><b>{l.reference}</b><span>{Object.entries(l.backs).map(([id,n])=>'Variant '+id+' × '+n).join(' · ')}</span>{art(l.graphic)}</div>)}</section>}</>}
  </fieldset>
  {url&&<dialog open className={s.art}><button onClick={()=>preview('')}>Close</button><img alt="Back print" src={url}/><a href={url} target="_blank" rel="noreferrer">Open original PNG</a></dialog>}
  </div>
-}
-function Garments({products,form,config,save}:{products:Record<string,string>,form:Program,config:(v:Program)=>void,save:()=>void}){
- const [q,search]=useState('')
- return <section><h2>Player back prints · {form.products.length} garments</h2><p>Offer the player’s uploaded graphic at no extra charge on selected styles.</p>
- <input type="search" placeholder="Find a garment" value={q} onChange={e=>search(e.target.value)}/>
- <div className={s.scroll}>{Object.entries(products).filter(([,title])=>title?.toLowerCase().includes(q.toLowerCase())).map(([id,title])=><label className={s.check} key={id}><input type="checkbox" checked={form.products.includes(id)} onChange={e=>config({...form,products:e.target.checked?[...form.products,id]:form.products.filter(v=>v!==id)})}/>{title}</label>)}</div>
- <button className={s.primary} onClick={save}>Save eligible garments</button></section>
 }
 function Adjustment({player,balance,unit,save}:{player:Player,balance:number,unit:string,save:(body:any)=>Promise<void>}){
  const [sign,direction]=useState(1),[value,amount]=useState(''),[reason,explain]=useState('')

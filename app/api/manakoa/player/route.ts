@@ -59,7 +59,7 @@ export async function POST(req:Request){
     db.from('mk_wallet').select('balance').eq('id',p.id).eq('store',store).single()
    ])
    if(options.error||claims.error||wallet.error)throw Error()
-   return reply({options:program.enabled?options.data:[],claims:claims.data,timeline:timeline.data,info,player:{id:p.id,jersey:p.jersey,last:p.last_name,products:p.graphic?program.products:[],
+   return reply({options:program.enabled?options.data:[],claims:claims.data,timeline:timeline.data,info,player:{id:p.id,jersey:p.jersey,last:p.last_name,hasGraphic:!!p.graphic,products:p.graphic?program.products:[],
     balance:Number(wallet.data.balance),history:data.filter(r=>r.points>0).slice(0,10)}})
   }
   const ip=req.headers.get('x-vercel-forwarded-for')||req.headers.get('x-forwarded-for')?.split(',')[0]||'unknown'

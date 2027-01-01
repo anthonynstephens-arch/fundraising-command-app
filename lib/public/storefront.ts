@@ -1,4 +1,5 @@
 import "server-only"
+import {canOfferPlayerBack} from "@/lib/manakoa/back-print"
 import {apparelSizeRank} from "@/lib/portal/product-builder"
 import {cache} from "react"
 import {unstable_cache} from "next/cache"
@@ -9,7 +10,7 @@ import {shopifyGraphQL, toShopifyGid} from "@/lib/shopify/admin"
 
 export type StoreImage={url:string;altText:string|null;width:number|null;height:number|null;replacesFront?:boolean;views?:StoreImage[]}
 export type StoreVariant={id:string;title:string;price:number;compareAtPrice?:number;available:boolean;selectedOptions:{name:string;value:string}[];image:StoreImage|null}
-export type StoreProduct={blanks?:Blank[];vendor?:string|null;id:string;handle:string;title:string;description:string;sizeGuide?:ProductSizeGuide;images:StoreImage[];options:{name:string;values:string[]}[];variants:StoreVariant[];minPrice:number;maxPrice:number;available:boolean}
+export type StoreProduct={playerBackEligible?:boolean;blanks?:Blank[];vendor?:string|null;id:string;handle:string;title:string;description:string;sizeGuide?:ProductSizeGuide;images:StoreImage[];options:{name:string;values:string[]}[];variants:StoreVariant[];minPrice:number;maxPrice:number;available:boolean}
 
 type ShopifyProduct={
   id:string;title:string;handle:string;vendor:string;description:string;descriptionHtml:string;status:string
@@ -169,7 +170,11 @@ export const getCampaignStorefront = cache(async (slug:string)=>{
       const images=cover?.views || (cover?[cover,...gallery.slice(1)]:gallery)
       const prices=variants.map(variant=>variant.price)
       const sizeGuide=getProductSizeGuide(product.descriptionHtml || "")
-      return {blanks:info?.get(product.id),id:numericId(product.id),handle:product.handle,title:product.title,vendor:product.vendor,description:productDescriptionWithoutSizeGuide(product.description,sizeGuide),sizeGuide,images,
+      let playerBackEligible=false
+      if(slug.startsWith("manakoa-")){
+        try{playerBackEligible=canOfferPlayerBack(product.id,product.title,JSON.parse(product.builderRecord?.value||"null"),gallery)}catch{/* no unsupported personalization */}
+      }
+      return {playerBackEligible,blanks:info?.get(product.id),id:numericId(product.id),handle:product.handle,title:product.title,vendor:product.vendor,description:productDescriptionWithoutSizeGuide(product.description,sizeGuide),sizeGuide,images,
         options:product.options.filter(option=>!(option.name==="Title"&&option.values.length===1&&option.values[0]==="Default Title")).map(option=>/^size$/i.test(option.name)?{...option,values:[...option.values].sort((a,b)=>apparelSizeRank(a)-apparelSizeRank(b))}:option),
         variants,minPrice:prices.length?Math.min(...prices):0,maxPrice:prices.length?Math.max(...prices):0,available:variants.some(variant=>variant.available)}
     }).filter(product=>product.variants.length)

@@ -1,3 +1,4 @@
+import {PLAYER_BACK_FEE_ID,PLAYER_BACK_CENTS} from "@/lib/manakoa/back-print"
 import {storeAllowed} from "@/lib/public/store-password"
 import {NextResponse} from "next/server"
 import {createAdminClient} from "@/lib/supabase/admin"
@@ -57,7 +58,6 @@ export async function POST(request:Request){
     })
     if(pricesChanged)return NextResponse.json({pricesChanged:true,items:freshItems})
     const {shopDomain}=getShopifyConfig()
-    const lines=variantIds.map(id=>`${id}:${consolidated.get(id)}`).join(",")
     const params=new URLSearchParams()
     params.set("attributes[fundraiser_campaign_id]",campaign.id)
     params.set("attributes[fundraiser_campaign_slug]",campaign.slug)
@@ -65,14 +65,15 @@ export async function POST(request:Request){
     if(['manakoa-volleyball','manakoa-flag-football'].includes(campaign.slug)){
       const {ticket}=await import('@/lib/manakoa/server')
       const products=new Map<string,string>((assigned||[]).map(r=>[numericId(String(r.shopify_variant_id)),numericId(String(r.shopify_product_id))]))
-      if(!await ticket(campaign.id,requested,consolidated,products,params))return NextResponse.json({error:'Sign in as the original player or remove the personalized items and add them again.'},{status:409})
+      if(!await ticket(campaign.id,requested,consolidated,products,params))return NextResponse.json({error:'Player personalization could not be verified. Sign in as the original player or remove the personalized items and add them again.'},{status:409})
       if(body.reward){
         const {redeem}=await import('@/lib/manakoa/redeem')
-        const cents=freshItems.reduce((n,item)=>n+Math.round(item.price*100)*consolidated.get(item.variantId)!,0)
+        const cents=freshItems.reduce((n,item)=>n+Math.round(item.price*100)*consolidated.get(item.variantId)!,0)+(consolidated.get(PLAYER_BACK_FEE_ID)||0)*PLAYER_BACK_CENTS
         const result=await redeem(campaign.id,params,consolidated,cents,body)
         return NextResponse.json(result,{status:result.error?409:200})
       }
     }else if(body.reward)return NextResponse.json({error:'Rewards only apply in your team store.'},{status:403})
+    const lines=Array.from(consolidated,([id,quantity])=>`${id}:${quantity}`).join(",")
     params.set("utm_source","fundraiser_command")
     params.set("utm_medium","storefront")
     params.set("utm_campaign",campaign.slug)

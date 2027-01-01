@@ -1,3 +1,4 @@
+import {PLAYER_BACK_FEE_ID,PLAYER_BACK_CENTS} from '@/lib/manakoa/back-print'
 import { isManakoaCompanyBuyer } from '@/lib/shopify/manakoa-company-buyer'
 import { resolveOrderCampaign } from '@/lib/shopify/resolve-order-campaign'
 import { designContribution } from '@/lib/customer-design/pricing'
@@ -515,7 +516,7 @@ export async function importShopifyOrder(
 
   const mkRef=attributes.find((v:any)=>(v.key||v.name)==='Manakoa reference')?.value
   if(typeof mkRef==='string'&&/^[a-f0-9-]{36}$/.test(mkRef)&&checkoutCampaignId===campaignId&&checkoutOrganizationId===campaign.organization_id){
-    const {data:ticket,error}=await supabase.from('mk_tickets').select('variants,created_at').eq('id',mkRef).eq('store',campaignId).is('order_id',null).maybeSingle()
+    const {data:ticket,error}=await supabase.from('mk_tickets').select('variants,backs,created_at').eq('id',mkRef).eq('store',campaignId).is('order_id',null).maybeSingle()
     if(error)throw error
     if(ticket){
       const quantities=new Map<string,number>()
@@ -523,9 +524,12 @@ export async function importShopifyOrder(
         const id=String(stripShopifyGid(l.variantId))
         quantities.set(id,(quantities.get(id)||0)+l.quantity)
       }
+      const expectedFee=Number(ticket.variants[PLAYER_BACK_FEE_ID]||0)
+      const backPieces=Object.values(ticket.backs||{}).reduce((sum:number,n)=>sum+Number(n),0)
+      const validFeeLine=(l:typeof resolvedLines[number])=>expectedFee>0&&expectedFee===backPieces&&String(stripShopifyGid(l.variantId))===PLAYER_BACK_FEE_ID&&Math.round(l.unitPrice*100)===PLAYER_BACK_CENTS
       const elapsed=Date.parse(orderRecord.placed_at)-Date.parse(ticket.created_at)
       if(elapsed>=-60000&&elapsed<=7*86400000&&quantities.size===Object.keys(ticket.variants).length&&
-        resolvedLines.every(l=>l.campaignProduct||l.designCampaignId===campaignId)&&[...quantities].every(([id,n])=>ticket.variants[id]===n)){
+        resolvedLines.every(l=>String(stripShopifyGid(l.variantId))===PLAYER_BACK_FEE_ID?validFeeLine(l):l.campaignProduct||l.designCampaignId===campaignId)&&[...quantities].every(([id,n])=>ticket.variants[id]===n)){
         const linked=await supabase.from('mk_tickets').update({order_id:orderId}).eq('id',mkRef).eq('store',campaignId).is('order_id',null)
         if(linked.error)throw linked.error
       }
