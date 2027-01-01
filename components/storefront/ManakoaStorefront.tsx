@@ -36,6 +36,46 @@ function inspectLink(event:MouseEvent<HTMLDivElement>) {
   if(href?.startsWith('#'))link.ownerDocument.getElementById(href.slice(1))?.scrollIntoView({block:'start'})
 }
 
+function ClubLinks({style:s,images,clubs,preview}:Pick<Props,'style'|'images'|'clubs'|'preview'>) {
+  return <nav id="clubs" data-block="collection" className="mk-shops" aria-label="Shop by club">
+    <style>{`
+      .mk-styled .mk-hero[data-shop=true] .mk-hero-inner {padding-block:clamp(40px,5vw,84px)}
+      .mk-styled .mk-hero[data-shop=true][data-size=tall] {min-height:0}
+      .mk-shops {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5%;width:min(48vw,680px);margin-top:36px;scroll-margin-top:150px}
+      [data-layout=center] .mk-shops {margin-inline:auto}
+      .mk-shops a {display:grid;justify-items:center;align-content:end;gap:16px;position:relative}
+      .mk-shops a:focus-visible {outline:3px solid white;outline-offset:6px}
+      .mk-shops img {width:100%;height:clamp(126px,13vw,200px);object-fit:contain;filter:drop-shadow(0 10px 8px #0008) drop-shadow(0 0 13px #ad96dc45)}
+      .mk-shops a:nth-of-type(2) img {width:96%;object-fit:contain}
+      .mk-shops span {display:flex;justify-content:center;align-items:center;gap:.65em;width:100%;min-height:48px;padding:9px 4px;text-align:center;background:var(--mk-accent);color:var(--mk-primary);font:900 clamp(11px,1.02vw,16px)/1.2 var(--mk-sport);letter-spacing:.035em}
+      .mk-shops svg {flex:none;width:1em;height:1em}
+      .mk-shops a:is(:hover,:focus-visible) span {background:white;color:#101014}
+      @media(prefers-reduced-motion:no-preference){
+        .mk-shops img {animation:mk-bob 4.6s ease-in-out infinite;transition:scale .25s}
+        .mk-shops a:nth-of-type(2) img {animation-delay:-2.3s}
+        .mk-shops a:is(:hover,:focus-visible) img {scale:1.06;animation-play-state:paused}
+        @keyframes mk-bob {50%{transform:translateY(-9px)}}
+      }
+      @media(max-width:700px){
+        .mk-styled .mk-hero[data-shop=true][data-layout] .mk-hero-inner {padding:46px 5% 50px;text-align:center}
+        .mk-hero[data-shop=true] .mk-kicker {justify-content:center;line-height:1.5}
+        .mk-hero[data-shop=true] .mk-kicker span,.mk-styled .mk-hero[data-shop=true] .mk-hero-photo[data-phone-photo=false],.mk-hero[data-shop=true] .mk-vertical {display:none}
+        .mk-shops {width:100%;gap:4%}
+        .mk-shops img {height:min(35vw,185px)}
+        .mk-shops span {font-size:clamp(10px,2.7vw,15px);letter-spacing:0;gap:.35em}
+      }
+    `}</style>
+    {clubPages.map((club,index)=>{
+      const photo=images[index?s.footballImage:s.volleyballImage]
+      const name=index?'FLAG FOOTBALL':'VOLLEYBALL'
+      return <a key={club} href={preview?undefined:storePath(club)}>
+        <Image src={photo||brand+club+'-clear.png'} alt="" width={444} height={index?365:438} priority unoptimized/>
+        <span>{clubs?.[club]?'SHOP '+name:name+' · COMING SOON'} <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 13 13 3M3 3h10v10"/></svg></span>
+      </a>
+    })}
+  </nav>
+}
+
 function ClubCards({style:s, images, clubs, preview}:Pick<Props,'style'|'images'|'clubs'|'preview'>) {
   return <section className="mk-clubs" id="clubs" data-block="collection">
     <div className="mk-heading">
@@ -88,6 +128,7 @@ export function ManakoaStorefront({page,campaign,clubs,style:s,images,showDesign
     '--mk-radius':s.corners==='sharp'?'0px':s.corners==='round'?'28px':'10px',
   } as CSSProperties
   const blocks=s.order.filter(id=>id==='collection'||!s.hidden.includes(id))
+  const shopHero=home&&blocks.includes('hero')
   const logo=images[s.logo]
   const hero=images[s.heroImage]
   const phone=images[s.heroMobile]
@@ -112,16 +153,18 @@ export function ManakoaStorefront({page,campaign,clubs,style:s,images,showDesign
 
   function renderBlock(id:string) {
     if(id==='hero')return <div data-block="hero">
-      <section className="mk-hero" data-layout={s.heroLayout} data-size={s.heroSize}
+      <section className="mk-hero" data-shop={shopHero} data-layout={s.heroLayout} data-size={s.heroSize}
         data-native={s.heroLayout==='split'&&!hero&&s.heroTitle===original.heroTitle&&s.heroAccent===original.heroAccent&&s.headingTracking==='auto'&&s.accentTracking==='auto'&&s.headingFont==='default'&&s.accentFont==='default'}>
         <div className="mk-hero-inner">
           {s.heroLabel&&<div className="mk-kicker"><span/>{s.heroLabel}</div>}
           {(s.heroTitle||s.heroAccent)&&<h1>{s.heroTitle}{s.heroAccent&&<>{s.heroTitle&&<br/>}<em>{s.heroAccent}</em></>}</h1>}
+          {shopHero?<ClubLinks style={s} images={images} clubs={clubs} preview={preview}/>:<>
           {s.heroText&&<p>{s.heroText}</p>}
           {action(s.heroCta,s.heroTarget,'↘')}
           {(s.heroNote||s.heroSubnote||s.heroCaption)&&<div className="mk-hero-bottom">
             <span>{s.heroNote}</span><span>{s.heroSubnote}</span><span>{s.heroCaption}</span>
           </div>}
+          </>}
         </div>
         <picture className="mk-hero-photo" data-photo={!!hero} data-phone-photo={!!(phone||hero)}>
           {phone&&<source media="(max-width: 700px)" srcSet={phone}/>}
@@ -134,7 +177,7 @@ export function ManakoaStorefront({page,campaign,clubs,style:s,images,showDesign
     </div>
 
     if(id==='collection'){
-      if(page==='home')return <ClubCards style={s} images={images} clubs={clubs} preview={preview}/>
+      if(page==='home')return shopHero?null:<ClubCards style={s} images={images} clubs={clubs} preview={preview}/>
       if(campaign?.products.length)return <Volleyball campaign={campaign} club={page} style={s} images={images}
         preview={preview} designerPromo={promo} productRef={preview?undefined:openProduct}/>
       return <div data-block="collection" id="volleyball">{promo}
