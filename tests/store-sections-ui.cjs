@@ -36,7 +36,6 @@ function load(file){
   if(name==='@/components/storefront/BaseStorefront'||name==='./BaseStorefront')return {
     useCampaignCart:()=>({count:0}), CartDrawer:()=>null, money:String
   }
-  if(name==='@/components/public/useDialogAccessibility')return {}
   if(name==='@/components/storefront/FloatingProductImage')return {FloatingProductImage:()=>null}
   if(name==='next/navigation')return {usePathname:()=>'/dashboard'}
   if(name==='next/link')return {default:({children,...props})=>React.createElement('a',props,children),__esModule:true}
@@ -146,6 +145,15 @@ async function testArtworkCollections(){
   await act(async()=>root.render(React.createElement(Club,{campaign:view})))
   assert.equal(document.querySelectorAll('article').length,3)
   assert.equal(document.querySelector('nav[aria-label="Shop by section"]'),null)
+  const gated={...view,products:products.map((p,i)=>({...p,release:{rule:i===0?{exclusive:true}:{total:2},used:{S:2}}}))}
+  await act(async()=>root.render(React.createElement(Club,{campaign:gated})))
+  await click(document.querySelector('.mk-product-art'))
+  assert.match(document.querySelector('[role=dialog]').textContent,/player account/)
+  await click(btn('Keep shopping'))
+  await click(document.querySelectorAll('.mk-product-art')[1])
+  assert.match(document.querySelector('[role=dialog]').textContent,/Sold out/)
+  await click(btn('Keep shopping'))
+  console.log('PASS: signed-out exclusives and sold-out releases show accessible dialogs.')
   const {MacacStorefront}=load('components/storefront/MacacStorefront.tsx')
   const macac={...campaign,name:'MACAC',slug:'macac',storeUrl:'/stores/macac',
     products:[...products,{id:'103',title:'Conference cap',images:[],minPrice:20,maxPrice:20}]}
